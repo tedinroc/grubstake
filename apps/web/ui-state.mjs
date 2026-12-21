@@ -1,0 +1,209 @@
+// What the guided steps and the landing's four phases show, as pure functions of the page's state
+// (no DOM; tested in Node by scripts/test/ui-state.test.mjs).
+
+/** Circle's testnet CCTP V2 values for a burn to Stellar (ux.md 2.6; checked against scripts/burn.sh). */
+export const CIRCLE_BURN = Object.freeze({
+  sourceDomain: 6, // Base Sepolia
+  destinationDomain: 27, // Stellar
+  usdc: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  tokenMessenger: '0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA',
+  standard: Object.freeze({ maxFee: 0, minFinalityThreshold: 2000 }),
+  fast: Object.freeze({ minFinalityThreshold: 1000 }),
+  iris: 'https://iris-api-sandbox.circle.com',
+});
+
+/**
+ * A typed rehearsal amount in the network's format: a phone's decimal keypad gives a comma in es and pt-BR, so
+ * one decimal comma ("2,5") becomes a point ("2.5"). In a language that groups thousands with a comma, "1,000"
+ * stays as typed (the SDK refuses it and the field says why) rather than becoming 1. Anything else is returned
+ * trimmed, for the SDK to check.
+ */
+const DECIMAL_COMMA = new Set(['es', 'pt-BR']);
+export function normalizeAmount(text, locale = 'en') {
+  const v = String(text ?? '').trim();
+  const m = /^(\d{1,10}),(\d{1,6})$/.exec(v);
+  if (!m) return v;
+  return DECIMAL_COMMA.has(locale) || m[2].length !== 3 ? `${m[1]}.${m[2]}` : v;
+}
+
+/**
+ * The rehearsal amount to suggest after a refusal for a too small arrival (all values in 7-decimal units):
+ * at least 1 TESTUSD and twice the least amount that lands, rounded up to a whole token, so a small move in
+ * the XLM price or the network fee does not refuse it again; null above the relayer's maximum.
+ * The fee at that amount (to say what the visitor keeps) follows the published formula: the same advance and
+ * network fee, with the margin max(min, bps of the arrival).
+ */
+export function suggestRehearsal7(need7, breakdown = null, max7 = null) {
+  const ONE = 10_000_000n;
+  const need = BigInt(need7);
+  let s = ((need * 2n + ONE - 1n) / ONE) * ONE;
+  if (s < ONE) s = ONE;
+  if (max7 !== null && s > BigInt(max7)) s = BigInt(max7);
+  if (s < need) return null;
+  let keep = null;
+  if (breakdown?.margin7 !== undefined && breakdown?.marginBps !== undefined && breakdown?.minFee7 !== undefined && breakdown?.fee7 !== undefined) {
+    const margin = (s * BigInt(breakdown.marginBps)) / 10_000n;
+    const fee = BigInt(breakdown.fee7) - BigInt(breakdown.margin7) + (margin > BigInt(breakdown.minFee7) ? margin : BigInt(breakdown.minFee7));
+    keep = s - fee;
+  }
+  return { amount7: s, keep7: keep };
+}
+
+/**
+ * The rehearsal amount field once the page has worked out its default from current costs (`suggested`, e.g. "10";
+ * page.mjs rehearsalDefaultAmount): the value to put in the field, or null to leave the field as it is. Only the default
+ * the page put there itself (`shown`) is replaced, and only while the visitor has not typed in the field (`typed`) and
+ * no rehearsal was asked with it yet (`asked`): an amount the visitor typed, or one the page put there at the visitor's
+ * request ("Send … instead"), is never overwritten. Nor is the field changed while the visitor's cursor is in it
+ * (`focused`): a key pressed next would land in the new value ("5" -> "10", then Backspace and "20" gives "120"). The
+ * page applies it once the field loses focus, or when a rehearsal is asked with the untouched field.
+ */
+export function amountFieldDefault({ value, shown, typed = false, asked = false, focused = false, suggested }) {
+  if (typed || asked || focused || typeof suggested !== 'string' || !suggested.trim()) return null;
+  const v = String(value ?? '').trim();
+  if (v !== String(shown ?? '').trim()) return null;
+  return v === suggested.trim() ? null : suggested.trim();
+}
+
+/**
+ * Whether the note under the rehearsal amount says why the page raised its default (`d`: page.mjs
+ * rehearsalDefaultFromNetwork's answer): only for a default from current costs (basis 'cost') above the field's own
+ * (`base7`, 5 TESTUSD), while the field shows exactly that default and the visitor has not typed. Not when the relayer's
+ * maximum capped the default below what a landing needs (`need7` above `amount7`): "Set to 1000 because … needs about
+ * 1500" would contradict itself, and the too-small refusal says the rest.
+ */
+export function raisedDefaultNote({ d, value, typed = false, base7 }) {
+  if (typed || !d || d.basis !== 'cost' || typeof d.amount7 !== 'bigint' || typeof d.need7 !== 'bigint') return false;
+  if (d.amount7 <= BigInt(base7) || d.need7 > d.amount7) return false;
+  return String(value ?? '').trim() === d.amount;
+}
+
+/** Two decimals, rounded half up, from a 7-decimal amount: what the result shows first (the exact one is in the details). */
+export function cents7(v7) {
+  const c = (BigInt(v7) + 50_000n) / 100_000n;
+  return `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
+}
+
+/** Horizon's "2.5000000" -> 25000000n (7-decimal units). */
+export function stroops(amount) {
+  const [w, f = ''] = String(amount).split('.');
+  return BigInt(w) * 10_000_000n + BigInt((f + '0000000').slice(0, 7));
+}
+
+/** A Base Sepolia transaction hash. */
+export const isTxHash = (s) => /^0x[0-9a-fA-F]{64}$/.test(String(s ?? '').trim());
+
+/** Circle's answer for a burn (Iris sandbox, domain 6), or null for anything that is not a hash. */
+export function irisUrl(hash) {
+  const h = String(hash ?? '').trim();
+  return isTxHash(h) ? `${CIRCLE_BURN.iris}/v2/messages/${CIRCLE_BURN.sourceDomain}?transactionHash=${h}` : null;
+}
+
+/**
+ * Circle's whole answer (pasted JSON) -> { message, attestation } when it is complete, { pending } when
+ * Circle has not attested yet, { invalid } when it is not Circle's answer.
+ */
+export function readIrisAnswer(text) {
+  let j;
+  try {
+    j = JSON.parse(String(text ?? '').trim());
+  } catch {
+    return { invalid: true };
+  }
+  const m = Array.isArray(j?.messages) ? j.messages[0] : null;
+  if (!m || typeof m !== 'object') return { invalid: true };
+  const hexy = (v) => typeof v === 'string' && /^(0x)?[0-9a-fA-F]+$/.test(v);
+  if (m.status !== 'complete' || !hexy(m.message) || !hexy(m.attestation)) return { pending: true };
+  return { message: m.message, attestation: m.attestation };
+}
+
+/**
+ * The four steps' states: 'current' | 'done' | 'upcoming' | 'attention' | 'working' | 'blocked'.
+ * s: { mode, accountKnown, notNeeded, hasMessage, landing, failed, landed, refused }
+ */
+export function stepStates(s) {
+  if (s.landed) return { 1: 'done', 2: 'done', 3: 'done', 4: 'done' };
+  const st = { 1: 'upcoming', 2: 'upcoming', 3: 'upcoming', 4: 'upcoming' };
+  if (!s.accountKnown) {
+    st[1] = 'current';
+    return st;
+  }
+  st[1] = 'done';
+  if (s.notNeeded && !s.landing) {
+    // this address already has the trustline: a landing is not needed, a new address starts over
+    st[1] = 'attention';
+    if (s.hasMessage) {
+      st[2] = 'done';
+      st[3] = 'blocked';
+    }
+    return st;
+  }
+  if (!s.hasMessage) {
+    st[2] = s.failed ? 'attention' : 'current';
+    return st;
+  }
+  st[2] = s.refused ? 'attention' : 'done';
+  // a refusal (too small) or a failure is shown in step 3; the fix may be in step 2 (a larger rehearsal)
+  st[3] = s.landing ? 'working' : s.refused || s.failed ? 'attention' : 'current';
+  return st;
+}
+
+/** The step to bring forward: the first that is current, working or needs attention. */
+export function activeStep(states) {
+  for (const i of [1, 2, 3, 4]) if (['current', 'working', 'attention'].includes(states[i])) return i;
+  return 4;
+}
+
+/** The phase (1-4) a timeline step belongs to, from the English title it was opened with; null if none. */
+export function phaseOf(title) {
+  switch (title) {
+    case 'Landing':
+    case 'Relayer quotes the terms':
+    case 'Too small to land':
+      return 1;
+    case 'Recipient signs in this browser':
+      return 2;
+    case 'One transaction submitted':
+      return 3;
+    default:
+      return null;
+  }
+}
+
+/** The phases' states after a timeline step of `phase` changed to `kind` ('wait' | 'ok' | 'fail' | 'skip'). */
+export function phasesAfter(phases, phase, kind, { asking = false, landed = false } = {}) {
+  if (!phase) return phases;
+  const next = { ...phases };
+  for (let i = 1; i < phase; i++) if (next[i] !== 'done') next[i] = 'done';
+  if (kind === 'ok') next[phase] = 'done';
+  else if (kind === 'fail') next[phase] = 'failed';
+  else if (kind === 'skip') next[phase] = 'stopped';
+  else next[phase] = asking ? 'waiting' : 'active';
+  if (landed) {
+    next[3] = 'done';
+    next[4] = 'done';
+  }
+  return next;
+}
+
+export const NO_PHASES = Object.freeze({ 1: 'todo', 2: 'todo', 3: 'todo', 4: 'todo' });
+
+/** The longest the page waits before asking for the relayer's settings again (a block lasts at most 15 minutes). */
+export const CONFIG_RETRY_MAX_SEC = 900;
+/** Without a Retry-After the page asks again after 1, 2, 4, 8, 16, then every 30 s. */
+export const CONFIG_BACKOFF_MAX_SEC = 30;
+
+/**
+ * After the `attempt`-th (from 0) failed GET /api/config: how long (s) to wait before asking again, or null when
+ * the failure is not one to wait out. Waited out: the relayer or the edge in front of it asked to wait (429), is
+ * starting, restarting or busy (503), stopped answering (502, 504), or could not be reached (Offline). The wait is
+ * the answer's Retry-After (retryAfterSec), at least the backoff (1, 2, 4, 8, 16, then 30 s), at most
+ * CONFIG_RETRY_MAX_SEC. Anything else (a 404: not this relayer; a 500) is not asked again.
+ */
+export function configRetry(e, attempt = 0) {
+  const status = Number(e?.status);
+  if (e?.code !== 'Offline' && ![429, 502, 503, 504].includes(status)) return null;
+  const backoff = Math.min(CONFIG_BACKOFF_MAX_SEC, 2 ** Math.max(0, Math.min(Number(attempt) || 0, 5)));
+  const asked = Number(e?.retryAfterSec);
+  return Math.ceil(Math.min(CONFIG_RETRY_MAX_SEC, Math.max(backoff, asked > 0 ? asked : 0)));
+}

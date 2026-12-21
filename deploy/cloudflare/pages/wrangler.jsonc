@@ -1,0 +1,9 @@
+// grubstake-demo.pages.dev: a Pages project whose one Function hands every request to the grubstake-relayer Worker.
+// Deploy the Worker (../worker) first, then from this folder in the staged copy (node deploy/cloudflare/stage.mjs):
+//   npx wrangler@3 pages deploy --project-name grubstake-demo --branch main
+{
+  "name": "grubstake-demo",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-20",
+  "services": [{ "binding": "RELAYER", "service": "grubstake-relayer" }]
+}

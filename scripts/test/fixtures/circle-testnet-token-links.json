@@ -1,0 +1,241 @@
+{
+ "what": "Circle's testnet TokenMessengerMinter link_token_pair calls, read from Horizon (the token controller's operations); each links a source domain's USDC (remote token, 32 bytes hex) to Circle's testnet USDC",
+ "read": "2026-12-20",
+ "horizon": "https://horizon-testnet.stellar.org/accounts/GC3G4QCQWK45HQM5NA27XJOTVPZRHVGQUPMJ7W5U5TBKY5JM7OQXXCJV/operations",
+ "tokenMessengerMinter": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+ "localToken": [
+  "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+ ],
+ "links": [
+  {
+   "domain": 0,
+   "remoteToken": "0000000000000000000000001c7d4b196cb0c7b01d743fbc6116a902379c7238",
+   "tx": "4102300eefa025e3117bf2f7284e7e2c9dc0998baee31bfef2a9fbaab5754618",
+   "at": "2026-03-24T21:40:39Z"
+  },
+  {
+   "domain": 1,
+   "remoteToken": "0000000000000000000000005425890298aed601595a70ab815c96711a31bc65",
+   "tx": "7ac8131b54d76c4705517327212430f53a5f9e71c8c2130686808ccf0d5730e4",
+   "at": "2026-03-24T21:40:44Z"
+  },
+  {
+   "domain": 2,
+   "remoteToken": "0000000000000000000000005fd84259d66cd46123540766be93dfe6d43130d7",
+   "tx": "3d3b44b98fa15275b26ac6be9fef59cff01bac9c7990099417fdb90226bcd344",
+   "at": "2026-03-24T21:40:49Z"
+  },
+  {
+   "domain": 3,
+   "remoteToken": "00000000000000000000000075faf114eafb1bdbe2f0316df893fd58ce46aa4d",
+   "tx": "07a1185e947a1b2d42900c59b84c7a1f11fe3517c770c92248659c817b820e5b",
+   "at": "2026-03-24T21:40:54Z"
+  },
+  {
+   "domain": 5,
+   "remoteToken": "3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
+   "tx": "71c36266f3d522a8e65e654cbcdfa9f492b86e674533b3c7f21455e171b2472c",
+   "at": "2026-03-24T21:40:59Z"
+  },
+  {
+   "domain": 6,
+   "remoteToken": "000000000000000000000000036cbd53842c5426634e7929541ec2318f3dcf7e",
+   "tx": "130e67e109a0aa749dee8ef4461f7f163ea24f7827edfca3dc9122effb6b513a",
+   "at": "2026-03-24T21:41:04Z"
+  },
+  {
+   "domain": 7,
+   "remoteToken": "00000000000000000000000041e94eb019c0762f9bfcf9fb1e58725bfb0e7582",
+   "tx": "67993b876fb0bd121f87c9782638c93740bcdb1fbb7fd3fc3ea87b9f1f5722f7",
+   "at": "2026-03-24T21:41:09Z"
+  },
+  {
+   "domain": 10,
+   "remoteToken": "00000000000000000000000031d0220469e10c4e71834a79b1f276d740d3768f",
+   "tx": "465153b11c8fe34bf5cd05c42b12ab3d893c6fc52932f81d1527e6839dba7efd",
+   "at": "2026-03-24T21:41:14Z"
+  },
+  {
+   "domain": 11,
+   "remoteToken": "000000000000000000000000fece4462d57bd51a6a552365a011b95f0e16d9b7",
+   "tx": "22fc6a1f7e0f65fea1e3a2788ac345fbde2b399061ebe5570ef3ffb00847c645",
+   "at": "2026-03-24T21:41:19Z"
+  },
+  {
+   "domain": 12,
+   "remoteToken": "0000000000000000000000006d7f141b6819c2c9cc2f818e6ad549e7ca090f8f",
+   "tx": "073f4639f5b47f7e6ff755414d0e26f00eaea4c63e8fa68e30e25f569c6830d4",
+   "at": "2026-03-24T21:41:24Z"
+  },
+  {
+   "domain": 13,
+   "remoteToken": "0000000000000000000000000ba304580ee7c9a980cf72e55f5ed2e9fd30bc51",
+   "tx": "6d455a7f1a6627eb6d994066edc089855c16939f9ae07f90f115a4ef95c43fca",
+   "at": "2026-03-24T21:41:29Z"
+  },
+  {
+   "domain": 14,
+   "remoteToken": "00000000000000000000000066145f38cbac35ca6f1dfb4914df98f1614aea88",
+   "tx": "d9bf6e24ad241dacf916c1553d7144c4a356db061960110124ba06654ceffcdb",
+   "at": "2026-03-24T21:41:34Z"
+  },
+  {
+   "domain": 15,
+   "remoteToken": "000000000000000000000000534b2f3a21130d7a60830c2df862319e593943a3",
+   "tx": "5a9026cb29ddbade1d518939ec73ef6ab9854d1c9cfc9d8e5edacffe1166ad97",
+   "at": "2026-03-24T21:41:39Z"
+  },
+  {
+   "domain": 16,
+   "remoteToken": "0000000000000000000000004fcf1784b31630811181f670aea7a7bef803eaed",
+   "tx": "6b1c6ee4f487288ceba51a2153ce8cfa796daff6d34592d10a8cd0d10acaa63b",
+   "at": "2026-03-24T21:41:44Z"
+  },
+  {
+   "domain": 18,
+   "remoteToken": "000000000000000000000000b5ab69f7bbada22b28e79c8ffaece55ef1c771d4",
+   "tx": "f6e26c628fce938f2054688cd03c57136a08a0b0258c71775d60df9b974e0e63",
+   "at": "2026-03-24T21:41:49Z"
+  },
+  {
+   "domain": 19,
+   "remoteToken": "0000000000000000000000002b3370ee501b4a559b57d449569354196457d8ab",
+   "tx": "315e401f5eda6a8454a773af05a5f48c3f5a74954d35bae404401dbb4dba7ae9",
+   "at": "2026-03-24T21:41:54Z"
+  },
+  {
+   "domain": 21,
+   "remoteToken": "000000000000000000000000fabab97dce620294d2b0b0e46c68964e326300ac",
+   "tx": "7b8e90b052b84f4cdded0c28f8f926abede253c26569e3fa1531a5e3e80357ea",
+   "at": "2026-03-24T21:41:59Z"
+  },
+  {
+   "domain": 22,
+   "remoteToken": "000000000000000000000000cb5f30e335672893c7eb944b374c196392c19d18",
+   "tx": "7be8ceb12ab8538cf5c6b89b0b526e2d3d1931629424af8977907300a5662900",
+   "at": "2026-03-24T21:42:04Z"
+  },
+  {
+   "domain": 24,
+   "remoteToken": "239a235e9173040ff6be3ecef08666207dd4f7d99f7f90813393917f06787e8d",
+   "tx": "154ef066cde1404276effdb91a8943ce73966c0207457e23cde018878e5be3a2",
+   "at": "2026-03-24T21:42:09Z"
+  },
+  {
+   "domain": 25,
+   "remoteToken": "0512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+   "tx": "8b7c3572daddd8cffce50f91bfbf2d4d0770d8b854d5a914498581e309f76b59",
+   "at": "2026-03-24T21:42:14Z"
+  },
+  {
+   "domain": 26,
+   "remoteToken": "0000000000000000000000003600000000000000000000000000000000000000",
+   "tx": "eeeae6c4ba7e1e63dea6ed2c067327547650a85731583ccbcaf9e424c91cd62e",
+   "at": "2026-03-24T21:42:19Z"
+  },
+  {
+   "domain": 28,
+   "remoteToken": "0000000000000000000000002d9f7cad728051aa35ecdc472a14cf8cdf5cfd6b",
+   "tx": "1714ae03b827cb5230e53d02e75ff2f2cde076b545e7754543964809679155f6",
+   "at": "2026-03-24T21:42:24Z"
+  },
+  {
+   "domain": 29,
+   "remoteToken": "0000000000000000000000000c382e685bbeefe5d3d9c29e29e341fee8e84c5d",
+   "tx": "6298c91faf0efa5ba163428f0835d1389dd17529d1ba32d819ae5cc886ae61e4",
+   "at": "2026-03-24T21:42:29Z"
+  },
+  {
+   "domain": 30,
+   "remoteToken": "0000000000000000000000007433b41c6c5e1d58d4da99483609520255ab661b",
+   "tx": "8a90a2f27764531309c5f59346478cfa5af573f410b3846d16be0a7f52a5d5e4",
+   "at": "2026-03-24T21:42:34Z"
+  },
+  {
+   "domain": 31,
+   "remoteToken": "000000000000000000000000cfc8330f4bcab529c625d12781b1c19466a9fc8b",
+   "tx": "9e6a6d32d91962de5c2494fbf2c8e207e4677f9ab6a972a037172f8d24ad8143",
+   "at": "2026-03-24T21:42:39Z"
+  },
+  {
+   "domain": 33,
+   "remoteToken": "000000000000000000000000e67fb267022cba8064dd388cc2fed724f3120d9d",
+   "tx": "e9a9d61a016ab40fa3fe608c09801b3a3fde50a33b09114cc29f76101ef6bdd2",
+   "at": "2026-05-20T14:03:27Z"
+  },
+  {
+   "domain": 32,
+   "remoteToken": "000000000000000000000000eb33dc5fac03833e132593659e1de7256ab59794",
+   "tx": "f8e9114b421ad9563a2029e913abac349cfa6cc102edaa7c9a82da7df06322d1",
+   "at": "2026-05-24T19:58:51Z"
+  },
+  {
+   "domain": 35,
+   "remoteToken": "0000000000000000000000002fd79307e37ff0d60ae26a108fba5b22bfc34b12",
+   "tx": "6569f29d230bc8d6144a3af7c7b446c2a4868c0f65ce7b33c2d8e9566419e850",
+   "at": "2026-06-15T13:42:27Z"
+  },
+  {
+   "domain": 9,
+   "remoteToken": "69091fbab5f7d635ee7ac5098cf0c1efbe31d68fec0f2cd565e8d168daf52832",
+   "tx": "ca5001a840f59254de998a6980b7092537b85aceac5d81d356fa69328e88cdda",
+   "at": "2026-07-17T19:27:38Z"
+  },
+  {
+   "domain": 37,
+   "remoteToken": "000000000000000000000000dec90b78111ba2fc6fc6d84d8b9ec159a2d4b9b3",
+   "tx": "d3874905fa8541b63254334aa27791a3144a27c2e2d41e8076f0029a21b504ce",
+   "at": "2026-07-21T20:46:37Z"
+  },
+  {
+   "domain": 8,
+   "remoteToken": "ba0aeb4444ae728084b1536f72ce7f6424c5e59a1d63b7c3af70e9bff3ed3823",
+   "tx": "d54c24aa02e4989a796ecae306059d01d89bf706eaef21fe6c53b68ce3013c86",
+   "at": "2026-09-16T16:23:37Z"
+  },
+  {
+   "domain": 23,
+   "remoteToken": "0000000000000000000000001c04fcb3581e494f2a1614054cda1b298ea7c239",
+   "tx": "e35106cd4a708868d1b7aeee10975aea563f0deffd02cadb1ef182ed5e582806",
+   "at": "2026-11-23T17:34:27Z"
+  },
+  {
+   "domain": 36,
+   "remoteToken": "0000000000000000000000003ea54b3b71f32a66501a58d69740cc82be6b7da6",
+   "tx": "d5d24564bebbfebb8949929d4eca90a6f42ff45d7ccc1f89f8a1f2d3fdba0c9d",
+   "at": "2026-11-23T17:45:12Z"
+  }
+ ],
+ "otherCalls": [
+  {
+   "fn": "set_token_decimal_config",
+   "tx": "efb821621ef8cfb917bf0b2b65affc678d849dc4020bd76a2e10bb4bb0f7b483",
+   "at": "2026-03-24T21:37:19Z"
+  },
+  {
+   "fn": "set_max_burn_amount_per_message",
+   "tx": "64909ed557439b0e4b2ced205646bd5239f2b2587644defe45095a96cad6ff1e",
+   "at": "2026-03-24T21:38:09Z"
+  },
+  {
+   "fn": "set_swap_minter_config",
+   "tx": "39670155eeaffa4bc63430a03d23087520f0948e0b8665e8dab0285fcf61cea6",
+   "at": "2026-03-24T21:43:45Z"
+  },
+  {
+   "fn": "remove_swap_minter_config",
+   "tx": "d8a7cca4261d5b24ebb1c02bc9520d3641effa9dca6e16e9c649529ec0e3ff17",
+   "at": "2026-03-27T19:20:43Z"
+  },
+  {
+   "fn": "set_swap_minter_config",
+   "tx": "d42e40144ae7790f73afa8ed1c83e4f6956946be5f409e6006ff7bd5e49d7d5b",
+   "at": "2026-03-27T19:22:43Z"
+  },
+  {
+   "fn": "set_max_burn_amount_per_message",
+   "tx": "0c642409118e654bea6385a3b7a22eba24a894d92abe966f0c9c2c788b4a6adf",
+   "at": "2026-10-06T13:02:12Z"
+  }
+ ]
+}

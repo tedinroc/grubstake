@@ -1,0 +1,46 @@
+{
+  "what": "Real Circle CCTP V2 transfer, Base Sepolia (domain 6) -> Stellar testnet (domain 27), landed into an address with no account through Circle's testnet CctpForwarder",
+  "burn": {
+    "chain": "Base Sepolia",
+    "tx": "0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509",
+    "explorer": "https://sepolia.basescan.org/tx/0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509",
+    "amount_usdc6": "1000000",
+    "finality": "standard (2000)",
+    "max_fee": 0
+  },
+  "attested_after_minutes": 19,
+  "recipient": "GA5EEGJXYO4YXM2H456J5XQCU3PYCDSGB4UP7S3RWYBJ2MNCZ7WBFPE4",
+  "cctp_nonce": "06be2ed9083b1f1a2f30f3e0167f73d4f27a880e896d5ca146acc24ff5748d1a",
+  "landing_contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+  "circle_forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+  "steps": {
+    "b0": {
+      "hash": "b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375",
+      "ledger": 6335187,
+      "status": "FAILED",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375",
+      "recipientExistsAfter": false
+    },
+    "r1": {
+      "hash": "4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a",
+      "ledger": 6335188,
+      "status": "FAILED",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a",
+      "submittedFee": "1000000",
+      "signedFee": "500000",
+      "recipientExistsAfter": false
+    },
+    "ok": {
+      "hash": "51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6",
+      "ledger": 6335189,
+      "landed": {
+        "account_created": true,
+        "fee": "500000",
+        "minted": "10000000",
+        "recipient": "GA5EEGJXYO4YXM2H456J5XQCU3PYCDSGB4UP7S3RWYBJ2MNCZ7WBFPE4",
+        "xlm": "16000000"
+      },
+      "explorer": "https://stellar.expert/explorer/testnet/tx/51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6"
+    }
+  }
+}

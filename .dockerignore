@@ -1,0 +1,32 @@
+# The relayer image's build context (deploy/cloudflare/Dockerfile) is an allowlist: everything is left out except
+# the files the image copies. It is this file, at the context's root, because Docker reads only <context>/.dockerignore
+# when the Dockerfile comes on stdin, as wrangler gives it (docker build -f - <context>); deploy/cloudflare/stage.mjs
+# copies it to the root of the folder the demo is deployed from. Keys (.testnet/), the working notes, Rust targets,
+# node_modules and the stage itself never reach the builder.
+*
+!package.json
+!package-lock.json
+!apps/relayer/*.mjs
+# the page: only files the relayer serves (apps/web/*, one level, by extension), never a subfolder
+!apps/web/*.html
+!apps/web/*.js
+!apps/web/*.mjs
+!apps/web/*.css
+!apps/web/*.svg
+!apps/web/*.png
+!apps/web/*.ico
+!apps/web/*.txt
+!packages/sdk/src/*.mjs
+!scripts/topup.mjs
+!scripts/demo.mjs
+!scripts/pin-deployment.mjs
+!deployments/testnet.json
+# nothing inside a subfolder of these (a folder named like a file above, e.g. x.js/, would otherwise come in whole)
+apps/relayer/*/**
+apps/web/*/**
+packages/sdk/src/*/**
+# never, even where a line above would let it in: the testnet end-to-end scripts (run by hand, not by the relayer)
+apps/relayer/e2e-*.mjs
+**/*.secret
+**/.env*
+**/.DS_Store

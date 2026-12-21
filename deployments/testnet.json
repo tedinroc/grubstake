@@ -1,0 +1,67 @@
+{
+  "network": "testnet",
+  "passphrase": "Test SDF Network ; September 2015",
+  "deployed": "2026-12-19",
+  "wasm_sha256": "1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33",
+  "landing": {
+    "relayer": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "xlm_sac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "usdc_sac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "usdc_asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+    "note": "Bound to Circle's testnet USDC and Circle's testnet CctpForwarder."
+  },
+  "mock_rehearsal": {
+    "relayer": "GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY",
+    "contract": "CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62",
+    "xlm_sac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "test_token_sac": "CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB",
+    "test_token_asset": "TESTUSD:GCRO55IESRJDYHMSJDZIXMWFTGQFZQXFWNC7JZF3ISV73N7I6R5Y5E4Z",
+    "mock_forwarder": "CB6HFE77QQ36IMNQHW4QVXTX4FPRG3KQJJA7Z32NTRQY5VFAI2SZMYKV",
+    "note": "Rehearsal only: a test token and the repo's mock forwarder (attestation = sha256(message)), not Circle."
+  },
+  "relayer": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+  "ttl": "Wasm 1a6f41c7... live to about ledger 8,407,139 (~2027-04-18); both landing instances and the rehearsal mock forwarder and TESTUSD entries to about ledger 9,449,839-9,449,870 (~2027-06-17), extended 2026-12-19 by a second key of ours; Circle's per-domain entries (RemoteTokenMessenger and RemoteTokenToLocal, 33 domains) extended 2026-12-20 to ~2027-06-18; node scripts/testnet-health.mjs reads them all",
+  "superseded": [
+    {
+      "wasm_sha256": "5f51fa80576d451fdd649b581e4f52a2780b4bcf7affcc393fae2059395a424b",
+      "landing": "CA4TY4EG2VRUAKYR5LNPJT4NXDL2SE6U4AX74XCWPWXW4SNGF5D5RSGM",
+      "mock_rehearsal": "CAT4IP7YP2AKAH53VOOO33OGTHSYSJ6OLZB5GPMIZ63W5FVSHUX6WQ6B",
+      "why_replaced": "extended the contract TTL to the network maximum on landing; the first landing paid ~79 testnet XLM of rent (tx faa401b9...)"
+    }
+  ],
+  "rehearsal_evidence": {
+    "first_landing_old_wasm": "faa401b978ed6b73863da21c83f6d3fd8110ba82c295858d148c00ccd244e74c",
+    "landing_final_wasm": "a4152a8b2919174569e7dea0cf2b2cc3fb7372fc64b943aa6a7aa49142570af8",
+    "b0_failed": "b5732c1f2c63095e79d34e4c35b9ab3e0fd6d4361897c4f0ab247e5cb50686a6",
+    "r1_failed": "64f15d5c84ac66a81980fec2106f69c2b30ca7116561c59c3c31b52eb79cfe99",
+    "ok_after_b0_r1": "0b73ca3bac72b2e85434797e8f77de9fd10d9b4bba7cd4b6f8dcb17550aab3a3"
+  },
+  "circle_evidence": {
+    "burn_base_sepolia": "0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509",
+    "b0_failed": "b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375",
+    "r1_failed": "4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a",
+    "landing": "51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6",
+    "ledgers": "6335187-6335189",
+    "files": "docs/evidence/circle-testnet-1/",
+    "landing_from_demo_page": "ec46200d6793a398dee7769ebf932aee6537596dc992c88788af09879fb07e93"
+  },
+  "circle_evidence_2": {
+    "burn_base_sepolia": "0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc",
+    "recipient": "GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+    "relayer2": "GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY",
+    "b0_failed": "45eb6f0cb19c4f80c27222a1c401021c23a3bcddc2257b29f62d57543ad5ef82",
+    "r1_failed": "08e25c8912d329d0a66c8376d97d3bd8f75344b76edeeec69625030095a48681",
+    "r2_failed": "7d780578c806db9ebe1ac1266a2ab1965fb9681235159b92377faee9d3b27a3e",
+    "r5_failed": "1936934da25f5a6f0587fb9b7d77d553a9318469b5b93ca25f2180150cd8cb5c",
+    "r6_failed": "470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d",
+    "r7_failed": "381574d7c1186567bb066a3dabc2a5758eb20b00a1f334491aeed5818ef0ff00",
+    "r8_failed": "40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c",
+    "c6_landing_relayer2": "69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747",
+    "r3_failed": "edad81b89a6fae180555d7dbfd84443955a268fafc01dbc1714b692052300773",
+    "r4_failed": "a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123",
+    "ledgers": "6335828-6335844",
+    "files": "docs/evidence/circle-testnet-2/"
+  }
+}

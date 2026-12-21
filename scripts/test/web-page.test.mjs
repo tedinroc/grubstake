@@ -1,0 +1,353 @@
+// The page itself (apps/web): its HTML works under the relayer's CSP, its static English is the catalog's,
+// every transaction it cites is one the repository's evidence or README records, app.js draws visible text
+// only through the catalog, the three fixed functions page.test.mjs runs are unchanged, and the guided
+// flow's states (ui-state.mjs) move in the order a visitor goes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from '../extend-ttl.mjs';
+import { IRIS_SANDBOX } from '../../packages/sdk/src/iris.mjs';
+import EN from '../../apps/web/i18n-en.mjs';
+import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, isTxHash, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
+import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
+import { rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
+
+const WEB = join(ROOT, 'apps/web');
+const HTML = readFileSync(join(WEB, 'index.html'), 'utf8');
+const APP = readFileSync(join(WEB, 'app.js'), 'utf8');
+
+/** A top-level function's source, from `function name(` to its closing brace (as page.test.mjs takes it). */
+function fn(src, name) {
+  const start = src.search(new RegExp(`^(async )?function ${name}\\(`, 'm'));
+  assert.ok(start >= 0, `${name} is in app.js`);
+  let i = src.indexOf('{', src.indexOf(')', start));
+  for (let depth = 0; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) break;
+  }
+  return src.slice(start, i + 1);
+}
+
+test('index.html works under the CSP: no inline style, script or handler; scripts and styles are files served from apps/web', () => {
+  assert.doesNotMatch(HTML, /\sstyle\s*=/i, 'no style= attribute');
+  assert.doesNotMatch(HTML, /<style\b/i, 'no <style> element');
+  assert.doesNotMatch(HTML, /\son[a-z]+\s*=/i, 'no inline event handler');
+  for (const m of HTML.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    assert.match(m[1], /\ssrc="\/[^"]+"/, 'every script has a src');
+    assert.equal(m[2].trim(), '', 'no inline script');
+  }
+  const served = new Set(readdirSync(WEB).filter((f) => statSync(join(WEB, f)).isFile()));
+  for (const m of HTML.matchAll(/(?:src|href)="\/([a-z0-9.-]+\.(?:js|mjs|css|svg|png|ico))"/gi)) assert.ok(served.has(m[1]), `/${m[1]} is a file in apps/web`);
+  assert.match(HTML, /<html lang="en" dir="ltr"/);
+  assert.match(HTML, /<meta name="viewport" content="width=device-width, initial-scale=1/);
+  assert.doesNotMatch(HTML, /fonts\.googleapis|@import|<link[^>]+https?:\/\/[^>]+stylesheet/i, 'no web fonts or remote styles');
+});
+
+test('index.html: every key it names is in the catalog, and its English is the catalog\'s English', () => {
+  const keys = [...HTML.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length > 200, `${keys.length} static texts`);
+  for (const k of keys) assert.ok(Object.hasOwn(EN, k), `catalog has ${k}`);
+  for (const m of HTML.matchAll(/data-i18n-attr="([^"]+)"/g)) {
+    for (const pair of m[1].split(';')) assert.ok(Object.hasOwn(EN, pair.split('=')[1]), `catalog has ${pair}`);
+  }
+  const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  let checked = 0;
+  // plain elements: <tag data-i18n="key" ...>text</tag> with no markup inside
+  for (const m of HTML.matchAll(/<([a-z0-9]+)\b(?=[^>]*\sdata-i18n="([^"]+)")(?![^>]*data-i18n-nodes)[^>]*>([^<]*)<\/\1>/g)) {
+    const [, , key, text] = m;
+    const want = EN[key].replaceAll('{product}', 'Grubstake').replaceAll('{newKey}', EN['recipient.newKey'] ?? '{newKey}').replaceAll('{land}', EN['land.button'] ?? '{land}').replaceAll('{circle}', 'Circle');
+    if (/\{[a-zA-Z.]+\}/.test(want)) continue;
+    assert.equal(decode(text), want, key);
+    checked++;
+  }
+  assert.ok(checked > 150, `${checked} compared`);
+});
+
+test('index.html: every transaction it cites is recorded in the repository (README or docs/evidence)', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const evidence = [];
+  const walk = (d) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else evidence.push(f, readFileSync(p, 'utf8'));
+    }
+  };
+  walk(join(ROOT, 'docs/evidence'));
+  const all = `${readme}\n${evidence.join('\n')}`;
+  const hashes = [...new Set([...HTML.matchAll(/\b(?:0x)?([0-9a-f]{64})\b/g)].map((m) => m[1]))];
+  assert.ok(hashes.length >= 15, `${hashes.length} hashes`);
+  for (const h of hashes) assert.ok(all.includes(h), `${h} is in README or docs/evidence`);
+});
+
+test('index.html: no local paths, no other names or handles, and the publish-time placeholders are marked', () => {
+  assert.doesNotMatch(HTML, /\/Users\/|\/home\/|file:\/\//);
+  assert.doesNotMatch(HTML, /(?:href|src|content)="https?:\/\/(?:127\.0\.0\.1|localhost)/, 'no link to a local server (the run instructions may name 127.0.0.1 in text)');
+  for (const m of HTML.matchAll(/github\.com\/([A-Za-z0-9-]+)/g)) assert.equal(m[1], 'tedinroc');
+  for (const m of HTML.matchAll(/(?:REPO_URL|LIVE_URL)/g)) assert.ok(HTML.slice(Math.max(0, m.index - 400), m.index + 400).includes('set at publish'), 'placeholder is marked');
+  assert.match(HTML, /Ted Chen/);
+});
+
+test('app.js: the three functions page.test.mjs runs are the published ones, byte for byte', () => {
+  // These write the English that i18n.mjs (localizeText) renders in each language: if one changes, check its
+  // sentences against i18n.mjs's patterns and the corpus in web-i18n.test.mjs, then update the hash here.
+  const want = { landMessage: '3bd0816bca29802e', askToSignAgain: 'aa21dbf252673bcf', footer: 'fbf18f7e5defa65f' };
+  for (const [name, h] of Object.entries(want)) assert.equal(createHash('sha256').update(fn(APP, name)).digest('hex').slice(0, 16), h, name);
+});
+
+test('app.js: visible text comes from the catalog; no English literal is drawn outside the fixed functions', () => {
+  let rest = APP;
+  for (const n of ['landMessage', 'askToSignAgain', 'footer']) rest = rest.replace(fn(APP, n), '');
+  rest = rest.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const words = (s) => /[A-Za-z]{2,}/.test(s.replace(/\$\{[^}]*\}/g, ''));
+  const patterns = [
+    /\bel\(\s*'[a-z0-9]+'\s*,\s*(?:\{[^{}]*\}|null|undefined)\s*,\s*(['`"])((?:(?!\1).)*)\1/g,
+    /\.(?:textContent|innerText|innerHTML|title|placeholder)\s*=\s*(['`"])((?:(?!\1).)*)\1/g,
+    /setAttribute\(\s*'(?:aria-label|title|placeholder|alt)'\s*,\s*(['`"])((?:(?!\1).)*)\1/g,
+    /'(?:aria-label|title|placeholder|alt)'\s*:\s*(['`"])((?:(?!\1).)*)\1/g,
+    /\b(?:append|prepend|replaceChildren|after|before)\(\s*(['`"])((?:(?!\1).)*)\1/g,
+    /\b(?:toast)\(\s*(['`"])((?:(?!\1).)*)\1/g,
+  ];
+  const found = [];
+  for (const re of patterns) for (const m of rest.matchAll(re)) if (words(m[2])) found.push(m[2]);
+  assert.deepEqual(found, []);
+  assert.doesNotMatch(rest, /\binnerHTML\b/, 'no innerHTML');
+});
+
+test('ui-state: the four steps follow the visitor: address, transfer, landing, result', () => {
+  const s = (o) => stepStates({ accountKnown: true, notNeeded: false, hasMessage: false, landing: false, failed: false, landed: false, refused: false, ...o });
+  assert.deepEqual(stepStates({ accountKnown: false }), { 1: 'current', 2: 'upcoming', 3: 'upcoming', 4: 'upcoming' });
+  assert.deepEqual(s({}), { 1: 'done', 2: 'current', 3: 'upcoming', 4: 'upcoming' });
+  assert.deepEqual(s({ hasMessage: true }), { 1: 'done', 2: 'done', 3: 'current', 4: 'upcoming' });
+  assert.deepEqual(s({ hasMessage: true, landing: true }), { 1: 'done', 2: 'done', 3: 'working', 4: 'upcoming' });
+  assert.deepEqual(s({ hasMessage: true, failed: true }), { 1: 'done', 2: 'done', 3: 'attention', 4: 'upcoming' });
+  // too small: a larger rehearsal (step 2) is the fix, and step 3 shows why
+  assert.deepEqual(s({ hasMessage: true, refused: true }), { 1: 'done', 2: 'attention', 3: 'attention', 4: 'upcoming' });
+  assert.deepEqual(s({ landed: true }), { 1: 'done', 2: 'done', 3: 'done', 4: 'done' });
+  // an address that already has the trustline: nothing to land, a new address starts over
+  assert.deepEqual(s({ notNeeded: true, hasMessage: true }), { 1: 'attention', 2: 'done', 3: 'blocked', 4: 'upcoming' });
+  assert.equal(activeStep(s({})), 2);
+  assert.equal(activeStep(s({ hasMessage: true, refused: true })), 2);
+  assert.equal(activeStep(s({ hasMessage: true })), 3);
+  assert.equal(activeStep(s({ landed: true })), 4);
+});
+
+test('ui-state: the landing\'s progress follows the fixed step titles; a stop or a refusal marks where it ended', () => {
+  assert.equal(phaseOf('Landing'), 1);
+  assert.equal(phaseOf('Relayer quotes the terms'), 1);
+  assert.equal(phaseOf('Too small to land'), 1);
+  assert.equal(phaseOf('Recipient signs in this browser'), 2);
+  assert.equal(phaseOf('One transaction submitted'), 3);
+  assert.equal(phaseOf('Effects'), null);
+  let p = phasesAfter(NO_PHASES, 1, 'wait');
+  assert.equal(p[1], 'active');
+  p = phasesAfter(p, 1, 'ok');
+  p = phasesAfter(p, 2, 'wait');
+  assert.equal(p[1], 'done');
+  assert.equal(p[2], 'active');
+  p = phasesAfter(p, 2, 'ok');
+  p = phasesAfter(p, 3, 'ok', { landed: true });
+  assert.deepEqual([p[1], p[2], p[3], p[4]], ['done', 'done', 'done', 'done']);
+  const refused = phasesAfter(phasesAfter(NO_PHASES, 1, 'wait'), 1, 'fail');
+  assert.equal(refused[1], 'failed');
+  assert.equal(refused[2], 'todo');
+  const asked = phasesAfter(phasesAfter(NO_PHASES, 1, 'ok'), 2, 'wait', { asking: true });
+  assert.equal(asked[2], 'waiting');
+});
+
+test('ui-state: the Circle burn values and the attestation link are the sandbox\'s, and a pasted answer is read without trusting it', () => {
+  assert.equal(CIRCLE_BURN.iris, IRIS_SANDBOX);
+  assert.equal(CIRCLE_BURN.sourceDomain, 6);
+  assert.equal(CIRCLE_BURN.destinationDomain, 27);
+  assert.match(CIRCLE_BURN.usdc, /^0x[0-9a-fA-F]{40}$/);
+  assert.match(CIRCLE_BURN.tokenMessenger, /^0x[0-9a-fA-F]{40}$/);
+  assert.equal(CIRCLE_BURN.standard.minFinalityThreshold, 2000);
+  assert.equal(CIRCLE_BURN.fast.minFinalityThreshold, 1000);
+  const h = `0x${'ab'.repeat(32)}`;
+  assert.equal(isTxHash(h), true);
+  assert.equal(isTxHash('ab'.repeat(32)), false);
+  assert.equal(isTxHash(`${h}0`), false);
+  assert.equal(irisUrl(h), `${IRIS_SANDBOX}/v2/messages/6?transactionHash=${h}`);
+  assert.deepEqual(readIrisAnswer(JSON.stringify({ messages: [{ status: 'complete', message: '0x0aa1', attestation: '0xbb' }] })), { message: '0x0aa1', attestation: '0xbb' });
+  assert.ok(readIrisAnswer(JSON.stringify({ messages: [{ status: 'pending_confirmations', message: '0x', attestation: 'PENDING' }] })).pending);
+  assert.ok(readIrisAnswer('not json').invalid);
+  assert.ok(readIrisAnswer(JSON.stringify({ hello: 1 })).invalid);
+});
+
+test('ui-state: a decimal comma is the network\'s point (es, pt-BR keypads); a thousands comma in English is left for the SDK to refuse', () => {
+  assert.equal(normalizeAmount(' 2,5 ', 'es'), '2.5');
+  assert.equal(normalizeAmount('2,5', 'pt-BR'), '2.5');
+  assert.equal(normalizeAmount('2,5', 'en'), '2.5');
+  assert.equal(normalizeAmount('1,000', 'es'), '1.000');
+  assert.equal(normalizeAmount('1,000', 'en'), '1,000');
+  assert.equal(normalizeAmount('2.5', 'es'), '2.5');
+  assert.equal(normalizeAmount('1.000,5', 'es'), '1.000,5', 'grouped amounts are not guessed at');
+  assert.equal(rehearsalAmount6(normalizeAmount('2,5', 'es')), 2_500_000n);
+  assert.throws(() => rehearsalAmount6(normalizeAmount('1,000', 'en')));
+});
+
+test('ui-state: after a too-small refusal the page suggests a comfortable amount and what it would leave, by the published formula', () => {
+  // need 0.42 -> 1 (at least one token); need 0.8 -> 2 (twice, rounded up); capped at the relayer's maximum
+  assert.equal(suggestRehearsal7(4_200_000n).amount7, 10_000_000n);
+  assert.equal(suggestRehearsal7(8_000_000n).amount7, 20_000_000n);
+  assert.equal(suggestRehearsal7(80_000_000n, null, 100_000_000n).amount7, 100_000_000n);
+  assert.equal(suggestRehearsal7(120_000_000n, null, 100_000_000n), null, 'nothing to suggest above the maximum');
+  // fee = advance value + network fee + max(min 0.05, 2%): at 0.2 + 0.01 + 0.05 for a small arrival, 2 tokens keep 1.74
+  const b = { margin7: 500_000n, marginBps: 200, minFee7: 500_000n, fee7: 2_600_000n };
+  assert.equal(suggestRehearsal7(8_000_000n, b).keep7, 20_000_000n - 2_600_000n);
+  // 10 tokens: the margin is 2% = 0.2, so the fee is 0.21 + 0.2
+  assert.equal(suggestRehearsal7(50_000_000n, b).keep7, 100_000_000n - (2_100_000n + 2_000_000n));
+  assert.equal(cents7(17_400_000n), '1.74');
+  assert.equal(cents7(19_997_400n), '2.00');
+  assert.equal(stroops('2.5000000'), 25_000_000n);
+  assert.equal(stroops('1.6'), 16_000_000n);
+});
+
+test('ui-state amountFieldDefault: the default from current costs replaces only the page\'s own untouched default; a typed amount is never overwritten', () => {
+  const f = (o) => amountFieldDefault({ value: '5', shown: '5', typed: false, asked: false, suggested: '10', ...o });
+  assert.equal(f({}), '10', 'an untouched field takes the raised default');
+  assert.equal(f({ value: ' 5 ' }), '10');
+  assert.equal(f({ suggested: '5' }), null, 'today: nothing to change');
+  // whatever the visitor typed, even the same 5, stays
+  assert.equal(f({ typed: true }), null);
+  assert.equal(f({ value: '7', typed: true }), null);
+  assert.equal(f({ value: '', typed: true }), null, 'an emptied field stays empty (Send then asks for the default)');
+  assert.equal(f({ value: '2,5', typed: true }), null);
+  // a value the page did not put there (the one-click "Send … instead" amount): kept
+  assert.equal(f({ value: '20' }), null);
+  // a rehearsal already asked with the field's amount: kept, so the field and "Amount asked for" agree
+  assert.equal(f({ asked: true }), null);
+  // nothing usable to suggest
+  for (const suggested of [null, undefined, '', '  ', 10]) assert.equal(f({ suggested }), null);
+  // once applied, the page's own default is the new 'shown': a later, higher one may replace it while untouched
+  assert.equal(f({ value: '10', shown: '10', suggested: '20' }), '20');
+  // never while the cursor is in the field: the next key would land in the new value (5 -> 10, Backspace, 20 -> 120);
+  // the same untouched field takes it once the cursor has left
+  assert.equal(f({ focused: true }), null);
+  assert.equal(f({ focused: false }), '10');
+  assert.equal(f({ focused: true, value: '10', shown: '10', suggested: '20' }), null);
+});
+
+test('ui-state raisedDefaultNote: the note says why only for a raised default the field shows untouched, and never at a cap below the need', () => {
+  const base7 = 50_000_000n;
+  // page.mjs rehearsalDefaultAmount's answers: today (5), the forecast for 12-29 (10), a cost past the relayer's maximum
+  const today = { amount: '5', amount7: 50_000_000n, basis: 'cost', need7: 2_352_150n };
+  const up = { amount: '10', amount7: 100_000_000n, basis: 'cost', need7: 37_616_653n };
+  const capped = { amount: '1000', amount7: 10_000_000_000n, basis: 'cost', need7: 15_000_000_000n };
+  const none = { amount: '5', amount7: 50_000_000n, basis: 'none', need7: null };
+  const n = (o) => raisedDefaultNote({ base7, value: '10', typed: false, d: up, ...o });
+  assert.equal(n({}), true, 'raised and shown: the note says why');
+  assert.equal(n({ value: ' 10 ' }), true);
+  assert.equal(n({ d: today, value: '5' }), false, 'today: nothing raised, no note');
+  assert.equal(n({ d: none, value: '5' }), false, 'no data: no note');
+  assert.equal(n({ typed: true }), false, 'the visitor typed: the note no longer fits');
+  assert.equal(n({ value: '25' }), false, 'another amount in the field ("Send 25 instead"): no note');
+  assert.equal(n({ d: capped, value: '1000' }), false, 'capped below the need: no self-contradicting note');
+  assert.equal(n({ d: { ...capped, need7: 6_000_000_000n }, value: '1000' }), true, 'capped but still above the need: the note is true');
+  for (const d of [null, undefined, { ...up, amount7: 100_000_000 }, { ...up, need7: '1' }]) assert.equal(n({ d }), false);
+});
+
+test('app.js: typing marks the amount as the visitor\'s; the cost default goes through amountFieldDefault, waits for an untouched field, and falls back to 5', () => {
+  const wire = fn(APP, 'wire');
+  assert.match(wire, /\$\('rehearsal-amount'\)\.addEventListener\('input', \(\) => \{\s*state\.amount\.typed = true;[^\n]*\n\s*hideAmountDefault\(\);/);
+  const follow = fn(APP, 'followCosts');
+  assert.match(follow, /rehearsalDefaultFromNetwork\(\{ pinned: PINNED, config: state\.config, fetchImpl: [^}]*landings: state\.amount\.landings \}\)/);
+  assert.match(follow, /finally \{\s*state\.amount\.settled = true;/);
+  const apply = fn(APP, 'applyCostDefault');
+  assert.match(apply, /const focused = !atSend && document\.activeElement === input;/);
+  assert.match(apply, /amountFieldDefault\(\{ value: input\.value, shown: state\.amount\.shown, typed: state\.amount\.typed, asked: state\.amount\.asked, focused, suggested: d\.amount \}\)/);
+  assert.doesNotMatch(apply.replace(/if \(next !== null\) \{\s*input\.value = next;/, ''), /input\.value\s*=[^=]/, 'the field is set only with what amountFieldDefault returned');
+  assert.match(apply, /if \(!raisedDefaultNote\(\{ d, value: input\.value, typed: state\.amount\.typed, base7: [^}]*\}\)\) return hideAmountDefault\(\);/);
+  const send = fn(APP, 'sendRehearsal');
+  // the wait only while the answer is not in, saying what it waits for; then the untouched field takes the default
+  assert.match(send, /if \(state\.amount\.pending && !state\.amount\.settled && !state\.amount\.typed && !state\.amount\.asked\) \{\s*setStatus\(\{ key: 'rehearsal\.checkingCosts' \}\);\s*await Promise\.race\(\[state\.amount\.pending, sleep\(DEFAULT_WAIT_MS\)\]\);\s*setStatus\(\{ key: 'rehearsal\.asking' \}\);\s*\}/);
+  assert.match(send, /if \(!state\.amount\.typed && !state\.amount\.asked\) applyCostDefault\(\{ atSend: true \}\);\s*state\.amount\.asked = true;/);
+  assert.match(send, /normalizeAmount\(input\.value, i18n\.locale\) \|\| state\.amount\.fallback/);
+  const wait = Number(APP.match(/const DEFAULT_WAIT_MS = (\d+);/)?.[1]);
+  assert.ok(wait > 0 && wait <= 3000, `a quick first click waits at most 3 s for Horizon, not ${wait} ms`);
+  assert.match(APP, /amount: \{ typed: false, asked: false, shown: REHEARSAL_DEFAULT_AMOUNT, fallback: REHEARSAL_DEFAULT_AMOUNT, landings: null, cost: null, pending: null, settled: false \}/);
+  // a default that came while the cursor was in the field goes in when the cursor leaves it (not on a window switch)
+  assert.match(wire, /\$\('rehearsal-amount'\)\.addEventListener\('blur', \(\) => \{\s*if \(document\.hasFocus\(\)\) applyCostDefault\(\);\s*\}\);/);
+  // the note is hidden only together with emptying it: a hidden element named in aria-describedby is still read
+  assert.match(fn(APP, 'hideAmountDefault'), /\$\('amount-default'\)\.hidden = true;\s*paint\(\$\('amount-default'\), null\);/);
+  assert.deepEqual(APP.match(/\$\('amount-default'\)\.hidden = true/g), ["$('amount-default').hidden = true"], 'only hideAmountDefault hides it');
+  assert.deepEqual(APP.match(/\$\('amount-default'\)\.hidden = (?!true)/g), ["$('amount-default').hidden = "], 'shown only in applyCostDefault, right after its text is painted');
+  const start = fn(APP, 'start');
+  // the Horizon read starts with the page (it needs only the pin), before the config is asked for
+  assert.match(start, /state\.amount\.landings = readRehearsalLandings\(\{ pinned: PINNED, fetchImpl: [^}]*\}\);\s*state\.amount\.landings\.catch\(\(\) => \{\}\);[^\n]*\n\s*state\.config = await loadConfig\(\);/);
+  // only for a relayer whose config names the pinned deployment and is current
+  assert.match(start, /if \(!state\.untrusted && !state\.stale\) state\.amount\.pending = followCosts\(\)\.catch\(\(\) => \{\}\);/);
+  // the field's HTML default is the SDK's
+  assert.match(HTML, /<input id="rehearsal-amount"[^>]*\svalue="5"[^>]*aria-describedby="amount-error amount-range amount-default amount-hint"/);
+  assert.match(HTML, /<p id="amount-default" class="hint" hidden><\/p>/);
+});
+
+test('set-publish-urls: fills the links, drops the pending text, shows the linked variants, and refuses odd addresses', () => {
+  assert.ok(unpublished(HTML), 'the page in the repository waits for its publish-time links');
+  for (const m of HTML.matchAll(/<a\b[^>]*href="REPO_URL[^>]*>/g)) assert.match(m[0], /\shidden[\s>]/, 'no visible link to a placeholder');
+  const out = publish(HTML, { repo: 'https://github.com/tedinroc/grubstake/', live: 'https://grubstake-demo.pages.dev' });
+  assert.equal(unpublished(out), false);
+  assert.match(out, /git clone https:\/\/github\.com\/tedinroc\/grubstake\ncd grubstake\n/);
+  assert.match(out, /href="https:\/\/github\.com\/tedinroc\/grubstake\/blob\/main\/docs\/market\/arrivals\.md"/);
+  assert.match(out, /<meta property="og:url" content="https:\/\/grubstake-demo\.pages\.dev\/">/);
+  assert.doesNotMatch(out, /data-publish="ready"[^>]*\shidden[\s>]/);
+  assert.doesNotMatch(out, /run\.pending|why\.sourcePending/);
+  assert.equal((out.match(/<div\b/g) ?? []).length, (out.match(/<\/div>/g) ?? []).length, 'the markup stays balanced');
+  assert.equal(repoName('https://github.com/tedinroc/cctp-landing.git'), 'cctp-landing');
+  assert.throws(() => cleanUrl('http://example.com', '--repo'));
+  assert.throws(() => cleanUrl('https://example.com/?a=1', '--repo'));
+});
+
+test('index.html: the step cards say what each mode does; the glossary chips come last in each card', () => {
+  const step3 = HTML.slice(HTML.indexOf('id="step-3"'), HTML.indexOf('id="step-4"'));
+  assert.match(step3, /data-i18n="how.short4.rehearsal"/);
+  assert.match(step3, /class="mode-only" data-only="circle" hidden>[^<]*<?/);
+  assert.doesNotMatch(step3, /data-i18n="how.short4"[\s>]/);
+  for (const id of ['step-1', 'step-2', 'step-3']) {
+    const start = HTML.indexOf(`id="${id}"`);
+    const card = HTML.slice(start, HTML.indexOf('</article>', start));
+    const lastChips = card.lastIndexOf('data-terms');
+    assert.ok(lastChips > 0, `${id} has glossary chips`);
+    for (const later of ['class="step-actions"', 'id="message-box"', 'id="land"', 'class="sub-steps"']) {
+      const at = card.lastIndexOf(later);
+      assert.ok(at < 0 || at < card.indexOf('data-terms'), `${id}: ${later} comes before the chips`);
+    }
+  }
+});
+
+test('app.js: step 2\'s errors go next to the button pressed or under the amount, never before a node outside the card', () => {
+  const show = fn(APP, 'showAlert');
+  assert.doesNotMatch(show, /insertBefore\(/, 'no insertBefore against a node that may sit inside another element');
+  const place = fn(APP, 'placeAlert');
+  assert.match(place, /\.step-actions/);
+  assert.match(place, /\.sub-steps/);
+  assert.match(fn(APP, 'showError'), /isAmountError\(e\)/);
+  assert.match(fn(APP, 'sendRehearsal'), /normalizeAmount\(input\.value, i18n\.locale\)/);
+});
+
+test('ui-state configRetry: a failed /api/config is asked again after its Retry-After (at least the backoff 1, 2, 4… 30 s, at most 15 minutes) when the relayer or the edge said to wait, is starting or restarting, or could not be reached; never for anything else', () => {
+  assert.equal(configRetry({ status: 429, code: 'RateLimited', limit: 'inProgress', retryAfterSec: 5 }, 0), 5);
+  assert.equal(configRetry({ status: 429, code: 'RateLimited', limit: 'edge', retryAfterSec: 60 }, 0), 60);
+  assert.equal(configRetry({ status: 503, code: 'Starting', retryAfterSec: 30 }, 0), 30);
+  assert.equal(configRetry({ status: 503, code: 'Busy', retryAfterSec: 2 }, 0), 2);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 40].map((n) => configRetry({ status: 502, code: 'RelayerUnavailable' }, n)), [1, 2, 4, 8, 16, 30, 30, 30]);
+  assert.equal(configRetry({ status: 504 }, 1), 2);
+  assert.equal(configRetry({ code: 'Offline' }, 2), 4);
+  assert.equal(configRetry({ status: 429, retryAfterSec: 5 }, 4), 16, 'the backoff when it is longer than the Retry-After');
+  assert.equal(configRetry({ status: 429, retryAfterSec: 3313 }, 0), CONFIG_RETRY_MAX_SEC);
+  for (const e of [{ status: 404, code: 'NotFound' }, { status: 500, code: 'Internal' }, { status: 400 }, {}, null]) assert.equal(configRetry(e, 0), null, JSON.stringify(e));
+});
+
+test('app.js: the footer says the relayer does not match only after it answered and the comparison failed; a failed /api/config says it is not checked yet and is asked again', () => {
+  const uses = [...APP.matchAll(/'dep\.untrusted'/g)];
+  assert.equal(uses.length, 1, 'one place draws dep.untrusted');
+  assert.match(fn(APP, 'drawDeployment'), /if \(state\.untrusted\) \{\s*paint\(\$\('footer'\), \{ key: 'dep\.untrusted' \}\);/);
+  const load = fn(APP, 'loadConfig');
+  assert.match(load, /paint\(\$\('footer'\), \{ key: 'dep\.unchecked' \}\)/);
+  assert.match(load, /configRetry\(e, attempt\)/);
+  assert.match(load, /await sleep\(wait \* 1000\)/);
+  assert.match(fn(APP, 'start'), /state\.config = await loadConfig\(\);\s*if \(!state\.config\) return;/);
+  for (const k of ['dep.unchecked', 'app.relayerRetry']) assert.ok(EN[k], k);
+});

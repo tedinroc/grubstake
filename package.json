@@ -1,0 +1,21 @@
+{
+  "name": "cctp-landing",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "node --test packages/sdk/test/*.test.mjs apps/relayer/test/*.test.mjs scripts/test/*.test.mjs",
+    "test:ui": "node scripts/ui/ui.browser.mjs",
+    "test:stress": "node --test --test-concurrency=1 apps/relayer/test/stress/*.stress.mjs",
+    "fixtures": "node packages/sdk/scripts/make-fixtures.mjs",
+    "differential": "node packages/sdk/scripts/make-differential.mjs",
+    "relayer": "node apps/relayer/server.mjs",
+    "demo": "node scripts/demo.mjs",
+    "verify": "bash scripts/verify.sh"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

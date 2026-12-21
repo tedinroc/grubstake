@@ -1,0 +1,48 @@
+// The Grubstake public demo's relayer: one Worker, one Durable Object, one container (Stellar testnet only).
+// Deploy from this folder in the staged copy (node deploy/cloudflare/stage.mjs; see ../README.md), with Docker running;
+// the account comes from CLOUDFLARE_ACCOUNT_ID:
+//   npx wrangler@4 deploy
+// The image is built with the Dockerfile on stdin from image_build_context, the copy's root, whose .dockerignore
+// (the only one Docker reads then) lets in only what the image copies.
+// Secrets (never in this file): RELAYER_SECRET, REHEARSAL_RELAYER_SECRET, OPS_TOKEN, each with
+//   npx wrangler@4 secret put <NAME> < <file>
+// They reach the container only when it starts (see src/index.js); restart it after changing one.
+{
+  "name": "grubstake-relayer",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-20",
+  // No public address: reachable only through the Pages project's service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Console logs of the Worker, its Durable Object and the container (the relayer's own request log has no
+  // addresses) are kept 7 days. Per-request invocation logs are off: they would store each visitor's request
+  // headers, client address included, and the operator token.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  // Every 5 minutes: start the container if it stopped and renew its inactivity timeout.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "containers": [
+    {
+      "class_name": "GrubstakeRelayer",
+      "scheduling_policy": "default",
+      "image": "../Dockerfile",
+      "image_build_context": "../../..",
+      "instance_type": "basic",
+      // The relayer keeps sessions, limits and send queues in memory, and each relayer account must have a
+      // single sender: never more than one instance.
+      "max_instances": 1,
+      // Testnet Horizon runs in AWS us-east-1; the landing flow makes several sequential RPC and Horizon calls.
+      "constraints": { "regions": ["ENAM"] }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "RELAYER", "class_name": "GrubstakeRelayer" }]
+  },
+  "exports": {
+    "GrubstakeRelayer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // A coarse per-visitor ceiling in front of the relayer's own limits (src/index.js): page files and API together,
+  // about 48 page loads a minute. namespace_id only has to be unique on the account.
+  "ratelimits": [
+    { "name": "EDGE_LIMIT", "namespace_id": "1219", "simple": { "limit": 1200, "period": 60 } }
+  ]
+}

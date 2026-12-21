@@ -1,0 +1,12 @@
+target/
+node_modules/
+.env
+*.secret
+test_snapshots/
+.testnet/
+# the internal working log and local tool config stay out of the public tree
+HANDOFF.md
+.claude/
+# the folder deploy/cloudflare/stage.mjs writes the public demo from (a copy, with its publish-time links)
+.stage/
+.wrangler/

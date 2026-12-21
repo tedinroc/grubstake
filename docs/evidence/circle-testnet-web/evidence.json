@@ -1,0 +1,16 @@
+{
+  "what": "Real Circle CCTP V2 transfer landed from the demo page: the recipient key was made in the browser and signed the auth entry there; the relayer service submitted one transaction to the Circle-bound landing contract",
+  "burn": {
+    "chain": "Base Sepolia",
+    "tx": "0x1bfe232a9795e818dbd26d472e1cb83eab946657ed492a70f5d9e9238e14e235",
+    "amount_usdc6": "1000000"
+  },
+  "attested_after_minutes": 22,
+  "recipient": "GDRQNV2MNYPUJIVUZOLK7HAALIGSVOSHJWAXCKFLRT6UBARJZEWOQLOC",
+  "cctp_nonce": "b7c9f688bfa918a8bf77243713cdff4a815dd0ef7786459f0f76a504ba292ec4",
+  "landing": {
+    "hash": "ec46200d6793a398dee7769ebf932aee6537596dc992c88788af09879fb07e93",
+    "ledger": 6335498
+  },
+  "effects": "account created 1.6 XLM; USDC trustline; 1.00 USDC credited; 0.05 USDC to the relayer"
+}

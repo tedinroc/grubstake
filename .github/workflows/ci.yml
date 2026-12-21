@@ -1,0 +1,61 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+env:
+  STELLAR_CLI_VERSION: 30.1.0
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install stellar-cli ${{ env.STELLAR_CLI_VERSION }}
+        run: |
+          curl -fsSL -o cli.tgz "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p "$HOME/.local/bin" && tar -xzf cli.tgz -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked -p gangway -p mock-forwarder --all-targets -- -D warnings
+      - name: Build Wasm and compare with the committed artifact
+        run: |
+          stellar contract build
+          cp target/wasm32v1-none/release/gangway.wasm /tmp/built.wasm
+          (cd wasm && sha256sum -c gangway.wasm.sha256)
+          cmp /tmp/built.wasm wasm/gangway.wasm
+          (cd target/wasm32v1-none/release && sha256sum -c "$GITHUB_WORKSPACE/wasm/mock_forwarder.wasm.sha256")
+      - run: cargo test --locked -p gangway
+      - name: Same tests against the built Wasm
+        run: GANGWAY_TEST_MODE=wasm cargo test --locked -p gangway
+      - name: Mutation check (every mutant must be caught)
+        run: python3 -I scripts/mutants.py
+  sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Fixtures and the Rust-vs-JS differential corpus are up to date
+        run: |
+          node packages/sdk/scripts/make-fixtures.mjs
+          node packages/sdk/scripts/make-differential.mjs
+          git diff --exit-code fixtures/
+      - name: The mainnet message corpus (fixtures/mainnet-messages.tsv) matches docs/market/arrivals-raw.json
+        run: node fixtures/make-mainnet-messages.mjs --check
+      - name: The deployment pinned for the wallet page matches deployments/testnet.json
+        run: node scripts/pin-deployment.mjs --check
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

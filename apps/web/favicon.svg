@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Grubstake">
+  <rect width="32" height="32" rx="8" fill="#0E6B65"/>
+  <path d="M16 5.5v10" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M11.6 11.4 16 15.8l4.4-4.4" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8.5 22.2 12 19.2h8l3.5 3-2.9 4.3H11.4z" fill="#E3B341"/>
+  <path d="M12 19.2 14.2 22.2h3.6L20 19.2" fill="none" stroke="#B8891A" stroke-width="1" stroke-linejoin="round"/>
+</svg>

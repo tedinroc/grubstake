@@ -1,0 +1,690 @@
+{
+ "what": "Real Circle CCTP V2 transfer, Base Sepolia (domain 6) -> Stellar testnet (domain 27), through Circle's testnet CctpForwarder: seven failed attempts on one attested message (the plain forward B0 and six refusals), the landing by a second relayer, then two replays",
+ "burn": {
+  "chain": "Base Sepolia",
+  "tx": "0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc",
+  "explorer": "https://sepolia.basescan.org/tx/0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc",
+  "amount_usdc6": "1000000",
+  "finality": "standard (2000)",
+  "max_fee": 0
+ },
+ "attested_after_minutes": 19,
+ "recipient": "GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+ "cctp_nonce": "dd643b63ab4faa054635e8edf782e101466d23a1fec59e42a5ba8204d5d42e8b",
+ "arrival7": "10000000",
+ "landing_contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+ "circle_forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+ "circle_message_transmitter": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+ "relayer": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+ "relayer2": {
+  "address": "GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY",
+  "created": "Friendbot, then a USDC trustline in tx 467013c8cf42d2ec15c92ea913b56efc6828e5cc165f6d9f4eea5623ec7173c9 (ledger 6335586); unrelated to the first relayer"
+ },
+ "horizon_404": {
+  "before_burn": {
+   "address": "GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+   "url": "https://horizon-testnet.stellar.org/accounts/GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+   "httpStatus": 404,
+   "title": "Resource Missing",
+   "checkedAt": "2026-12-19T17:31:02.170Z",
+   "horizonLedger": 6335561,
+   "attempts": 1
+  },
+  "before_first_stellar_transaction": {
+   "address": "GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+   "url": "https://horizon-testnet.stellar.org/accounts/GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+   "httpStatus": 404,
+   "title": "Resource Missing",
+   "checkedAt": "2026-12-19T17:53:08.355Z",
+   "horizonLedger": 6335826,
+   "attempts": 1
+  }
+ },
+ "fee_policy": "fee 500000 (0.05 USDC = max(0.05, 2% of arrival)), xlm advance 16000000 stroops",
+ "method": "Refusals are failed transactions submitted on purpose without simulation, with the footprint and resources of the honest enforcing simulation (R4: of C6's own transaction) plus margins (instructions x1.5, disk reads +2 KiB, writes +1 KiB). Failed transactions change no state, so neither the CCTP nonce nor the recipient's auth nonce was consumed before C6. reason = the first error event in the diagnostic events; errorChain = how it propagated; trace = the calls made before it failed. Circle error names come from the specs of Circle's contracts.",
+ "findings": {
+  "r6": "Circle minted 1.0 USDC to the forwarder and the forwarder forwarded it to the recipient (trace: mint, mint_and_forward returned) before the landing contract refused with FeeExceedsArrival (#107); the whole transaction rolled back.",
+  "r3": "Circle's MessageTransmitter refuses first, with NonceAlreadyUsed (#6908) inside mint_and_forward. The landing contract keeps no state and has no replay check of its own; NotNeeded (#103) is raised only while parsing, for a C-address recipient, so it cannot fire for this message. The XLM advance, the fresh recipient signature and the trustline no-op all passed before Circle's check.",
+  "r4": "The host refuses the recipient's auth entry: its nonce was consumed by C6 (Auth ExistingValue, 'nonce already exists for address'), before Circle is reached. The entry was still within its signature window (expires at ledger 6336079; R4 applied at 6335844), so this is the nonce check, not the expiration check.",
+  "r7": "The host's account authentication refuses the key (built-in error #5 AuthenticationError, 'signer does not belong to account'), reported as Auth InvalidAction."
+ },
+ "steps": {
+  "b0": {
+   "what": "B0 plain forward (Circle forwarder called directly): no USDC trustline, the address has no account",
+   "hash": "45eb6f0cb19c4f80c27222a1c401021c23a3bcddc2257b29f62d57543ad5ef82",
+   "ledger": 6335828,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/45eb6f0cb19c4f80c27222a1c401021c23a3bcddc2257b29f62d57543ad5ef82",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "error": {
+     "contract": 13
+    },
+    "name": "TrustlineMissingError",
+    "text": "trustline entry is missing for account"
+   },
+   "errorChain": [
+    {
+     "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "trustline entry is missing for account"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "escalating error to VM trap from failed host function call: call"
+    }
+   ],
+   "trace": [
+    "call CA66Q2\u2026.mint_and_forward",
+    "call CDNG7H\u2026.get_local_token",
+    "return CDNG7H\u2026.get_local_token",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBJ6MT\u2026.receive_message",
+    "call CDNG7H\u2026.handle_recv_finalized_message",
+    "call CBB543\u2026.approve",
+    "event CBB543\u2026 approve",
+    "return CBB543\u2026.approve",
+    "call CCELIK\u2026.swap_mint",
+    "call CBIELT\u2026.authorized",
+    "return CBIELT\u2026.authorized",
+    "call CBB543\u2026.burn_from",
+    "event CBB543\u2026 burn",
+    "return CBB543\u2026.burn_from",
+    "call CBIELT\u2026.mint",
+    "event CBIELT\u2026 mint",
+    "return CBIELT\u2026.mint",
+    "return CCELIK\u2026.swap_mint",
+    "event CDNG7H\u2026 mint_and_withdraw",
+    "return CDNG7H\u2026.handle_recv_finalized_message",
+    "event CBJ6MT\u2026 message_received",
+    "return CBJ6MT\u2026.receive_message",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBIELT\u2026.transfer",
+    "error CBIELT\u2026 {\"contract\":13}",
+    "error CA66Q2\u2026 {\"contract\":13}",
+    "error CA66Q2\u2026 {\"contract\":13}"
+   ],
+   "intended": "Circle's USDC SAC: trustline missing (#13), reached through the forwarder",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r1": {
+   "what": "R1 relayer submits fee 2F, recipient signed F",
+   "hash": "08e25c8912d329d0a66c8376d97d3bd8f75344b76edeeec69625030095a48681",
+   "ledger": 6335830,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/08e25c8912d329d0a66c8376d97d3bd8f75344b76edeeec69625030095a48681",
+   "submittedFee": "1000000",
+   "signedFee": "500000",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "auth": "invalid_action"
+    },
+    "name": "auth:invalid_action",
+    "text": "Unauthorized function call for address"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "Unauthorized function call for address"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "error CCV64D\u2026 {\"auth\":\"invalid_action\"}",
+    "error CCV64D\u2026 {\"auth\":\"invalid_action\"}"
+   ],
+   "intended": "recipient auth does not match the submitted fee (Auth InvalidAction in require_auth_for_args)",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r2": {
+   "what": "R2 recipient signature expired before submission",
+   "hash": "7d780578c806db9ebe1ac1266a2ab1965fb9681235159b92377faee9d3b27a3e",
+   "ledger": 6335832,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/7d780578c806db9ebe1ac1266a2ab1965fb9681235159b92377faee9d3b27a3e",
+   "signatureExpirationLedger": 6335829,
+   "latestLedgerAtSigning": 6335830,
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "auth": "invalid_input"
+    },
+    "name": "auth:invalid_input",
+    "text": "signature has expired"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_input"
+     },
+     "name": "auth:invalid_input",
+     "text": "signature has expired"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_input"
+     },
+     "name": "auth:invalid_input",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "error CCV64D\u2026 {\"auth\":\"invalid_input\"}",
+    "error CCV64D\u2026 {\"auth\":\"invalid_input\"}"
+   ],
+   "intended": "recipient signature expired (Auth InvalidInput \"signature has expired\")",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r5": {
+   "what": "R5 attestation with one byte flipped, honest recipient signature",
+   "hash": "1936934da25f5a6f0587fb9b7d77d553a9318469b5b93ca25f2180150cd8cb5c",
+   "ledger": 6335834,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/1936934da25f5a6f0587fb9b7d77d553a9318469b5b93ca25f2180150cd8cb5c",
+   "flippedByte": 63,
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+    "error": {
+     "contract": 6002
+    },
+    "name": "SignerNotAttester",
+    "text": "failing with contract error"
+   },
+   "errorChain": [
+    {
+     "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+     "error": {
+      "contract": 6002
+     },
+     "name": "SignerNotAttester",
+     "text": "failing with contract error"
+    },
+    {
+     "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+     "error": {
+      "contract": 6002
+     },
+     "name": "SignerNotAttester",
+     "text": "escalating error to VM trap from failed host function call: fail_with_error"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 6002
+     },
+     "name": "SignerNotAttester",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 6002
+     },
+     "name": "SignerNotAttester",
+     "text": "escalating error to VM trap from failed host function call: call"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 6002
+     },
+     "name": "Contract#6002",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 6002
+     },
+     "name": "Contract#6002",
+     "text": "escalating error to VM trap from failed host function call: call"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "call CBIELT\u2026.trust",
+    "return CBIELT\u2026.trust",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CA66Q2\u2026.mint_and_forward",
+    "call CDNG7H\u2026.get_local_token",
+    "return CDNG7H\u2026.get_local_token",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBJ6MT\u2026.receive_message",
+    "error CBJ6MT\u2026 {\"contract\":6002}",
+    "error CBJ6MT\u2026 {\"contract\":6002}",
+    "error CA66Q2\u2026 {\"contract\":6002}",
+    "error CA66Q2\u2026 {\"contract\":6002}",
+    "error CCV64D\u2026 {\"contract\":6002}",
+    "error CCV64D\u2026 {\"contract\":6002}"
+   ],
+   "intended": "Circle's MessageTransmitter refuses the attestation (AttestationError 6000-6013)",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r6": {
+   "what": "R6 recipient signed and relayer submitted a fee above the arrival",
+   "hash": "470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d",
+   "ledger": 6335836,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d",
+   "signedFee": "10000001",
+   "submittedFee": "10000001",
+   "arrival7": "10000000",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "contract": 107
+    },
+    "name": "FeeExceedsArrival",
+    "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 107
+     },
+     "name": "FeeExceedsArrival",
+     "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "call CBIELT\u2026.trust",
+    "return CBIELT\u2026.trust",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CA66Q2\u2026.mint_and_forward",
+    "call CDNG7H\u2026.get_local_token",
+    "return CDNG7H\u2026.get_local_token",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBJ6MT\u2026.receive_message",
+    "call CDNG7H\u2026.handle_recv_finalized_message",
+    "call CBB543\u2026.approve",
+    "event CBB543\u2026 approve",
+    "return CBB543\u2026.approve",
+    "call CCELIK\u2026.swap_mint",
+    "call CBIELT\u2026.authorized",
+    "return CBIELT\u2026.authorized",
+    "call CBB543\u2026.burn_from",
+    "event CBB543\u2026 burn",
+    "return CBB543\u2026.burn_from",
+    "call CBIELT\u2026.mint",
+    "event CBIELT\u2026 mint",
+    "return CBIELT\u2026.mint",
+    "return CCELIK\u2026.swap_mint",
+    "event CDNG7H\u2026 mint_and_withdraw",
+    "return CDNG7H\u2026.handle_recv_finalized_message",
+    "event CBJ6MT\u2026 message_received",
+    "return CBJ6MT\u2026.receive_message",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBIELT\u2026.transfer",
+    "event CBIELT\u2026 transfer",
+    "return CBIELT\u2026.transfer",
+    "event CA66Q2\u2026 mint_and_forward",
+    "return CA66Q2\u2026.mint_and_forward",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "error CCV64D\u2026 {\"contract\":107}"
+   ],
+   "intended": "landing contract FeeExceedsArrival (#107), after Circle minted",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r7": {
+   "what": "R7 recipient's auth entry signed by a different key",
+   "hash": "381574d7c1186567bb066a3dabc2a5758eb20b00a1f334491aeed5818ef0ff00",
+   "ledger": 6335837,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/381574d7c1186567bb066a3dabc2a5758eb20b00a1f334491aeed5818ef0ff00",
+   "wrongSigner": "GCVFHDIUEJOUEAX6RGOXGVUDQT5YDCP5LQZTGBN6SPYFDG2YQL565T6S",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "contract": 5
+    },
+    "name": "AuthenticationError",
+    "text": "signer does not belong to account"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 5
+     },
+     "name": "AuthenticationError",
+     "text": "signer does not belong to account"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "failed account authentication with error"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "error CCV64D\u2026 {\"contract\":5}",
+    "error CCV64D\u2026 {\"auth\":\"invalid_action\"}",
+    "error CCV64D\u2026 {\"auth\":\"invalid_action\"}"
+   ],
+   "intended": "the signing key is not a signer of the recipient's account (host AuthenticationError #5, then Auth InvalidAction)",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r8": {
+   "what": "R8 bind is not the message nonce (signed consistently)",
+   "hash": "40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c",
+   "ledger": 6335839,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c",
+   "bindSubmitted": "dd643b63ab4faa054635e8edf782e101466d23a1fec59e42a5ba8204d5d42e8a",
+   "messageNonce": "dd643b63ab4faa054635e8edf782e101466d23a1fec59e42a5ba8204d5d42e8b",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "contract": 105
+    },
+    "name": "BindMismatch",
+    "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 105
+     },
+     "name": "BindMismatch",
+     "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "error CCV64D\u2026 {\"contract\":105}"
+   ],
+   "intended": "landing contract BindMismatch (#105)",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "c6": {
+   "what": "C6 honest landing by a second, unrelated relayer named in the recipient signature",
+   "hash": "69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747",
+   "ledger": 6335841,
+   "status": "SUCCESS",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747",
+   "relayer": "GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY",
+   "opResult": "success",
+   "reason": null,
+   "errorChain": [],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "call CBIELT\u2026.trust",
+    "return CBIELT\u2026.trust",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CA66Q2\u2026.mint_and_forward",
+    "call CDNG7H\u2026.get_local_token",
+    "return CDNG7H\u2026.get_local_token",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBJ6MT\u2026.receive_message",
+    "call CDNG7H\u2026.handle_recv_finalized_message",
+    "call CBB543\u2026.approve",
+    "event CBB543\u2026 approve",
+    "return CBB543\u2026.approve",
+    "call CCELIK\u2026.swap_mint",
+    "call CBIELT\u2026.authorized",
+    "return CBIELT\u2026.authorized",
+    "call CBB543\u2026.burn_from",
+    "event CBB543\u2026 burn",
+    "return CBB543\u2026.burn_from",
+    "call CBIELT\u2026.mint",
+    "event CBIELT\u2026 mint",
+    "return CBIELT\u2026.mint",
+    "return CCELIK\u2026.swap_mint",
+    "event CDNG7H\u2026 mint_and_withdraw",
+    "return CDNG7H\u2026.handle_recv_finalized_message",
+    "event CBJ6MT\u2026 message_received",
+    "return CBJ6MT\u2026.receive_message",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBIELT\u2026.transfer",
+    "event CBIELT\u2026 transfer",
+    "return CBIELT\u2026.transfer",
+    "event CA66Q2\u2026 mint_and_forward",
+    "return CA66Q2\u2026.mint_and_forward",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBIELT\u2026.transfer",
+    "event CBIELT\u2026 transfer",
+    "return CBIELT\u2026.transfer",
+    "event CCV64D\u2026 landed",
+    "return CCV64D\u2026.land"
+   ],
+   "landed": {
+    "account_created": true,
+    "fee": "500000",
+    "minted": "10000000",
+    "recipient": "GDVULPX6Q54EK2SULU23ANXDEHOCXS5IRSRWG3DYQ35FLQAVRYRUWA3U",
+    "xlm": "16000000"
+   },
+   "signatureExpirationLedger": 6336079,
+   "recipientAuthNonce": "2690484514551946710",
+   "asIntended": true
+  },
+  "r3": {
+   "what": "R3 after the landing: the same message again, freshly signed entry",
+   "hash": "edad81b89a6fae180555d7dbfd84443955a268fafc01dbc1714b692052300773",
+   "ledger": 6335843,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/edad81b89a6fae180555d7dbfd84443955a268fafc01dbc1714b692052300773",
+   "signatureExpirationLedger": 6335901,
+   "landedBy": "69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+    "error": {
+     "contract": 6908
+    },
+    "name": "NonceAlreadyUsed",
+    "text": "failing with contract error"
+   },
+   "errorChain": [
+    {
+     "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+     "error": {
+      "contract": 6908
+     },
+     "name": "NonceAlreadyUsed",
+     "text": "failing with contract error"
+    },
+    {
+     "contract": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+     "error": {
+      "contract": 6908
+     },
+     "name": "NonceAlreadyUsed",
+     "text": "escalating error to VM trap from failed host function call: fail_with_error"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 6908
+     },
+     "name": "NonceAlreadyUsed",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 6908
+     },
+     "name": "NonceAlreadyUsed",
+     "text": "escalating error to VM trap from failed host function call: call"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 6908
+     },
+     "name": "Contract#6908",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "contract": 6908
+     },
+     "name": "Contract#6908",
+     "text": "escalating error to VM trap from failed host function call: call"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "call CBIELT\u2026.trust",
+    "return CBIELT\u2026.trust",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CA66Q2\u2026.mint_and_forward",
+    "call CDNG7H\u2026.get_local_token",
+    "return CDNG7H\u2026.get_local_token",
+    "call CBIELT\u2026.balance",
+    "return CBIELT\u2026.balance",
+    "call CBJ6MT\u2026.receive_message",
+    "error CBJ6MT\u2026 {\"contract\":6908}",
+    "error CBJ6MT\u2026 {\"contract\":6908}",
+    "error CA66Q2\u2026 {\"contract\":6908}",
+    "error CA66Q2\u2026 {\"contract\":6908}",
+    "error CCV64D\u2026 {\"contract\":6908}",
+    "error CCV64D\u2026 {\"contract\":6908}"
+   ],
+   "intended": "Circle's MessageTransmitter NonceAlreadyUsed (#6908)",
+   "asIntended": true
+  },
+  "r4": {
+   "what": "R4 after the landing: C6's exact signed auth entries again, by C6's relayer",
+   "hash": "a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123",
+   "ledger": 6335844,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123",
+   "replayOf": "69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747",
+   "signatureExpirationLedger": 6336079,
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "auth": "existing_value"
+    },
+    "name": "auth:existing_value",
+    "text": "nonce already exists for address"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "existing_value"
+     },
+     "name": "auth:existing_value",
+     "text": "nonce already exists for address"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "existing_value"
+     },
+     "name": "auth:existing_value",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "trace": [
+    "call CCV64D\u2026.land",
+    "call CDLZFC\u2026.transfer",
+    "event CDLZFC\u2026 transfer",
+    "return CDLZFC\u2026.transfer",
+    "error CCV64D\u2026 {\"auth\":\"existing_value\"}",
+    "error CCV64D\u2026 {\"auth\":\"existing_value\"}"
+   ],
+   "intended": "recipient auth nonce already used (Auth ExistingValue \"nonce already exists\")",
+   "asIntended": true
+  }
+ },
+ "files": "tx-<hash>.json: getTransaction (envelope, result, meta, diagnostic events) and Horizon transaction, operations, effects for every step"
+}

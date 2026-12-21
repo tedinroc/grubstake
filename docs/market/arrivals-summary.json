@@ -1,0 +1,2248 @@
+{
+ "generated_at": "2026-12-19T16:41:21.865Z",
+ "sources": {
+  "circleDocs": {
+   "contracts": "https://developers.circle.com/cctp/references/stellar-contracts.md",
+   "usdc": "https://developers.circle.com/stablecoins/usdc-contract-addresses.md",
+   "evm": "https://developers.circle.com/cctp/references/contract-addresses.md",
+   "domains": "https://developers.circle.com/cctp/concepts/supported-chains-and-domains.md"
+  },
+  "horizon": "https://horizon.stellar.org",
+  "stellarRpc": [
+   "https://mainnet.sorobanrpc.com",
+   "https://rpc.lightsail.network",
+   "https://soroban-rpc.mainnet.stellar.gateway.fm"
+  ],
+  "evmRpc": {
+   "1": "https://avalanche-c-chain-rpc.publicnode.com",
+   "2": "https://mainnet.optimism.io",
+   "3": "https://arb1.arbitrum.io/rpc",
+   "6": "https://base-rpc.publicnode.com",
+   "7": "https://polygon-bor-rpc.publicnode.com"
+  },
+  "iris": "https://iris-api.circle.com/v2/messages/{sourceDomain}?transactionHash=",
+  "stellarTomls": [
+   "https://stellarterm.com/.well-known/stellar.toml",
+   "https://lobstr.co/.well-known/stellar.toml",
+   "https://anchor-prod.seevcash.com/.well-known/stellar.toml",
+   "https://troqpay.com/.well-known/stellar.toml",
+   "https://sl8.online/.well-known/stellar.toml"
+  ],
+  "notUsed": {
+   "https://api.stellar.expert/explorer/public": "answers HTTP 402 (x402 payment required); paying is out of scope for a read-only probe"
+  }
+ },
+ "circle": {
+  "fetched_at": "2026-12-19T16:10:26.296Z",
+  "urls": {
+   "contracts": "https://developers.circle.com/cctp/references/stellar-contracts.md",
+   "usdc": "https://developers.circle.com/stablecoins/usdc-contract-addresses.md",
+   "evm": "https://developers.circle.com/cctp/references/contract-addresses.md",
+   "domains": "https://developers.circle.com/cctp/concepts/supported-chains-and-domains.md"
+  },
+  "mainnet": {
+   "TokenMessengerMinter": {
+    "domain": 27,
+    "id": "CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL"
+   },
+   "MessageTransmitter": {
+    "domain": 27,
+    "id": "CACMENFFJPJMSDAJQLX4R7K3SFZIW2LJSE3R2UMLGSWHFHS353FVXAZV"
+   },
+   "CctpForwarder": {
+    "domain": 27,
+    "id": "CBZL2IH7F6BIDAA3WBNXYKIXSATJGMSW7K5P5MJ6STX5RXN47TZJDF5T"
+   }
+  },
+  "usdcIssuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  "usdcSac": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+  "tokenMessengerV2ForScannedChains": {
+   "1": {
+    "chain": "Avalanche",
+    "address": "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d"
+   },
+   "2": {
+    "chain": "OP Mainnet",
+    "address": "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d"
+   },
+   "3": {
+    "chain": "Arbitrum",
+    "address": "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d"
+   },
+   "6": {
+    "chain": "Base",
+    "address": "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d"
+   },
+   "7": {
+    "chain": "Polygon PoS",
+    "address": "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d"
+   }
+  }
+ },
+ "rpcWindow": {
+  "endpoint": "https://mainnet.sorobanrpc.com",
+  "ledgers": [
+   65959479,
+   66080437
+  ],
+  "retentionLedgers": 120960,
+  "firstEventAt": "2026-12-12T15:25:30Z",
+  "lastEventAt": "2026-12-19T15:15:56Z",
+  "inboundMints": 4012,
+  "viaForwarder": 4006,
+  "directToContract": 6,
+  "directMintRecipients": {
+   "CDV2Z4NVZDZ7UOOIJM6JC75RP3NTQAEBIS2RT7UGGN2OW4JNOZ6XA3IQ": 6
+  },
+  "usdcDeliveredViaForwarder": 16497363.82,
+  "fast": 3013,
+  "standard": 993,
+  "bySourceDomain": {
+   "6 Base": 2781,
+   "5 Solana": 521,
+   "7 Polygon PoS": 455,
+   "0 Ethereum": 96,
+   "3 Arbitrum": 87,
+   "1 Avalanche": 52,
+   "2 OP Mainnet": 8,
+   "26 Arc": 3,
+   "15 Monad": 1,
+   "21 Ink": 1,
+   "22 Plume": 1
+  },
+  "recipientType": {
+   "G": 4002,
+   "C": 4
+  },
+  "uniqueRecipients": 323,
+  "recipientsWithOneArrival": 225,
+  "topRecipients": [
+   {
+    "g": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "arrivals": 3219,
+    "usdc": 1697108.6
+   },
+   {
+    "g": "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+    "arrivals": 76,
+    "usdc": 258595
+   },
+   {
+    "g": "GB4CLV3UMXDPFP5OQJQKUCWPRJXPXPJSHTUKZEJLAIZFZR7UHYAQ6EB4",
+    "arrivals": 74,
+    "usdc": 140.4
+   },
+   {
+    "g": "GDWWVGSXYGPV4MQNEZR24W6JMYBFUSZ5HZFC2RZO24QNKCSAFDEB5Q44",
+    "arrivals": 40,
+    "usdc": 15625.92
+   },
+   {
+    "g": "GD2J7UZDLF5T25BMTU5F2CZAWPLXCQV2LJF6YKNBQHFLFLF6F33AWVQB",
+    "arrivals": 31,
+    "usdc": 29420.36
+   },
+   {
+    "g": "GBDGF5UGHHRMUKC5O6QRDZNSQ33UIWZBU7WWXXSZD33EDH53345MEHXK",
+    "arrivals": 30,
+    "usdc": 0
+   },
+   {
+    "g": "GBWMC7U4R5VVF2OYNR2C46WEYAZSQLE4D3GITENW5UGSZ4NOHWTEZNAI",
+    "arrivals": 23,
+    "usdc": 45.08
+   },
+   {
+    "g": "GB3KJTXPZR5PH2OYWJ2EY5AH2O5WIJI6OFUXS4PMHI7X53EKRNSSE3DI",
+    "arrivals": 22,
+    "usdc": 40565
+   }
+  ],
+  "topRecipientShare": {
+   "arrivals": 0.8035,
+   "usdc": 0.1029
+  },
+  "amountQuantilesUsdc": {
+   "p0": 0.0001,
+   "p10": 10.931498,
+   "p25": 23.182155,
+   "p50": 99.713495,
+   "p75": 377.169758,
+   "p90": 1385.238732,
+   "p99": 9000,
+   "p100": 10000000
+  },
+  "amountBuckets": {
+   "< 1": 139,
+   "1-10": 194,
+   "10-100": 1786,
+   "100-1k": 1394,
+   "1k-10k": 465,
+   "10k-100k": 23,
+   ">= 100k": 5
+  },
+  "perDay": {
+   "2026-12-12": 235,
+   "2026-12-13": 458,
+   "2026-12-14": 619,
+   "2026-12-15": 569,
+   "2026-12-16": 641,
+   "2026-12-17": 609,
+   "2026-12-18": 631,
+   "2026-12-19": 244
+  },
+  "submitterKnown": 4006,
+  "selfSubmitted": 3511,
+  "distinctSubmitters": 70,
+  "topSubmitters": [
+   [
+    "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    3219
+   ],
+   [
+    "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+    154
+   ],
+   [
+    "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+    114
+   ],
+   [
+    "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+    76
+   ],
+   [
+    "GB4CLV3UMXDPFP5OQJQKUCWPRJXPXPJSHTUKZEJLAIZFZR7UHYAQ6EB4",
+    74
+   ],
+   [
+    "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+    58
+   ],
+   [
+    "GDWWVGSXYGPV4MQNEZR24W6JMYBFUSZ5HZFC2RZO24QNKCSAFDEB5Q44",
+    40
+   ],
+   [
+    "GCJL4Z7E7LXQY3FC4SJQ2P2X2PZWKDR4KK7ZCPKJ3SDZAXBZ7QDLTCVU",
+    33
+   ]
+  ],
+  "fastSetCheck": {
+   "rpcFast": 3013,
+   "feeHistoryInWindow": 3013,
+   "missingFromFeeHistory": 0,
+   "extraInFeeHistory": 0
+  }
+ },
+ "lifetimeFast": {
+  "account": "GBICEF24L2X36FCOAQ4WNYPUK5M3R4XJKWRIX4MECTG3RKMLUM7GOHOR",
+  "complete": true,
+  "fetched_at": "2026-12-19T15:28:48.057Z",
+  "records": 60497,
+  "forwarderMints": 60261,
+  "otherCctpMintsWithFee": 139,
+  "firstAt": "2026-04-27T21:16:44Z",
+  "lastAt": "2026-12-19T15:28:41Z",
+  "perMonth": {
+   "2026-04": 1,
+   "2026-05": 107,
+   "2026-06": 103,
+   "2026-07": 6798,
+   "2026-08": 8708,
+   "2026-09": 11510,
+   "2026-10": 11020,
+   "2026-11": 13503,
+   "2026-12": 8511
+  },
+  "usdcDelivered": 41791708.96,
+  "uniqueRecipients": 6712,
+  "recipientType": {
+   "G": 6702,
+   "C": 10
+  },
+  "bySourceDomain": {
+   "6 Base": 54132,
+   "0 Ethereum": 2514,
+   "5 Solana": 2081,
+   "3 Arbitrum": 1508,
+   "2 OP Mainnet": 13,
+   "21 Ink": 5,
+   "10 Unichain": 1,
+   "11 Linea": 1,
+   "12 Codex": 1,
+   "14 World Chain": 1,
+   "22 Plume": 1,
+   "25 Starknet": 1,
+   "28 EDGE": 1,
+   "30 Morph": 1
+  },
+  "fastTransferSupportByCircleTable": {
+   "0 Ethereum": "✅",
+   "1 Avalanche": "N/A",
+   "2 OP Mainnet": "✅",
+   "3 Arbitrum": "✅",
+   "5 Solana": "✅",
+   "6 Base": "✅",
+   "7 Polygon PoS": "N/A",
+   "8 Sui": "N/A",
+   "9 Aptos": "N/A",
+   "10 Unichain": "✅",
+   "11 Linea": "✅",
+   "12 Codex": "✅",
+   "13 Sonic": "N/A",
+   "14 World Chain": "✅",
+   "15 Monad": "N/A",
+   "16 Sei": "N/A",
+   "17 BNB Smart Chain (USYC only)": "N/A",
+   "18 XDC": "N/A",
+   "19 HyperEVM": "N/A",
+   "21 Ink": "✅",
+   "22 Plume": "✅",
+   "25 Starknet": "✅",
+   "26 Arc": "N/A",
+   "27 Stellar": "N/A",
+   "28 EDGE": "✅",
+   "29 Injective": "N/A",
+   "30 Morph": "✅",
+   "31 Pharos": "N/A",
+   "32 Cronos": "N/A",
+   "33 Plasma": "N/A",
+   "37 X Layer": "✅"
+  },
+  "selfSubmitted": 46624,
+  "distinctSubmitters": 283,
+  "amountQuantilesUsdc": {
+   "p0": 0.000001,
+   "p10": 14.923171,
+   "p25": 47.172917,
+   "p50": 142.068279,
+   "p75": 514.286545,
+   "p90": 1256.471817,
+   "p99": 6499.155,
+   "p100": 850183.9731
+  },
+  "amountBuckets": {
+   "< 1": 913,
+   "1-10": 2137,
+   "10-100": 22313,
+   "100-1k": 26492,
+   "1k-10k": 8155,
+   "10k-100k": 231,
+   ">= 100k": 20
+  },
+  "topRecipients": [
+   [
+    "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    45714
+   ],
+   [
+    "GBWMC7U4R5VVF2OYNR2C46WEYAZSQLE4D3GITENW5UGSZ4NOHWTEZNAI",
+    285
+   ],
+   [
+    "GB4CLV3UMXDPFP5OQJQKUCWPRJXPXPJSHTUKZEJLAIZFZR7UHYAQ6EB4",
+    241
+   ],
+   [
+    "GC65T3DYSNMSVJY5YMZAOKXRAGS2YIJT5WUM4IACLVEPHGA6UCNHIVNQ",
+    133
+   ],
+   [
+    "GBAM225GTXB7D3GSSB3LYU4OIKKJROLEQTYSLFRBUGMZRR6CFCVCMG5Q",
+    107
+   ]
+  ],
+  "recipientsWithOneFastArrival": 3624,
+  "topRecipientShare": {
+   "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+   "arrivals": 45714,
+   "usdc": 26420939.82,
+   "arrivalShare": 0.7586,
+   "usdcShare": 0.6322
+  },
+  "excludingTopRecipient": {
+   "arrivals": 14547,
+   "usdc": 15370769.14,
+   "perMonth": {
+    "2026-04": {
+     "arrivals": 1,
+     "distinctRecipients": 1,
+     "newRecipients": 1,
+     "usdc": 0.1,
+     "topSubmitter": {
+      "submitter": "GAJZXKLQTO7HKQKTWASCJZZXPYAFU3OYRQRKQTG7O77PKDDRXYZXTPI3",
+      "mints": 1,
+      "identity": null
+     }
+    },
+    "2026-05": {
+     "arrivals": 107,
+     "distinctRecipients": 17,
+     "newRecipients": 17,
+     "usdc": 51165.91,
+     "topSubmitter": {
+      "submitter": "GAV3IFOQBV4FYDMX6YAANV4ZFK6CQV2MGARD5U5QGMSQXDLGRDHTHA4J",
+      "mints": 44,
+      "identity": null
+     }
+    },
+    "2026-06": {
+     "arrivals": 103,
+     "distinctRecipients": 28,
+     "newRecipients": 22,
+     "usdc": 24690.35,
+     "topSubmitter": {
+      "submitter": "GB5ZCMCLH3TEG5CIMDDMMLYBZ5P5DS7LT5BASKLS56ODLEZJHMI6HKCX",
+      "mints": 21,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    },
+    "2026-07": {
+     "arrivals": 6798,
+     "distinctRecipients": 3821,
+     "newRecipients": 3808,
+     "usdc": 5676457.97,
+     "topSubmitter": {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 6560,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    },
+    "2026-08": {
+     "arrivals": 4170,
+     "distinctRecipients": 2901,
+     "newRecipients": 1496,
+     "usdc": 3210362.19,
+     "topSubmitter": {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 3771,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    },
+    "2026-09": {
+     "arrivals": 846,
+     "distinctRecipients": 450,
+     "newRecipients": 389,
+     "usdc": 3996708.17,
+     "topSubmitter": {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "mints": 538,
+      "identity": null
+     }
+    },
+    "2026-10": {
+     "arrivals": 758,
+     "distinctRecipients": 441,
+     "newRecipients": 350,
+     "usdc": 1397912.77,
+     "topSubmitter": {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "mints": 399,
+      "identity": null
+     }
+    },
+    "2026-11": {
+     "arrivals": 1101,
+     "distinctRecipients": 485,
+     "newRecipients": 381,
+     "usdc": 373995.53,
+     "topSubmitter": {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "mints": 491,
+      "identity": null
+     }
+    },
+    "2026-12": {
+     "arrivals": 663,
+     "distinctRecipients": 347,
+     "newRecipients": 247,
+     "usdc": 639476.16,
+     "topSubmitter": {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "mints": 349,
+      "identity": null
+     }
+    }
+   }
+  }
+ },
+ "checks": {
+  "feeMintTargetsSeenInRecipientHistories": {
+   "GBICEF24L2X36FCOAQ4WNYPUK5M3R4XJKWRIX4MECTG3RKMLUM7GOHOR": 13587
+  },
+  "recipientHistoriesFetched": 12469,
+  "recipientHistoriesContainingAnArrival": 12421
+ },
+ "recipients": {
+  "gRecipientsWithKnownArrival": 12469,
+  "profiled": 12469,
+  "horizon404": 0,
+  "pageCapHit": 48,
+  "accountCreatedBeforeFirstArrival": {
+   "<= 1 min": 194,
+   "1-10 min": 333,
+   "10-60 min": 969,
+   "1-24 h": 768,
+   "1-7 d": 869,
+   "7-30 d": 1072,
+   "> 30 d": 4563,
+   "before Horizon history": 3701
+  },
+  "usdcTrustlineBeforeFirstArrival": {
+   "<= 1 min": 212,
+   "1-10 min": 341,
+   "10-60 min": 981,
+   "1-24 h": 754,
+   "1-7 d": 866,
+   "7-30 d": 1072,
+   "> 30 d": 4568,
+   "before Horizon history": 3672,
+   "unknown": 3
+  },
+  "createdWithinHistory": 8768,
+  "createdWithin1hOfFirstArrival": 1496,
+  "createdWithin24hOfFirstArrival": 2264,
+  "createAndTrustlineSameTx": 8311,
+  "createAndTrustlineSameTxAmongFresh24h": 2027,
+  "freshFirstArrivalSelfSubmitted": 166,
+  "freshFunderAlsoSubmittedFirstMint": 293,
+  "freshDistinctFunders": 98,
+  "freshTopFunders": [
+   {
+    "funder": "GAMYNQ6E4DBGC26MBUDEKVHY7KBPN2IXJGIUHIOZEWJD4CCGO44BVRAB",
+    "recipients": 1527,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 90062,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "recipients": 1527,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    ]
+   },
+   {
+    "funder": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+    "recipients": 137,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 163984,
+    "alsoSubmittedTheirFirstMint": 137,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "recipients": 137,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GAKJQCSOCLUN6B3CA5AC5ETTGN2Z4TN4CZGTGRWVEEWRUDIXW4NQQAIA",
+    "recipients": 117,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 2,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GARDJZ747FPVWFY5UREU7BXOK6RF27IUFCQJLLAY7E3KRKB4FKNXLKI5",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GCKV7F7EYJ3NJEV5MSGTBJ7YXAHQF6NGJ2P7SJATRKHXMLGXAWO2X73H",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GD5GSKJDWTNHLFH6NYKP5H7ZMO63QEMTTKL7EDXYGTY6MWLMEILKNBRG",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GAZWI3FYGMYGVVML5FND33AH3EFLXZJM7XYZSQ4DA2I3AO6HZIDFW23L",
+    "recipients": 68,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 0,
+    "alsoSubmittedTheirFirstMint": 68,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GAZWI3FYGMYGVVML5FND33AH3EFLXZJM7XYZSQ4DA2I3AO6HZIDFW23L",
+      "recipients": 68,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    ]
+   },
+   {
+    "funder": "GCMZMAC356JWPEH5QQ7A3RRVZYNHEIYGWN42DSQWGT7FG45WSFD6L2E3",
+    "recipients": 42,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 9350,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCP2VLIUVULTDRV7Y776A6MXJXKOCGYYFSMBZBE3IG6SUMLB2JDOZ2NP",
+      "recipients": 33,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GADYRPQOW4UCTAHUCCU3J2F3TMTJEOXTBMMR4YB5K6CJTI2VTIZCNNQ5",
+      "recipients": 9,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GD6VUV45SHEKCVCKRFMY7EK7JWQZS4QNEFXEHUPP5NFJQCMRY6ML2WRY",
+    "recipients": 42,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 3114,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GD5ODVL7IJIF4W4GXVNM5OJWEZU3QIXOH7K3OFY2UYCKHC6D2C3S6JKL",
+      "recipients": 29,
+      "identity": null
+     },
+     {
+      "submitter": "GBNBJVV3MXFU3ZZSBGPZGHBXK2KYCYRNKTXFTSYMEL26YUCKQHGTDG3H",
+      "recipients": 12,
+      "identity": null
+     },
+     {
+      "submitter": "GCRRADUEKT6IIIWOUSWWGXAY2YEJAHIQVEWJPXDUHOB7EA4F22ANRIRK",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC",
+    "recipients": 30,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 1,
+    "alsoSubmittedTheirFirstMint": 30,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC",
+      "recipients": 30,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    ]
+   },
+   {
+    "funder": "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+    "recipients": 21,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 26604,
+    "alsoSubmittedTheirFirstMint": 21,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+      "recipients": 21,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GB5HSXEKIBBXTXVQEVVGTZBYPD4E3DFDSNGJKVY4DY6OMOQKOV65DVGJ",
+    "recipients": 18,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 0,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GAFI7TUQAKCCIJQO5JJ6AHSM3ULQYZZIR4OIDERZY2L5IH4I5ELS66BB",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GANAGSG67DYZHY5SXQCST7YJVV6XKKD7NXJV76IF3XKOQZ7GS45IZS2O",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GCMBUMLZJL43UU24XADYYVDDIWCVXNCR4MYCRRYZCUNVBIXXNTPQPWCG",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GDKDVEJZGOWWLSNBM7JUUUA4GGWFHNFPYFHM6TSKPFC44773OESC7OVT",
+    "recipients": 13,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 0,
+    "alsoSubmittedTheirFirstMint": 13,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GDKDVEJZGOWWLSNBM7JUUUA4GGWFHNFPYFHM6TSKPFC44773OESC7OVT",
+      "recipients": 13,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GBGRQLUSIWSUFD2K5HA6QT4IWG3HB6YCQRUGXASDTQIAZ3OOTVJQNZRV",
+    "recipients": 12,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 197057,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 12,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GBDJQHB42SREMFEBFBBJECEH3IHWA5Q7XRHLIIBO5DDJDU3QB2PHRGL2",
+    "recipients": 11,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 12662,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 11,
+      "identity": null
+     }
+    ]
+   }
+  ],
+  "freshStartingBalanceXlm": {
+   "p0": 0,
+   "p10": 0,
+   "p25": 0.1,
+   "p50": 0.1,
+   "p75": 0.1,
+   "p90": 2,
+   "p99": 12,
+   "p100": 747.5899796
+  },
+  "freshStartingBalanceBelow1Xlm": 1939,
+  "createdBelow1XlmAll": 8285,
+  "funderSubmittedFirstMintAll": 997,
+  "funderSubmittedFirstMintCreateToMintSeconds": {
+   "p0": 23,
+   "p10": 190,
+   "p25": 14873,
+   "p50": 1466650,
+   "p75": 7297824,
+   "p90": 15045445,
+   "p99": 27329637,
+   "p100": 33269764
+  },
+  "createDelaySecondsFresh24h": {
+   "p0": 15,
+   "p10": 100,
+   "p25": 650,
+   "p50": 1600,
+   "p75": 8536,
+   "p90": 51315,
+   "p99": 83458,
+   "p100": 86345
+  },
+  "trustDelaySecondsFresh24h": {
+   "p0": 15,
+   "p10": 80,
+   "p25": 625,
+   "p50": 1567,
+   "p75": 8221,
+   "p90": 50835,
+   "p99": 83003,
+   "p100": 86345
+  },
+  "allCreatedTopFunders": [
+   {
+    "funder": "GAMYNQ6E4DBGC26MBUDEKVHY7KBPN2IXJGIUHIOZEWJD4CCGO44BVRAB",
+    "recipients": 4542,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 90062,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "recipients": 4541,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GDITDIBQUE4YYD25EFRGTGF5ACZAGJIWJN3CJ7YIZY4K7DF6FHX5YDII",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GDE6DE576JPAISH6HBNIEEHP4LRWH5KB3YCOJQSFKI5U3DVMRV3JXM7S",
+    "recipients": 1640,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 22797,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "recipients": 1639,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GBWJHDLDG2AZ3M22UDCCW62M35QOAHBCVJWCYIE4M63PVKXSUQPIU2CR",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+    "recipients": 711,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 163984,
+    "alsoSubmittedTheirFirstMint": 711,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "recipients": 711,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GDPYJWQ4X6QWISKCH72GSN23VT45AADYVB3QEKQH4JM3KODDW6RJ4RS2",
+    "recipients": 162,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 12259,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "recipients": 162,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    ]
+   },
+   {
+    "funder": "GAKJQCSOCLUN6B3CA5AC5ETTGN2Z4TN4CZGTGRWVEEWRUDIXW4NQQAIA",
+    "recipients": 118,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 2,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GARDJZ747FPVWFY5UREU7BXOK6RF27IUFCQJLLAY7E3KRKB4FKNXLKI5",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GCKV7F7EYJ3NJEV5MSGTBJ7YXAHQF6NGJ2P7SJATRKHXMLGXAWO2X73H",
+      "recipients": 1,
+      "identity": null
+     },
+     {
+      "submitter": "GD5GSKJDWTNHLFH6NYKP5H7ZMO63QEMTTKL7EDXYGTY6MWLMEILKNBRG",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GBGRQLUSIWSUFD2K5HA6QT4IWG3HB6YCQRUGXASDTQIAZ3OOTVJQNZRV",
+    "recipients": 101,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 197057,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 101,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+    "recipients": 101,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 26604,
+    "alsoSubmittedTheirFirstMint": 100,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+      "recipients": 100,
+      "identity": null
+     },
+     {
+      "submitter": "GCJL4Z7E7LXQY3FC4SJQ2P2X2PZWKDR4KK7ZCPKJ3SDZAXBZ7QDLTCVU",
+      "recipients": 1,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GAPTUMUB447MJYTOQP3RZWQ2TPMHEGQONVMZD4JIVVE47VQOZANJPYNH",
+    "recipients": 98,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 194218,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 98,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GA4LM6LLOUTUEASMKVKRNBRFIWIZLHS6NWY7NBDFY45QP2IQGZDAJKIP",
+    "recipients": 97,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 197059,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 97,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GB4HZEUA2KCUN7BRIFUMYE3G4FGVTQLJJJHXIXAC7BEUWIVBQGOS7TM7",
+    "recipients": 94,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 197456,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 94,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GD6VUV45SHEKCVCKRFMY7EK7JWQZS4QNEFXEHUPP5NFJQCMRY6ML2WRY",
+    "recipients": 93,
+    "identity": null,
+    "exists": true,
+    "reserveEntriesSponsoredNow": 3114,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GD5ODVL7IJIF4W4GXVNM5OJWEZU3QIXOH7K3OFY2UYCKHC6D2C3S6JKL",
+      "recipients": 47,
+      "identity": null
+     },
+     {
+      "submitter": "GBNBJVV3MXFU3ZZSBGPZGHBXK2KYCYRNKTXFTSYMEL26YUCKQHGTDG3H",
+      "recipients": 44,
+      "identity": null
+     },
+     {
+      "submitter": "GCRRADUEKT6IIIWOUSWWGXAY2YEJAHIQVEWJPXDUHOB7EA4F22ANRIRK",
+      "recipients": 2,
+      "identity": null
+     }
+    ]
+   },
+   {
+    "funder": "GBKAZKU33LRJX47UGDX2YGA7UIJ5BWSVAFQJLBAUYIMOS5KBPVXKGO4X",
+    "recipients": 89,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "exists": true,
+    "reserveEntriesSponsoredNow": 194820,
+    "alsoSubmittedTheirFirstMint": 0,
+    "firstMintSubmitters": [
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "recipients": 89,
+      "identity": null
+     }
+    ]
+   }
+  ],
+  "recipientsWithFailedForwardBeforeFirstArrival": 0
+ },
+ "failures": {
+  "searched": {
+   "recipientHistories": 12469,
+   "relayerHistories": 176,
+   "relayerOpsScanned": 522729,
+   "relayersCapped": [
+    {
+     "relayer": "GAFCZUU7533X6GRCUGQOQTWRIYANGE5IQXHAZ7ZXKJXFECYF2TOCMK2O",
+     "scannedUpTo": "2026-07-29T15:02:06Z",
+     "opsScanned": 30000
+    },
+    {
+     "relayer": "GBCMRI2A7PVCJ3CRZBUMWDLEPKGLPUJ3DUNLMHEEYLEUFH3RLY4R3E54",
+     "scannedUpTo": "2026-08-04T11:38:59Z",
+     "opsScanned": 30000
+    }
+   ],
+   "relayerScanFrom": "2026-04-27T21:16:44Z",
+   "submittersMintingForOthersNotScanned": 4
+  },
+  "failedCctpCalls": 2,
+  "byClass": {
+   "other / undetermined": 2
+  },
+  "byFunction": {
+   "mint_and_forward": 2
+  },
+  "rows": [
+   {
+    "tx": "be06808e932316dcaf3f954dda3acefdae10388004a3f5b0b4a9326c8fbb265c",
+    "at": "2026-07-16T16:34:16Z",
+    "src": "GBWJHDLDG2AZ3M22UDCCW62M35QOAHBCVJWCYIE4M63PVKXSUQPIU2CR",
+    "fn": "mint_and_forward",
+    "contract": "CBZL2IH7F6BIDAA3WBNXYKIXSATJGMSW7K5P5MJ6STX5RXN47TZJDF5T",
+    "recipient": "GDWWVGSXYGPV4MQNEZR24W6JMYBFUSZ5HZFC2RZO24QNKCSAFDEB5Q44",
+    "amount6": "184648000",
+    "srcDomain": 1,
+    "txCode": "tx_failed",
+    "opCode": "[{\"op_inner\":{\"invoke_host_function\":\"trapped\"}}]",
+    "recipientNow": {
+     "exists": true,
+     "usdcTrustline": true,
+     "home_domain": "lobstr.co"
+    },
+    "recipientCreatedAt": [
+     "2026-07-01T20:14:14Z"
+    ],
+    "recipientTrustlineAt": [
+     "2026-07-01T20:15:42Z"
+    ],
+    "laterMintedBy": null,
+    "class": "other / undetermined",
+    "_prof": {
+     "createClass": "1-24 h"
+    },
+    "foundIn": "relayer:GBWJHDLDG2AZ3M22UDCCW62M35QOAHBCVJWCYIE4M63PVKXSUQPIU2CR"
+   },
+   {
+    "tx": "ef4eab2f616c3c5b1609327c42f15ff40e0131e7e4d778e6b7d9dcd03d8ae705",
+    "at": "2026-07-16T17:20:40Z",
+    "src": "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC",
+    "fn": "mint_and_forward",
+    "contract": "CBZL2IH7F6BIDAA3WBNXYKIXSATJGMSW7K5P5MJ6STX5RXN47TZJDF5T",
+    "recipient": "GDP573YIJ5USSNEVGF5XSJDLDQHI3PGK4NEL4WZ5EJS4ANYCDB7WQJWE",
+    "amount6": "6960000",
+    "srcDomain": 6,
+    "txCode": "tx_failed",
+    "opCode": "[{\"op_inner\":{\"invoke_host_function\":\"trapped\"}}]",
+    "recipientNow": {
+     "exists": true,
+     "usdcTrustline": true,
+     "home_domain": null
+    },
+    "recipientCreatedAt": [
+     "2026-04-24T19:42:03Z"
+    ],
+    "recipientTrustlineAt": [
+     "2026-04-24T20:26:38Z"
+    ],
+    "laterMintedBy": null,
+    "class": "other / undetermined",
+    "_prof": {
+     "createClass": "> 30 d"
+    },
+    "foundIn": "relayer:GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC"
+   }
+  ]
+ },
+ "relayerCreatedRecipients": {
+  "createAccountOpsByRelayers": 28114,
+  "failedCreateAccountOpsByRelayers": 16787,
+  "ofWhichLaterCctpRecipients": 811,
+  "byRelayer": {
+   "GAJZXKLQTO7HKQKTWASCJZZXPYAFU3OYRQRKQTG7O77PKDDRXYZXTPI3": 1,
+   "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR": 528,
+   "GB5ZCMCLH3TEG5CIMDDMMLYBZ5P5DS7LT5BASKLS56ODLEZJHMI6HKCX": 1,
+   "GAQD6XCCK5SMB27CJGMC7KKJGYRZ7GTSZZULATUEU7ECHMDSNV6ZYNHG": 5,
+   "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC": 35,
+   "GAZWI3FYGMYGVVML5FND33AH3EFLXZJM7XYZSQ4DA2I3AO6HZIDFW23L": 76,
+   "GCWX7TVJWF53H2TTTAM55UTMSCUTGQBGNQHLN2IZR7JBUXYT2IK2NMCK": 6,
+   "GDKDVEJZGOWWLSNBM7JUUUA4GGWFHNFPYFHM6TSKPFC44773OESC7OVT": 15,
+   "GBUMPQVUSCZYBSSKO34L3XNH4Y6I3KG5VHQIMAVGTTV6PKKYZFCQCLSK": 2,
+   "GBCMRI2A7PVCJ3CRZBUMWDLEPKGLPUJ3DUNLMHEEYLEUFH3RLY4R3E54": 7,
+   "GDR476YPYX3FYADCCATV3V64MMVOHLFFICYAFFKEPC57RIIHNFZ3WWQT": 1,
+   "GCMYQWLJSF3LFQ3IK67WV353TTWOULMI6LPZE4JDOMQRJ6722KAZM5BL": 3,
+   "GCZBWD7JBBLRMBWNWYAIQJB5DH3343PHYISRH5HRSMOVISWCNBBREZJB": 1,
+   "GAHZ3DPONO2G72H2P4ZRTU6AMKS4IZ3IELBOI4GIAPGA2ATDB3KXLV46": 1,
+   "GCC5G4MUAFQIGKJSMGBVVXM63KK4PGBCXD4CR4VPYQKBYGPXLDR4HA74": 9,
+   "GADXCNUW3NYVIJN6QBFNGB7CR3DGQTKLW5JYAYK725LIPEL6VWOPRJBI": 3,
+   "GA6VJOBPFFXDFFYD3ORRIXAB7IFZA55KEW4AOHE7YDMJSK5MMUKW5TBO": 1,
+   "GB6IRPBD3F7FBOH2VA7CYKBV5KI3JUZE44QKBGX5MTWF3HSLY66BPZRU": 4,
+   "GAB72B74GG24KKJMASIYPFFDCHPZ7GJK4TZBTG7HFPN4K5GUKRSQF4IB": 6,
+   "GDA7WKFNGKQKEO2P3MOJXFPYNGFAKSE5AC2DFPYYR4VSRZMEP3Q7BIBH": 1,
+   "GCW5RLQKAI555PSWDBNKQTH7KX7PJH6LXASJ6ZUKIYK3W32UPEKZJGSB": 1,
+   "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4": 99,
+   "GBYDR7DYZBDYJ3ESZEM5VHAVZUFZW7V6VXGMGLARMVQRCXVO4UABCQB4": 2,
+   "GDRU4QW2U7BRL3IQQ2E6ZJDZ3YKCZRI6XNIJJK3XZU3MQ7UPU4BEYGV6": 1,
+   "GBQBUGCA5I3V76IED7ZSUI3UOH3UXAA24AVOEHKM5GQSHEDWK3F4SHTZ": 1,
+   "GBDXVHGS3CCWORYVLJHL2GX4UCA7XRMN4COLPKM6H472CCEGE44MHYZ6": 1
+  }
+ },
+ "submitters": {
+  "distinct": 417,
+  "mintingForOthers": 180,
+  "arrivalsWithKnownSubmitter": 99950,
+  "selfSubmitted": 50061,
+  "top": [
+   {
+    "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "mints": 46114,
+    "forOthers": 0,
+    "distinctRecipients": 1,
+    "identity": null,
+    "existsNow": true,
+    "perMonth": {
+     "2026-08": 4538,
+     "2026-09": 10664,
+     "2026-10": 10262,
+     "2026-11": 12402,
+     "2026-12": 8248
+    },
+    "lastMint": "2026-12-19T15:28:41Z"
+   },
+   {
+    "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+    "mints": 40184,
+    "forOthers": 40174,
+    "distinctRecipients": 9455,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "existsNow": true,
+    "perMonth": {
+     "2026-06": 8,
+     "2026-07": 6562,
+     "2026-08": 12374,
+     "2026-09": 12118,
+     "2026-10": 9118,
+     "2026-11": 3,
+     "2026-12": 1
+    },
+    "lastMint": "2026-12-08T20:11:32Z"
+   },
+   {
+    "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+    "mints": 4420,
+    "forOthers": 4420,
+    "distinctRecipients": 937,
+    "identity": null,
+    "existsNow": true,
+    "perMonth": {
+     "2026-05": 89,
+     "2026-06": 667,
+     "2026-07": 747,
+     "2026-08": 717,
+     "2026-09": 690,
+     "2026-10": 600,
+     "2026-11": 527,
+     "2026-12": 383
+    },
+    "lastMint": "2026-12-19T14:57:26Z"
+   },
+   {
+    "submitter": "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+    "mints": 2706,
+    "forOthers": 4,
+    "distinctRecipients": 2,
+    "identity": null,
+    "existsNow": true,
+    "perMonth": {
+     "2026-07": 359,
+     "2026-08": 388,
+     "2026-09": 562,
+     "2026-10": 652,
+     "2026-11": 513,
+     "2026-12": 232
+    },
+    "lastMint": "2026-12-19T15:30:51Z"
+   },
+   {
+    "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+    "mints": 1990,
+    "forOthers": 1987,
+    "distinctRecipients": 1173,
+    "identity": null,
+    "existsNow": true,
+    "perMonth": {
+     "2026-08": 208,
+     "2026-09": 541,
+     "2026-10": 400,
+     "2026-11": 491,
+     "2026-12": 350
+    },
+    "lastMint": "2026-12-19T15:54:42Z"
+   },
+   {
+    "submitter": "GAYGQAVNNFXI3WBURAGL3DQ2QIXXR32JW5OUSUGROSZ33ZOQXBKDEZIY",
+    "mints": 510,
+    "forOthers": 510,
+    "distinctRecipients": 5,
+    "identity": null,
+    "existsNow": true
+   },
+   {
+    "submitter": "GCJL4Z7E7LXQY3FC4SJQ2P2X2PZWKDR4KK7ZCPKJ3SDZAXBZ7QDLTCVU",
+    "mints": 496,
+    "forOthers": 496,
+    "distinctRecipients": 82,
+    "identity": null,
+    "existsNow": true
+   },
+   {
+    "submitter": "GB4CLV3UMXDPFP5OQJQKUCWPRJXPXPJSHTUKZEJLAIZFZR7UHYAQ6EB4",
+    "mints": 308,
+    "forOthers": 0,
+    "distinctRecipients": 1,
+    "identity": null,
+    "existsNow": null
+   },
+   {
+    "submitter": "GCGOWY6XZ6PLNP47SNJO2TCTQKNICG2AFV4CQ7VTX4VSI72QWZZZLUK4",
+    "mints": 270,
+    "forOthers": 270,
+    "distinctRecipients": 100,
+    "identity": null,
+    "existsNow": true
+   },
+   {
+    "submitter": "GAZWI3FYGMYGVVML5FND33AH3EFLXZJM7XYZSQ4DA2I3AO6HZIDFW23L",
+    "mints": 254,
+    "forOthers": 254,
+    "distinctRecipients": 77,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "existsNow": true
+   },
+   {
+    "submitter": "GAV3IFOQBV4FYDMX6YAANV4ZFK6CQV2MGARD5U5QGMSQXDLGRDHTHA4J",
+    "mints": 183,
+    "forOthers": 183,
+    "distinctRecipients": 18,
+    "identity": null,
+    "existsNow": false
+   },
+   {
+    "submitter": "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC",
+    "mints": 159,
+    "forOthers": 159,
+    "distinctRecipients": 42,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "existsNow": true
+   },
+   {
+    "submitter": "GCP2VLIUVULTDRV7Y776A6MXJXKOCGYYFSMBZBE3IG6SUMLB2JDOZ2NP",
+    "mints": 136,
+    "forOthers": 136,
+    "distinctRecipients": 54,
+    "identity": {
+     "home_domain": "lobstr.co",
+     "listedInStellarToml": false,
+     "orgName": "LOBSTR"
+    },
+    "existsNow": true
+   },
+   {
+    "submitter": "GC65T3DYSNMSVJY5YMZAOKXRAGS2YIJT5WUM4IACLVEPHGA6UCNHIVNQ",
+    "mints": 133,
+    "forOthers": 0,
+    "distinctRecipients": 1,
+    "identity": null,
+    "existsNow": false
+   },
+   {
+    "submitter": "GD5ODVL7IJIF4W4GXVNM5OJWEZU3QIXOH7K3OFY2UYCKHC6D2C3S6JKL",
+    "mints": 107,
+    "forOthers": 107,
+    "distinctRecipients": 60,
+    "identity": null,
+    "existsNow": true
+   }
+  ]
+ },
+ "allKnownArrivals": {
+  "count": 99950,
+  "fast": 60262,
+  "notFast": 39688,
+  "first": "2026-04-27T21:16:44Z",
+  "last": "2026-12-19T15:54:42Z",
+  "via": {
+   "feeops": 60261,
+   "recipient-history": 35065,
+   "relayer-history": 3631,
+   "rpc": 993
+  },
+  "perMonth": {
+   "2026-04": {
+    "arrivals": 1,
+    "fast": 1,
+    "notFast": 0,
+    "excludingTopRecipient": 1,
+    "distinctRecipients": 1,
+    "firstTimeRecipients": 1,
+    "usdc": 0.1,
+    "largest": {
+     "amount": "0.0999900",
+     "tx": "01b79eb80190a89f1d4b8ad3b523263dc72cd8e9026f8eea19daae9388638ea9",
+     "at": "2026-04-27T21:16:44Z",
+     "recipient": "GAJZXKLQTO7HKQKTWASCJZZXPYAFU3OYRQRKQTG7O77PKDDRXYZXTPI3",
+     "fast": true,
+     "via": "feeops"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GAJZXKLQTO7HKQKTWASCJZZXPYAFU3OYRQRKQTG7O77PKDDRXYZXTPI3",
+      "mints": 1,
+      "identity": null
+     }
+    ]
+   },
+   "2026-05": {
+    "arrivals": 270,
+    "fast": 107,
+    "notFast": 163,
+    "excludingTopRecipient": 270,
+    "distinctRecipients": 80,
+    "firstTimeRecipients": 79,
+    "usdc": 297553.81,
+    "largest": {
+     "amount": "109899.0000000",
+     "tx": "be75c9325c2a6bbebeea1940db7c0a9ced68a631765a334172d82cb59a26bf0a",
+     "at": "2026-05-20T01:14:40Z",
+     "recipient": "GBZYK3GI2D4URU5N7TAS4OLVHQUFOEKUI2UUME6MPQ4GLUH4ZQSHBMRX",
+     "fast": false,
+     "via": "recipient-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 89,
+      "identity": null
+     },
+     {
+      "submitter": "GAV3IFOQBV4FYDMX6YAANV4ZFK6CQV2MGARD5U5QGMSQXDLGRDHTHA4J",
+      "mints": 44,
+      "identity": null
+     },
+     {
+      "submitter": "GAJZXKLQTO7HKQKTWASCJZZXPYAFU3OYRQRKQTG7O77PKDDRXYZXTPI3",
+      "mints": 40,
+      "identity": null
+     }
+    ]
+   },
+   "2026-06": {
+    "arrivals": 825,
+    "fast": 103,
+    "notFast": 722,
+    "excludingTopRecipient": 825,
+    "distinctRecipients": 273,
+    "firstTimeRecipients": 229,
+    "usdc": 482517.94,
+    "largest": {
+     "amount": "20000.0110010",
+     "tx": "aab3fcd45bbc647a62aad4f1a6cbc323f14fc224654ed9ce19b939dafba13f5f",
+     "at": "2026-06-05T14:04:55Z",
+     "recipient": "GAD4IIBJZXN3VVBC5WSLVUBUTJJUOQMZFMIXA33DCHIS3U7WOCPOJSEF",
+     "fast": false,
+     "via": "relayer-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 667,
+      "identity": null
+     },
+     {
+      "submitter": "GB5ZCMCLH3TEG5CIMDDMMLYBZ5P5DS7LT5BASKLS56ODLEZJHMI6HKCX",
+      "mints": 24,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GCHCHABG57ZC6RMWQK34Q7XPMXDHMTD6G22T5HDXOOIRGOBCAKHS3VMC",
+      "mints": 17,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     }
+    ]
+   },
+   "2026-07": {
+    "arrivals": 7977,
+    "fast": 6798,
+    "notFast": 1179,
+    "excludingTopRecipient": 7977,
+    "distinctRecipients": 4157,
+    "firstTimeRecipients": 4018,
+    "usdc": 8059322.71,
+    "largest": {
+     "amount": "548420.0000000",
+     "tx": "d693b6f536264cb1a705d79a44fdff3be9f89257aab153924b0a9d4f4dff1001",
+     "at": "2026-07-20T17:40:51Z",
+     "recipient": "GC7BRZJ7QKVX3CXYNVF4UFNYDCTDHC437JWPQUWMFEOQD3L73463SGVG",
+     "fast": false,
+     "via": "relayer-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 6562,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 747,
+      "identity": null
+     },
+     {
+      "submitter": "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+      "mints": 359,
+      "identity": null
+     }
+    ]
+   },
+   "2026-08": {
+    "arrivals": 18513,
+    "fast": 8708,
+    "notFast": 9805,
+    "excludingTopRecipient": 13975,
+    "distinctRecipients": 6245,
+    "firstTimeRecipients": 3299,
+    "usdc": 14028257.46,
+    "largest": {
+     "amount": "726022.5700000",
+     "tx": "cb1378142e088345bddd48073aacfee0c09fb0ee1849e761fc983445d3f87b79",
+     "at": "2026-08-30T12:33:21Z",
+     "recipient": "GCVGNSF3EFAWDB6W5CCUQ4A67UD5EVSZIF2KMCDETMNESFCBFC5LJDJ3",
+     "fast": false,
+     "via": "recipient-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 12374,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+      "mints": 4538,
+      "identity": null
+     },
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 717,
+      "identity": null
+     }
+    ]
+   },
+   "2026-09": {
+    "arrivals": 25148,
+    "fast": 11510,
+    "notFast": 13638,
+    "excludingTopRecipient": 14484,
+    "distinctRecipients": 6584,
+    "firstTimeRecipients": 2253,
+    "usdc": 18865170.94,
+    "largest": {
+     "amount": "850183.9731000",
+     "tx": "ee2ff3c670a8c7138a709135b6369b73704a020b98cc80ac5e417d021ea568ff",
+     "at": "2026-09-15T22:09:29Z",
+     "recipient": "GCVU2F3YDBDCLOP2GGMUXVKKQMJ3DEBD3TQOUHUCXTJI6RGKGCC2PUNO",
+     "fast": true,
+     "via": "feeops"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 12118,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+      "mints": 10664,
+      "identity": null
+     },
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 690,
+      "identity": null
+     }
+    ]
+   },
+   "2026-10": {
+    "arrivals": 21810,
+    "fast": 11020,
+    "notFast": 10790,
+    "excludingTopRecipient": 11548,
+    "distinctRecipients": 5601,
+    "firstTimeRecipients": 1597,
+    "usdc": 15429889.96,
+    "largest": {
+     "amount": "305197.1592110",
+     "tx": "98024f1ea0c5e74bc513a10df05baf82092bdcff41c8487ff705b04ab196c167",
+     "at": "2026-10-15T13:26:42Z",
+     "recipient": "GAASWT72INMEN5JKPK4SQWETOI73BIZBUFF5UC76SJD4MPT43ROVFPA7",
+     "fast": true,
+     "via": "feeops"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+      "mints": 10262,
+      "identity": null
+     },
+     {
+      "submitter": "GB4CMW3IFJ6GGLEIBQIIEBRCZVUFWCD33LIQLTBVV7VBDPFIYQOYU2YY",
+      "mints": 9118,
+      "identity": {
+       "home_domain": "lobstr.co",
+       "listedInStellarToml": false,
+       "orgName": "LOBSTR"
+      }
+     },
+     {
+      "submitter": "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+      "mints": 652,
+      "identity": null
+     }
+    ]
+   },
+   "2026-11": {
+    "arrivals": 15210,
+    "fast": 13503,
+    "notFast": 1707,
+    "excludingTopRecipient": 2808,
+    "distinctRecipients": 863,
+    "firstTimeRecipients": 567,
+    "usdc": 70394010.21,
+    "largest": {
+     "amount": "10000000.0000000",
+     "tx": "4a1d7d8066b3ea91028df88ee214c181a90f3b28440b8c002f2503da5379142e",
+     "at": "2026-11-23T15:34:06Z",
+     "recipient": "GCUWWSNDCVYWLAFCJYJYYD2XHGNB7KQZGFAUTTCBWUV3HWDNRA2RFRHI",
+     "fast": false,
+     "via": "recipient-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+      "mints": 12402,
+      "identity": null
+     },
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 527,
+      "identity": null
+     },
+     {
+      "submitter": "GB44W23OXZC2EQBM4E3XM7DLFYM6AV66CUOA2FXDBNZ6IZ2T4EZERZIH",
+      "mints": 513,
+      "identity": null
+     }
+    ]
+   },
+   "2026-12": {
+    "arrivals": 10196,
+    "fast": 8512,
+    "notFast": 1684,
+    "excludingTopRecipient": 1948,
+    "distinctRecipients": 716,
+    "firstTimeRecipients": 438,
+    "usdc": 59562042.56,
+    "largest": {
+     "amount": "10000000.0000000",
+     "tx": "bdf7b92c8f6d56641d0e60958a344291e8c26ff9c7e85ca09886aebf22765363",
+     "at": "2026-12-01T01:09:51Z",
+     "recipient": "GCUWWSNDCVYWLAFCJYJYYD2XHGNB7KQZGFAUTTCBWUV3HWDNRA2RFRHI",
+     "fast": false,
+     "via": "recipient-history"
+    },
+    "topSubmitters": [
+     {
+      "submitter": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+      "mints": 8248,
+      "identity": null
+     },
+     {
+      "submitter": "GC3XQ7GM6XO36MORCS2SRHHEC2G52FMO4FHPLKUG76EKMTF73ZRH4HWR",
+      "mints": 383,
+      "identity": null
+     },
+     {
+      "submitter": "GCJ67NUV54XJYSU2AY7IEQG3QOKDP2P56ZF2VDDHSQ47NXKBBLAV65AO",
+      "mints": 350,
+      "identity": null
+     }
+    ]
+   }
+  },
+  "distinctRecipients": 12481,
+  "topRecipientArrivals": 46114
+ },
+ "evm": {
+  "window": {
+   "from": "2026-12-12T15:27:45.000Z",
+   "to": "2026-12-19T09:19:18.000Z",
+   "settleHours": 6
+  },
+  "chains": {
+   "1 Avalanche": {
+    "rpc": "https://avalanche-c-chain-rpc.publicnode.com",
+    "blocks": [
+     102936255,
+     103534502
+    ],
+    "complete": true,
+    "error": null,
+    "depositForBurnLogsScanned": 2540,
+    "burnsToStellar": 51,
+    "matched": 51,
+    "unmatched": 0
+   },
+   "2 OP Mainnet": {
+    "rpc": "https://mainnet.optimism.io",
+    "blocks": [
+     160745244,
+     161036590
+    ],
+    "complete": true,
+    "error": null,
+    "depositForBurnLogsScanned": 6633,
+    "burnsToStellar": 7,
+    "matched": 7,
+    "unmatched": 0
+   },
+   "3 Arbitrum": {
+    "rpc": "https://arb1.arbitrum.io/rpc",
+    "blocks": [
+     532705183,
+     534731459
+    ],
+    "complete": true,
+    "error": null,
+    "depositForBurnLogsScanned": 36741,
+    "burnsToStellar": 85,
+    "matched": 85,
+    "unmatched": 0
+   },
+   "6 Base": {
+    "rpc": "https://base-rpc.publicnode.com",
+    "blocks": [
+     69494447,
+     72407911
+    ],
+    "complete": true,
+    "error": null,
+    "depositForBurnLogsScanned": 18039,
+    "burnsToStellar": 2694,
+    "matched": 2691,
+    "unmatched": 3
+   },
+   "7 Polygon PoS": {
+    "rpc": "https://polygon-bor-rpc.publicnode.com",
+    "blocks": [
+     98922501,
+     99310956
+    ],
+    "complete": true,
+    "error": null,
+    "depositForBurnLogsScanned": 7495,
+    "burnsToStellar": 448,
+    "matched": 448,
+    "unmatched": 0
+   }
+  },
+  "burnsToStellar": 3285,
+  "matched": 3282,
+  "unmatched": 3,
+  "unmatchedUsdc": 59.211357,
+  "stellarReceptionsFromScannedDomainsInWindow": 3386,
+  "latencySeconds": {
+   "all": {
+    "p0": 5,
+    "p10": 11,
+    "p25": 13,
+    "p50": 14,
+    "p75": 17,
+    "p90": 22,
+    "p99": 1210,
+    "p100": 35982
+   },
+   "fast": {
+    "p0": 5,
+    "p10": 11,
+    "p25": 12,
+    "p50": 14,
+    "p75": 16,
+    "p90": 19,
+    "p99": 622,
+    "p100": 35982
+   },
+   "standard": {
+    "p0": 5,
+    "p10": 15,
+    "p25": 17,
+    "p50": 19,
+    "p75": 25,
+    "p90": 1031,
+    "p99": 2041,
+    "p100": 31513
+   },
+   "fastCount": 2702,
+   "standardCount": 580
+  },
+  "latencyBuckets": {
+   "<= 1 min": 3120,
+   "1-10 min": 26,
+   "10-60 min": 119,
+   "1-24 h": 17
+  },
+  "latencyByChain": {
+   "1 Avalanche": {
+    "fast": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "standard": {
+     "n": 51,
+     "p50": 12,
+     "p90": 102,
+     "max": 112
+    }
+   },
+   "2 OP Mainnet": {
+    "fast": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "standard": {
+     "n": 7,
+     "p50": 1210,
+     "p90": 1418,
+     "max": 1426
+    }
+   },
+   "3 Arbitrum": {
+    "fast": {
+     "n": 76,
+     "p50": 14,
+     "p90": 18,
+     "max": 617
+    },
+    "standard": {
+     "n": 9,
+     "p50": 1031,
+     "p90": 1117,
+     "max": 1288
+    }
+   },
+   "6 Base": {
+    "fast": {
+     "n": 2626,
+     "p50": 14,
+     "p90": 19,
+     "max": 35982
+    },
+    "standard": {
+     "n": 65,
+     "p50": 1093,
+     "p90": 1987,
+     "max": 31513
+    }
+   },
+   "7 Polygon PoS": {
+    "fast": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "standard": {
+     "n": 448,
+     "p50": 19,
+     "p90": 25,
+     "max": 12774
+    }
+   }
+  },
+  "recipientReadinessAtBurn": {
+   "matchedBurns": 3282,
+   "recipientHistoryAvailable": 3275,
+   "accountCreatedBetweenBurnAndMint": 0,
+   "trustlineAddedBetweenBurnAndMint": 1,
+   "notReadyAtBurn": 1,
+   "notReadyUsdc": 68.738523,
+   "notReadyDelaySeconds": {
+    "p0": 27,
+    "p10": 27,
+    "p25": 27,
+    "p50": 27,
+    "p75": 27,
+    "p90": 27,
+    "p99": 27,
+    "p100": 27
+   },
+   "readyDelaySeconds": {
+    "p0": 5,
+    "p10": 11,
+    "p25": 13,
+    "p50": 14,
+    "p75": 17,
+    "p90": 22,
+    "p99": 1210,
+    "p100": 35982
+   },
+   "notReadyAccountFunders": {},
+   "notReadyFunderIsMintSubmitter": 0
+  },
+  "notReadyRows": [
+   {
+    "domain": 1,
+    "burnTx": "0x28e77c6cd06e3d04ccc1001f36be3ba1242f736323c432cce67880ac8cd9ab56",
+    "burnAt": "2026-12-14T11:54:51.000Z",
+    "mintTx": "5c8884ee1ec40e5c2cbd6d817d387da04b8a91404877e364ebe555f69688b6e3",
+    "mintAt": "2026-12-14T11:55:18Z",
+    "delaySec": 27,
+    "recipient": "GD56GBFVHUTHRCB5TOO4AIKB5PEL3BREPZ7I7RJKJQY7XCTNJNR5VRYM",
+    "amountUsdc": 68.738523,
+    "accountCreatedAfterBurn": null,
+    "trustlineAddedAfterBurn": "2026-12-14T11:54:58Z",
+    "mintSubmitter": "GBCMRI2A7PVCJ3CRZBUMWDLEPKGLPUJ3DUNLMHEEYLEUFH3RLY4R3E54"
+   }
+  ],
+  "slowOver1h": 17,
+  "slowWithAccountCreatedBetweenBurnAndMint": 0,
+  "slowWithTrustlineAddedBetweenBurnAndMint": 0,
+  "slowRows": [
+   {
+    "domain": 6,
+    "burnTx": "0xb1dd806e053fc9b4b8b4a95fee16525cc10d2f067e2f4a6fb42d191a82671c1a",
+    "burnAt": "2026-12-12T17:12:07.000Z",
+    "mintTx": "960a24e2cdfda6db3e17eac86a6b0330d85c0a615b4bfed3bce1b71fdc0a8c9f",
+    "mintAt": "2026-12-12T19:57:56Z",
+    "delaySec": 9949,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 13.96653,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0xff922c77c9d28da5d78bf17629d82873c67c20df460cdd7c1aefaef61796956c",
+    "burnAt": "2026-12-16T19:35:59.000Z",
+    "mintTx": "4edbeacaee4728055470a51e03d16e5f57f9addcaeac28fc2a7b4d557a0935d8",
+    "mintAt": "2026-12-17T05:35:41Z",
+    "delaySec": 35982,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 199.668718,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x7b75209c743e66e9c40062704de6e6bc446a82a2c3d91a91dd28b48c9dcc9d80",
+    "burnAt": "2026-12-16T21:45:26.000Z",
+    "mintTx": "5a6401d03ad2597e65f02d02b20b50c1c8ea031da4cb0e5a5d91d795f5401691",
+    "mintAt": "2026-12-17T05:37:26Z",
+    "delaySec": 28320,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 29.003155,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x542dbb0bd1e302515b80bcf96b11782c90def49181eb7b77626eec7adf68c01f",
+    "burnAt": "2026-12-17T19:14:13.000Z",
+    "mintTx": "d8dd3c3c02871d5bfb72516b1c47290a567147216ed3620adb003951fe34da66",
+    "mintAt": "2026-12-17T20:23:41Z",
+    "delaySec": 4168,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 1513.246207,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 7,
+    "burnTx": "0xe830daf25b848f37a3fbd32d2904207aec4e4d3dd7c5e4b5ddab9a8d09bd967b",
+    "burnAt": "2026-12-17T21:11:51.000Z",
+    "mintTx": "d7a0fd74eec8a38981d3796847466f4ddb0256eba87fa2cde2f9c6da0ecd917e",
+    "mintAt": "2026-12-18T00:44:45Z",
+    "delaySec": 12774,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 170.02178,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x018f28529cab64b924b750eada7bb88946ebdff87272998dd0a3290a3747b523",
+    "burnAt": "2026-12-17T21:13:14.000Z",
+    "mintTx": "42daa03f21fea3f34935dac08a27d83ccecd064d8cd6340ccc7282093ddec409",
+    "mintAt": "2026-12-18T00:04:28Z",
+    "delaySec": 10274,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 1898.678628,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x8fe4e3a5dbd5b6803c7df0ab0372be26a8ec91ca5495d4685e45f34a9dfa344c",
+    "burnAt": "2026-12-17T21:13:19.000Z",
+    "mintTx": "4c10b950215d701a0c3d324a4401e28d7606392808a827f0a52cd4975227db93",
+    "mintAt": "2026-12-18T00:08:34Z",
+    "delaySec": 10515,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 210.703359,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x80a3d013c86a5ee5dd015644eea5ba4828bcb9034058d5234eb40e8aba95b8f7",
+    "burnAt": "2026-12-17T21:24:52.000Z",
+    "mintTx": "443bf97a7bffeebef040d73d24bc8d12029430eef84270ef4f3ec7da124ca22e",
+    "mintAt": "2026-12-18T00:45:30Z",
+    "delaySec": 12038,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 74.857591,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x9bd18e6432e4f80c76ec555e06fd9f9c0d677fb67a22f096e4948614022404cd",
+    "burnAt": "2026-12-17T22:06:22.000Z",
+    "mintTx": "8086dceb549775370a90cffeaded43ea38be7ead9930f8dff102cfb62160551e",
+    "mintAt": "2026-12-18T00:03:13Z",
+    "delaySec": 7011,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 116.50624,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x1e31e68206eb3cf7be687de389bfcc1ed461a597e69ca87c8b698803aceef8be",
+    "burnAt": "2026-12-17T22:07:54.000Z",
+    "mintTx": "273f0ac2b7e20c9d77b89c56527f0e41b53760a134e9f823f6344eead14ac6b3",
+    "mintAt": "2026-12-18T00:03:48Z",
+    "delaySec": 6954,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 99.78871,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 7,
+    "burnTx": "0x4f9a351a7f0db2f57033c52c04c53918886e8704837a64327c06ba658dd478f3",
+    "burnAt": "2026-12-17T22:15:18.000Z",
+    "mintTx": "a6f81ecf9a227913014c09d1d3d4999158260c9221655fdd91567692dec1c651",
+    "mintAt": "2026-12-18T00:31:20Z",
+    "delaySec": 8162,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 25.198526,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x6b4f6f5866585403ad54de757b820f611e9b51dcd926ee8e90cac1d1cc91b0d0",
+    "burnAt": "2026-12-17T22:20:23.000Z",
+    "mintTx": "0233e54ca08edb611794f24e26746b9d6f06ef7d230af38ebfaae74cf47ca083",
+    "mintAt": "2026-12-18T00:05:53Z",
+    "delaySec": 6330,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 599.129478,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x23bddb5a90af266685e45be039caabc7a13300787935d4f3aeb018d318240f92",
+    "burnAt": "2026-12-17T22:40:43.000Z",
+    "mintTx": "7d02e59b2c636c94cb59e10f95b4c1944e1d6d66e6ed3545b42883abadb188ce",
+    "mintAt": "2026-12-18T00:00:23Z",
+    "delaySec": 4780,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 798.03366,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0xb0a8cff82e5e2fef9317d2efc12b9b6d86384885c49187e739a69015217678e8",
+    "burnAt": "2026-12-17T22:44:14.000Z",
+    "mintTx": "29514546a22798424840fa62d62a6a7ce6b00290fbc2c7badcd6826aabda4bce",
+    "mintAt": "2026-12-18T00:49:16Z",
+    "delaySec": 7502,
+    "recipient": "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV",
+    "amountUsdc": 10.959429,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x01780d5899ced09e0a524415ae60fe8e469ef026c1b672577443107512332998",
+    "burnAt": "2026-12-18T07:10:37.000Z",
+    "mintTx": "f8de4e5fc726dcf7a6d2c1550c52de150483ea32db2e7adbac48ab73dfe5ec91",
+    "mintAt": "2026-12-18T11:16:33Z",
+    "delaySec": 14756,
+    "recipient": "GCHSXRGB27OMH4MZMYLKYNH2QBWYVEGHC4UGCPUI3W57PU6W4WIR5BBL",
+    "amountUsdc": 1000,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x472739c0ef2fb21a8b663c65eec13dd035f6fd378c1057c952349e99c57f2d08",
+    "burnAt": "2026-12-18T11:21:04.000Z",
+    "mintTx": "6e75f94c6c874dbab0b39094b1d6222de9af0749534e469a91296679738759ea",
+    "mintAt": "2026-12-18T20:06:17Z",
+    "delaySec": 31513,
+    "recipient": "GCHSXRGB27OMH4MZMYLKYNH2QBWYVEGHC4UGCPUI3W57PU6W4WIR5BBL",
+    "amountUsdc": 486.675244,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   },
+   {
+    "domain": 6,
+    "burnTx": "0xb405e1f226296ba2564cc54989eb297ac07721dc1016f39058eb0d53e35ac85f",
+    "burnAt": "2026-12-18T15:10:37.000Z",
+    "mintTx": "bea19c11d78074fa0df61f219844fb6a6da83530f6279d8df6bfd2b08e2f3b41",
+    "mintAt": "2026-12-18T20:06:07Z",
+    "delaySec": 17730,
+    "recipient": "GCHSXRGB27OMH4MZMYLKYNH2QBWYVEGHC4UGCPUI3W57PU6W4WIR5BBL",
+    "amountUsdc": 218.389471,
+    "accountCreatedBetween": null,
+    "trustlineAddedBetween": null
+   }
+  ],
+  "unmatchedByClass": {
+   "recipient ready now, still not minted": 3
+  },
+  "unmatchedRows": [
+   {
+    "domain": 6,
+    "burnTx": "0xd008eedbd88bb21b4f3734cfee630cc182d16e34588d162804b0e56d65aca330",
+    "burnAt": "2026-12-16T17:49:12.000Z",
+    "recipient": "GCKRNOKSSNAPZHJDAGUOXEC3JPMSYTJEEBEQQUZVBB64PKUUWGNWNID6",
+    "amountUsdc": 20.0026,
+    "minFin": 1000,
+    "route": "forwarder",
+    "iris": [
+     {
+      "status": "complete",
+      "hasAttestation": true,
+      "nonce": "0x9a774e3234a308a93e0018a647612251644cead7086ada489770820d7a2b6429",
+      "delayReason": null,
+      "expirationBlock": "0"
+     }
+    ],
+    "recipientNow": {
+     "exists": true,
+     "usdcTrustline": true
+    },
+    "recipientCreatedAt": [
+     "2026-08-16T19:40:13Z"
+    ],
+    "class": "recipient ready now, still not minted"
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x7f450baa479b76d37adfa2b3ca5061ec08c094d947a5eaa388ac74351c859c8c",
+    "burnAt": "2026-12-17T16:50:46.000Z",
+    "recipient": "GDTGWZNZ34CUJULP4TT56UPAY6GHZG3AABK3VJUT6HAE6PYLCAEXYQTV",
+    "amountUsdc": 12.349614,
+    "minFin": 2000,
+    "route": "forwarder",
+    "iris": [
+     {
+      "status": "complete",
+      "hasAttestation": true,
+      "nonce": "0x0b72c05fb417df28e037a5a71a85d81c72c10defc6cdc5af51fbf2fa325b4fcb",
+      "delayReason": null,
+      "expirationBlock": "0"
+     }
+    ],
+    "recipientNow": {
+     "exists": true,
+     "usdcTrustline": true
+    },
+    "recipientCreatedAt": [
+     "2026-08-08T14:12:43Z"
+    ],
+    "class": "recipient ready now, still not minted"
+   },
+   {
+    "domain": 6,
+    "burnTx": "0x4c004007b876ea82a318a7f81074ce3ace59f8cdd197efef9e6fe89ed276b873",
+    "burnAt": "2026-12-17T16:52:44.000Z",
+    "recipient": "GDTGWZNZ34CUJULP4TT56UPAY6GHZG3AABK3VJUT6HAE6PYLCAEXYQTV",
+    "amountUsdc": 26.859143,
+    "minFin": 2000,
+    "route": "forwarder",
+    "iris": [
+     {
+      "status": "complete",
+      "hasAttestation": true,
+      "nonce": "0xd3cfa36a423b84a05e1e3e71c728b6ba05da3a10dfcee56d2a1c0c59990d0d35",
+      "delayReason": null,
+      "expirationBlock": "0"
+     }
+    ],
+    "recipientNow": {
+     "exists": true,
+     "usdcTrustline": true
+    },
+    "recipientCreatedAt": [
+     "2026-08-08T14:12:43Z"
+    ],
+    "class": "recipient ready now, still not minted"
+   }
+  ],
+  "lateCheck": {
+   "fromLedger": 66080437,
+   "toLedger": 66081254,
+   "at": "2026-12-19T16:27:20.002Z",
+   "mintedLate": 0
+  }
+ }
+}

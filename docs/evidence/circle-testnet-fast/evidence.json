@@ -1,0 +1,229 @@
+{
+ "what": "Real Circle CCTP V2 Fast Transfer (finality 1000, Circle fee taken at mint), Base Sepolia (domain 6) -> Stellar testnet (domain 27), landed into an address with no account through the Circle-bound landing contract and Circle's testnet CctpForwarder, in one transaction",
+ "burn": {
+  "chain": "Base Sepolia",
+  "tx": "0xd756565026a7da00ed3b2de38bc0dbbd79f7c78a7a9e467604599e52dc81fb40",
+  "explorer": "https://sepolia.basescan.org/tx/0xd756565026a7da00ed3b2de38bc0dbbd79f7c78a7a9e467604599e52dc81fb40",
+  "block": 73933090,
+  "blockTime": "2026-12-19T19:28:06Z",
+  "amount_usdc6": "2000000",
+  "finality": "fast (minFinalityThreshold 1000)",
+  "max_fee6": "312",
+  "max_fee_from": {
+   "url": "https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/6/27",
+   "answer": [
+    {
+     "finalityThreshold": 1000,
+     "minimumFee": 1.3
+    },
+    {
+     "finalityThreshold": 2000,
+     "minimumFee": 0
+    }
+   ],
+   "readAt": "2026-12-19T19:27:57.979Z",
+   "minimumFeeBps": 1.3,
+   "protocolFee6": "260",
+   "bufferPercent": 120,
+   "method": "amount x minimumFee bps, rounded up, plus 20%, rounded up (Circle: https://developers.circle.com/cctp/concepts/fees, Maximum fee parameter)"
+  },
+  "script": "scripts/burn-and-attest.mjs fast-1 <G> 2000000 --fast (scripts/burn.sh FAST=1)"
+ },
+ "attestation": {
+  "attested_within_seconds": 9,
+  "note": "first complete Iris answer at 19:28:15Z, 9 s after the burn block; Iris lists destinationMintTxHash = the landing below"
+ },
+ "message": {
+  "cctp_nonce": "110a89a9cfc002e937b765b63829afc5a711e649746cd554534f32f1f74b513c",
+  "minFinalityThreshold": 1000,
+  "finalityThresholdExecuted": 1000,
+  "amount6": "2000000",
+  "maxFee6": "312",
+  "feeExecuted6": "260",
+  "arrival7": "19997400",
+  "expirationBlock": "6354246",
+  "destinationCaller_is_forwarder": true,
+  "files": [
+   "message.hex",
+   "attestation.hex"
+  ]
+ },
+ "recipient": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+ "recipient_absent_before_burn": {
+  "address": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+  "url": "https://horizon-testnet.stellar.org/accounts/GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+  "httpStatus": 404,
+  "title": "Resource Missing",
+  "checkedAt": "2026-12-19T19:26:50.612Z",
+  "horizonLedger": 6336950,
+  "attempts": 1
+ },
+ "landing_contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+ "circle_forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+ "relayer": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+ "quote": {
+  "policy": "apps/relayer/server.mjs (D6 version): quoteLanding (FEE_BPS 200, FEE_MIN7 500000), price from the relayer price source, network fee from the SDK (prepareLanding fee function, quoteNetworkFee on the recording simulation)",
+  "price": {
+   "xlmUsd": "0.1190142",
+   "source": "horizon-mainnet",
+   "fetchedAt": "2026-12-19T19:33:24.432Z",
+   "label": "midpoint of the best bid and ask on the Stellar mainnet order book, XLM against Circle USDC"
+  },
+  "xlmAdvance7": "16000000",
+  "advanceValue7": "1904228",
+  "networkFeeStroops": "1124470",
+  "networkFeeParts": {
+   "minResourceFee": "936789",
+   "bufferPercent": "120",
+   "bufferedResourceFee": "1124147",
+   "inclusionFee": "100",
+   "diskReadPadBytes": "1024",
+   "diskReadPadFee": "223"
+  },
+  "networkFee7": "133828",
+  "margin7": "500000",
+  "fee7": "2538056",
+  "keep7": "17459344",
+  "ceiling": {
+   "published_stroops": "1000000",
+   "used_stroops": "1200000",
+   "why": "the relayer as published refuses this landing: POST /api/land/prepare answered 503 NetworkFeeAboveCeiling (1124020 stroops > 1000000). The recording simulation reports minResourceFee 936414-936789; the enforcing simulation of the same signed landing reports 161461-161508 and the ledger charged 140686. The same gap (about 775000 stroops) appears on the rehearsal instance (record 910361, enforce 135359), so it comes from recording-mode simulation, not from Fast. This run lifted only the ceiling (scripts/relayer-land.mjs --network-fee-ceiling 1200000); the fee was priced on the inflated quote."
+  }
+ },
+ "landing": {
+  "hash": "8e372552b5c156d692dfc35db9cad36d36bc27a03c95e7d33884f1e5d5a5322f",
+  "ledger": 6337031,
+  "explorer": "https://stellar.expert/explorer/testnet/tx/8e372552b5c156d692dfc35db9cad36d36bc27a03c95e7d33884f1e5d5a5322f",
+  "status": "SUCCESS",
+  "landed": {
+   "account_created": true,
+   "fee": "2538056",
+   "minted": "19997400",
+   "recipient": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+   "xlm": "16000000"
+  },
+  "prepared_at_ledger": 6337030,
+  "signature_valid_until_ledger": 6337090,
+  "ledgers_before_expiration": 17215,
+  "tx_max_fee_stroops": "161831",
+  "fee_charged_stroops": "140686",
+  "resources_enforced": {
+   "instructions": 15330761,
+   "diskReadBytes": 532,
+   "writeBytes": 1536,
+   "resourceFee": "161508"
+  },
+  "steps": [
+   {
+    "key": "account",
+    "done": true,
+    "detail": "starting balance 1.6000000 XLM, advanced by the relayer"
+   },
+   {
+    "key": "trustline",
+    "done": true,
+    "detail": "for USDC issued by GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+   },
+   {
+    "key": "credited",
+    "done": true,
+    "detail": "1.9997400 USDC delivered by the forwarder"
+   },
+   {
+    "key": "fee",
+    "done": true,
+    "detail": "0.2538056 USDC from the recipient to the relayer"
+   }
+  ],
+  "effects": [
+   {
+    "type": "account_debited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "XLM",
+    "amount": "1.6000000"
+   },
+   {
+    "type": "account_credited",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+    "asset": "XLM",
+    "amount": "1.6000000"
+   },
+   {
+    "type": "contract_debited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "USDCALLCCTP",
+    "amount": "1.9997400",
+    "contract": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP"
+   },
+   {
+    "type": "contract_credited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "USDC",
+    "amount": "1.9997400",
+    "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ"
+   },
+   {
+    "type": "contract_debited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "USDCALLCCTP",
+    "amount": "0.0002600",
+    "contract": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP"
+   },
+   {
+    "type": "account_credited",
+    "account": "GBRHLONDZBDTL2XCYHVXSE65HSM264RE6FCC5ZKDJ7B3EIPQHITT2M2Y",
+    "asset": "USDC",
+    "amount": "0.0002600"
+   },
+   {
+    "type": "contract_debited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "USDC",
+    "amount": "1.9997400",
+    "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ"
+   },
+   {
+    "type": "account_credited",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+    "asset": "USDC",
+    "amount": "1.9997400"
+   },
+   {
+    "type": "account_debited",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+    "asset": "USDC",
+    "amount": "0.2538056"
+   },
+   {
+    "type": "account_credited",
+    "account": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
+    "asset": "USDC",
+    "amount": "0.2538056"
+   },
+   {
+    "type": "trustline_created",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+    "asset": "USDC"
+   },
+   {
+    "type": "account_created",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6",
+    "amount": "1.6000000"
+   },
+   {
+    "type": "signer_created",
+    "account": "GD4N2U64RGNAU7JMTTQDIMNKT4SDI73ONTGROQ6ENNWPCWFIL7EINBQ6"
+   }
+  ],
+  "recipient_after": {
+   "XLM": "1.6000000",
+   "USDC": "1.7459344",
+   "subentries": 1
+  }
+ },
+ "files": {
+  "message": "message.hex",
+  "attestation": "attestation.hex",
+  "transaction": "tx-8e372552b5c156d692dfc35db9cad36d36bc27a03c95e7d33884f1e5d5a5322f.json"
+ }
+}
