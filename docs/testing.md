@@ -83,6 +83,8 @@ node scripts/ui/i18n/build.mjs      # after editing apps/web/i18n-*.mjs: rewrite
 `npm run test:receipt` starts its own loopback server on a simulated ledger and intercepts external calls. `npm run test:ui` needs a
 running page (`npm run demo` in another terminal, or `UI_URL`). Both use `playwright-core` (`npm i --no-save playwright-core`, or
 `PLAYWRIGHT_CORE`) with Chrome (`CHROME_PATH`).
+One `test:ui` run looks up about 17 accounts and the relayer allows 60 lookups an hour per visitor, so run it at most three times an hour
+against the same relayer, or restart the relayer.
 
 ## Scripts
 
