@@ -31,7 +31,7 @@ In the first row the recipient signs a fee of 0.2300192 USDC. 0.1778200 of it bu
 The limits belong to the wallet. If a quote misses one, the code stops before asking for a signature. Try
 `npm run wallet -- --min 14.60`: the new account then stops with `BelowMinimum`.
 
-The command also decodes the four archived Circle messages and checks route, recipient and amounts
+The command also decodes the five archived Circle messages and checks route, recipient and amounts
 ([`inspect.mjs`](../../scripts/probe/inspect.mjs)). It does not authenticate Circle's attestation.
 
 ## 2. Connect a wallet signer

@@ -53,7 +53,7 @@ show('Needs a signer', { account: null, canAuthorize: false });
 show('Provider refuses', { account: null, providerReady: false });
 
 console.log('\nArchived receipts at their original ledgers. No signatures checked or messages replayed.');
-for (const id of ['1', 'web', '2', 'fast']) {
+for (const id of ['flat', '1', 'web', '2', 'fast']) {
   const dir = 'circle-testnet-' + id + '/';
   const record = JSON.parse(read(dir + 'evidence.json'));
   const landed = record.landing ?? record.steps.ok ?? record.steps.c6;

@@ -710,7 +710,7 @@ test('termsLines: each line of the quote, with why the network fee is what it is
   assert.equal(floor, 150_000n);
   const rows = Object.fromEntries(termsLines(prepFor(m).terms, 'USDC', { floor }).rows);
   assert.equal(rows.Arrives, `${fmt7(m.parsed.arrival7)} USDC`);
-  assert.match(rows['Network fee'], /^0\.015 XLM paid by the relayer, worth 0\.0018 USDC; the published floor of 0\.015 XLM; the signed landing is checked against it before the relayer sends it, and re-quoted if the network asks more$/);
+  assert.match(rows['Network fee'], /^0\.015 XLM quoted, worth 0\.0018 USDC; the published floor of 0\.015 XLM; the signed landing is checked against it before the relayer sends it, and re-quoted if the network asks more$/);
   assert.match(rows['XLM advance'], /^1\.6 XLM from the relayer, worth 0\.192 USDC at 0\.12 USD per XLM/);
   assert.match(rows['Service fee'], /^0\.05 USDC \(flat\)$/);
   assert.match(rows.Fee, /= advance \+ network fee \+ service fee/);

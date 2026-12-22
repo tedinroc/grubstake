@@ -182,7 +182,7 @@ try {
       await page.goto(new URL('/#' + term, URL_).href, { waitUntil: 'networkidle' });
       await page.reload({ waitUntil: 'networkidle' });
       assert.equal(await open('glossary'), true);
-      // the scroll follows the fold's opening: a slow machine may still be on its way there
+      // the page goes to the term again once everything has loaded (chrome.mjs)
       const inView = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.height > 0 && b.top < innerHeight && b.bottom > 0; };
       await page.waitForFunction(inView, term, { timeout: 5000 }).catch(() => assert.fail('the term is in view'));
       await page.goto(URL_, { waitUntil: 'networkidle' });

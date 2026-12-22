@@ -90,11 +90,11 @@ export function raisedDefaultNote({ d, value, typed = false, base7 }) {
   return String(value ?? '').trim() === d.amount;
 }
 
-/** Two decimals, rounded half up, from a 7-decimal amount: what the result shows first (the exact one is in the details). */
-export function cents7(v7) {
-  const c = (BigInt(v7) + 50_000n) / 100_000n;
-  return `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
-}
+const inCents = (c) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
+/** Two decimals, rounded half up, from a 7-decimal amount: for lines whose exact amount is shown nearby. */
+export const cents7 = (v7) => inCents((BigInt(v7) + 50_000n) / 100_000n);
+/** Two decimals, rounded down: for what someone received, so it never says more than arrived. */
+export const floorCents7 = (v7) => inCents(BigInt(v7) / 100_000n);
 
 /** Horizon's "2.5000000" -> 25000000n (7-decimal units). */
 export function stroops(amount) {

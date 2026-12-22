@@ -57,7 +57,8 @@ Together they delivered 9.2769059 USDC out of 10 burned, after the relayers' fee
 | `51c394d2`, `ec46200d`, `69d10e1c` | 1.6 XLM each | 0.05 USDC each | **No.** These charged only the service fee. 1.6 XLM was worth about 0.19 USDC that day. |
 | `8e372552` | 1.6 XLM, worth 0.1904228 USDC at 0.1190142 USD per XLM | 0.2538056 USDC | **Yes.** 0.1904228 for the advance, 0.0133828 for the network fee and 0.05 for the service. |
 
-In `a602c122` the relayer quoted a network fee of 0.8226988 XLM and the ledger charged 0.5872860 XLM. Both are far above
+In `a602c122` the relayer quoted a network fee of 0.8226988 XLM and the ledger charged 0.5872860 XLM. It kept the
+difference. Both are far above
 the December 19 landings, because [testnet's storage rent had started to climb](../limits.md#known-limits) that
 morning.
 

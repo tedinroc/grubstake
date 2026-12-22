@@ -28,7 +28,7 @@ Nobody was left paying for the new account. The relayer took 0.3190285 USDC, whi
 | What the relayer was repaid for | USDC |
 |---|---:|
 | The 1.6 XLM it advanced, which the recipient keeps | 0.1776719 |
-| The network fee it quoted | 0.0913566 |
+| The network fee it quoted (0.8226988 XLM; the ledger then charged 0.5872860) | 0.0913566 |
 | The service | 0.0500000 |
 
 Before asking for a quote, the recipient had set two limits: keep at least 4.5 USDC, and sign for no more than 0.5.
@@ -109,7 +109,8 @@ Circle's forwarder directly.
 ## What it costs
 
 A flat **0.05 USDC per landing**, plus the XLM at its market price and the network fee as quoted before signing. That quote has
-some headroom, so it is usually a little more than the ledger charges.
+headroom. In the three landings we compared, it was 40% to 48% above what the ledger then charged, and the relayer keeps the
+difference ([measured](docs/fee-policy.md#the-formula)).
 
 | Arrives | USDC you keep | XLM you keep | What it cost you, in USDC |
 |---:|---:|---:|---:|
@@ -172,6 +173,7 @@ real Circle testnet messages.
 |---|---|
 | [Circle's `CctpForwarder`](https://github.com/circlefin/stellar-cctp) | Pays accounts that are ready. Grubstake calls it, and does not replace it |
 | [First Claim](https://github.com/imagine2do/first-claim-stellar) | Opens a trustline with CAP-73 and pays its own test asset in one invocation. The account must exist |
+| [Portico](https://github.com/Techkeyy/portico) | Its own contract on Circle's MessageTransmitter. Delivery creates the account and charges the deposit for it, and the contract holds the USDC. The recipient's signature then opens the trustline and pays out in a second transaction. Unclaimed money goes back to the sender |
 | [PinkBunny](https://github.com/Ari-o12code/pinkbunny) | Sponsors the account in one transaction, forwards CCTP in another |
 | [Cuota](https://github.com/Jacksonx28/cuota) | Holds the arrival in an escrow pool. The recipient claims it later |
 | [ClearRail](https://github.com/NunaLabsDev/clearrail) | Its own router on Circle's MessageTransmitter. Pays accounts that are ready, and holds the payment in escrow when the trustline is missing |

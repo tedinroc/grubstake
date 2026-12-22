@@ -37,9 +37,10 @@ The first forwarder mint in the data is from 2026-04-27T21:16:44Z.
 
 ## Recompute everything offline
 
-Node 22.12 or later, no install:
+Node 22.12 or later. The first command needs `npm ci`, the other two need no install:
 
 ```sh
+npm ci
 node scripts/probe/mainnet-arrivals.mjs --offline   # rewrites arrivals-summary.json from the cache
 node docs/market/first-deposit/reproduce.mjs        # the week, and the figures without the largest funder
 npm run study                                       # the sponsored openings

@@ -129,11 +129,24 @@ function wire() {
     const a = e.target.closest?.('a[href^="#"]');
     if (a) unfold(a.getAttribute('href'));
   });
+  const showHash = (behavior = 'auto') => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior });
   const toHash = () => {
-    if (unfold(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    const opened = unfold(location.hash);
+    if (opened) showHash();
+    return opened;
   };
   window.addEventListener('hashchange', toHash);
-  toHash();
+  // on a reload the browser would put back the scroll position of the page as it was, which is off once a fold has
+  // opened: go to the target instead, and again when everything above it has loaded
+  if (toHash()) {
+    history.scrollRestoration = 'manual';
+    const settle = () => setTimeout(() => {
+      showHash('instant');
+      history.scrollRestoration = 'auto';
+    });
+    if (document.readyState === 'complete') settle();
+    else window.addEventListener('load', settle, { once: true });
+  }
 
   // glossary popovers: placed under the term that opened them; "More in the glossary" closes them
   let opener = null;

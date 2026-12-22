@@ -1152,7 +1152,7 @@ export function termsLines(t, asset, { floor }) {
     xlm > 0n
       ? ['XLM advance', `${fmt7(xlm, 0)} XLM from the relayer, worth ${usd(b.advanceValue7)} at ${fmt7(parsePrice7(b.price.xlmUsd))} USD per XLM`]
       : ['XLM advance', 'none needed: the account already holds enough XLM'],
-    ['Network fee', `${fmt7(b.networkFeeStroops, 0)} XLM paid by the relayer, worth ${usd(b.networkFee7)}; ${basis}`],
+    ['Network fee', `${fmt7(b.networkFeeStroops, 0)} XLM quoted, worth ${usd(b.networkFee7)}; ${basis}`],
     ['Service fee', `${usd(b.margin7)} (${BigInt(b.marginBps) === 0n ? 'flat' : `${Number(b.marginBps) / 100}% of the arrival, at least ${fmt7(b.minFee7)}`})`],
     ['Fee', `${usd(t.fee7)} = advance + network fee + service fee`],
   ];

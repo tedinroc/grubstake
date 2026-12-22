@@ -189,7 +189,7 @@ export const NETWORK_FEE_FLOOR = NETWORK_FEE_FLOOR_STROOPS.testnet;
  */
 export const NETWORK_FEE_STROOPS = 200_000n;
 export const FEE_POLICY_TEXT =
-  "the XLM advance and the network fee (quoted per landing at 1.25 x the median cost of the relayer's recent landings from the same source chain, at least an eighth of what this landing's own recording simulation estimates and at least the published floor of 0.015 XLM; re-quoted at 1.25 x what the network asks for the signed landing if that is more, and re-quoted lower, at 1.25 x what the wallet measured, if the wallet measures less) at the XLM/USD price, plus a flat 0.05; refused, never capped, when that is more than arrives";
+  "the XLM advance and the network fee (quoted per landing at 1.25 x the median cost of the relayer's recent landings from the same source chain, at least an eighth of what this landing's own recording simulation estimates and at least the published floor of 0.015 XLM; re-quoted at 1.25 x what the network asks for the signed landing if that is more, and re-quoted lower, at 1.25 x what the wallet measured, if the quote is above what the wallet accepts) at the XLM/USD price, plus a flat 0.05; refused, never capped, when that is more than arrives";
 /** How often the relayer's landing costs are read again from Horizon. */
 export const COST_REFRESH_MS = 5 * 60_000;
 

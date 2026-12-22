@@ -53,7 +53,7 @@ function jsonc(text) {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
 }
 
-test('deploy/cloudflare: no account id, email, local path or judge-directed text in any file', () => {
+test('deploy/cloudflare: no account id, email, local path or off-topic wording in any file', () => {
   assert.ok(files.length >= 11, files.map((f) => relative(DEPLOY, f)).join(', '));
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
@@ -61,7 +61,7 @@ test('deploy/cloudflare: no account id, email, local path or judge-directed text
     assert.doesNotMatch(s, /\b[0-9a-f]{32}\b/, `${name}: a 32-hex id (Cloudflare account ids look like that)`);
     assert.doesNotMatch(s, /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/, `${name}: an email address`);
     assert.doesNotMatch(s, /\/Users\/|\/home\/|C:\\|file:\/\//, `${name}: a local path`);
-    assert.doesNotMatch(s, /\bjudg|\bscor(e|ing)\b/i, `${name}: judge-directed text`);
+    assert.doesNotMatch(s, /\bjudg|\bscor(e|ing)\b/i, `${name}: wording that is not about the product`);
     assert.doesNotMatch(s, /"account_id"|CLOUDFLARE_API_TOKEN\s*=/, `${name}: the account comes from the environment only`);
   }
 });

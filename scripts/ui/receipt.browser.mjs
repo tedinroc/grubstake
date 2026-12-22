@@ -13,7 +13,13 @@ import { MAINNET_USDC_ISSUER } from '../../packages/sdk/src/quote.mjs';
 import { DESTINATION_CALLER_OFF } from '../../packages/sdk/src/message.mjs';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+let chromium;
+try {
+  ({ chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core'));
+} catch {
+  console.log('test:receipt skipped: playwright-core is not installed (npm i --no-save playwright-core, or set PLAYWRIGHT_CORE).');
+  process.exit(0);
+}
 const executablePath = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && existsSync(f));
 const browser = await chromium.launch({ headless: true, executablePath });
@@ -428,7 +434,7 @@ try {
       // the fee's three parts, which add up to it
       const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
       const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
-      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', `0.192 ${asset}`], ['Network fee', `0.0018 ${asset} (0.015 XLM)`], ['Service fee', `0.05 ${asset}`]]);
+      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', `0.192 ${asset}`], ['Network fee (quoted)', `0.0018 ${asset} (0.015 XLM)`], ['Service fee', `0.05 ${asset}`]]);
       assert.doesNotMatch(await page.innerText('#review-summary'), /%/);
       assert.ok((await page.innerText('#review-summary')).includes(pubkey.slice(0, 4) + '…' + pubkey.slice(-4)));
       assert.match(await page.locator('#review-detail').textContent(), new RegExp(pubkey));

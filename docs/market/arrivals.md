@@ -296,6 +296,8 @@ whose history hit the page cap before its first arrival *(raw cache)*.
 
 ## Reproduce
 
+After `npm ci`:
+
 ```sh
 node scripts/probe/mainnet-arrivals.mjs --offline             # recompute arrivals-summary.json from the cache
 node scripts/probe/mainnet-arrivals.mjs --offline --profiles  # per-recipient rows as JSON lines

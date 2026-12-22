@@ -29,8 +29,16 @@ fee = ceil(xlmAdvance x price)          what the XLM advance is worth
   5 minutes. `XLM_USD` overrides it. A labelled fallback is used when the book cannot be read.
 - Costs round up.
 - The network fee is a quote with headroom, about 1.25 x what recent landings declared. The relayer never sends a landing
-  that costs more than its quote. So the quote is usually a little more than the ledger charges in the end, and the relayer
-  keeps that difference.
+  that costs more than its quote. The ledger usually charges less than a landing declares, so the quote ends up well above
+  the charge, and the relayer keeps the difference. Three landings compared:
+
+  | Landing | Quoted, XLM | Charged, XLM | Quote above charge |
+  |---|---:|---:|---:|
+  | [`6a836081`](https://stellar.expert/explorer/testnet/tx/6a836081cd7206040d6d9ce7007c4d84f096c1b1aac7fe763854ae3379dc7f8c), rehearsal, 19 December | 0.0170640 | 0.0117802 | 45% |
+  | [`a602c122`](https://stellar.expert/explorer/testnet/tx/a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6), Circle, 22 December | 0.8226988 | 0.5872860 | 40% |
+  | [`93d0f186`](https://stellar.expert/explorer/testnet/tx/93d0f186c4719c9a8c9310a53332b9fca196ae25d6c18ff78d26b2248ad74749), rehearsal, 22 December | 1.6640696 | 1.1217745 | 48% |
+
+  At ordinary testnet costs that difference is a fraction of a cent. While testnet's rent is high it can exceed the 0.05.
 - When the fee would exceed the arrival, the landing is refused (`ArrivalTooSmall`, with the least amount that must
   arrive). The fee is never capped.
 

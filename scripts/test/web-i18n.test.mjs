@@ -1,6 +1,6 @@
 // The page's five languages (apps/web/i18n*.mjs): every catalog has every key with the same placeholders,
-// the rehearsal says it is not Circle in each language, nothing in any language talks to judges or about
-// scores, no English is left in the translations, and the English the fixed SDK-facing functions write is
+// the rehearsal says it is not Circle in each language, the text in every language is about
+// the product only, no English is left in the translations, and the English the fixed SDK-facing functions write is
 // rendered through the catalog (localizeText) rather than shown untranslated.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +56,7 @@ test('catalogs: plurals come in pairs, and each language names itself', () => {
   assert.equal(names.size, I.LOCALES.length, 'each language has its own native name');
 });
 
-test('public text: nothing in any language is addressed to judges, reviewers or evaluators, or talks about scoring', () => {
+test('public text: every language keeps to the product', () => {
   const FORBIDDEN = /\b(judges?|judging|reviewers?|evaluators?|scor(e|es|ed|ing))\b|評審|评审|評分|评分|評委|评委|jurado|juez|jueces|evaluador|puntuaci|jurad[oa]s?\b|juiz|ju[ií]zes|avaliador|pontua/i;
   for (const l of I.LOCALES) {
     for (const [k, v] of Object.entries(CATALOGS[l])) assert.doesNotMatch(v, FORBIDDEN, `${l} ${k}`);

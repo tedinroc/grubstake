@@ -168,7 +168,7 @@ test('the quickstart runs from any directory without secrets, npm dependencies o
   assert.match(out, /DIRECT candidate/);
   assert.match(out, /STOP Capacity/);
   assert.match(out, /STOP Provider/);
-  assert.equal(out.match(/post-Circle/g).length, 4);
+  assert.equal(out.match(/post-Circle/g).length, 5);
   assert.doesNotMatch(run('--stress'), /fits limits/);
   assert.match(run('--amount', '25', '--min', '24', '--bps', '300'), /REVIEW account[^\n]*\n\s+fits limits/);
 });

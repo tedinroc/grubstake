@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { ROOT } from '../extend-ttl.mjs';
 import { IRIS_SANDBOX } from '../../packages/sdk/src/iris.mjs';
 import EN from '../../apps/web/i18n-en.mjs';
-import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
+import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
 import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
 
@@ -267,6 +267,8 @@ test('ui-state: after a too-small refusal the page suggests a comfortable amount
   assert.equal(suggestRehearsal7(50_000_000n, { ...b, marginBps: 200 }).keep7, 100_000_000n - (2_100_000n + 2_000_000n));
   assert.equal(cents7(17_400_000n), '1.74');
   assert.equal(cents7(19_997_400n), '2.00');
+  assert.equal(floorCents7(19_997_400n), '1.99');
+  assert.equal(floorCents7(995_853_357n), '99.58');
   assert.equal(stroops('2.5000000'), 25_000_000n);
   assert.equal(stroops('1.6'), 16_000_000n);
 });

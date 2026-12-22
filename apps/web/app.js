@@ -44,7 +44,7 @@ import * as pageSdk from '/sdk/page.mjs';
 import { configure, errorView, localizeText, priceSource, termsRows } from '/i18n.mjs';
 import { descOf, i18n, onLocaleChange, paint, ready, redraw } from '/i18n-dom.mjs';
 import { copyText, toast } from '/chrome.mjs';
-import { NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
+import { NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, floorCents7, irisUrl, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
 
 /** The product name, in one place. */
 const PRODUCT_NAME = 'Grubstake';
@@ -1364,9 +1364,9 @@ function effectView(st, instance, recipient) {
 }
 
 /**
- * Step 4: the result card. It leads with what the visitor now has (two decimals, here and in its list of effects;
- * the exact amounts are in the details and the Activity column), keeps the receipt lines (in the past
- * tense: "Arrived"), then what the one transaction did, then where to go next.
+ * Step 4: the result card. It leads with what the visitor now has (two decimals, rounded down), then the receipt
+ * lines with exact amounts (in the past tense: "Arrived"), what the one transaction did (two decimals; exact in the
+ * Activity column), and where to go next.
  */
 function drawResult(items) {
   const L = state.landed;
@@ -1382,7 +1382,7 @@ function drawResult(items) {
   const fee7 = fx.fee ? stroops(fx.fee.amount) : terms ? BigInt(terms.fee7) : null;
   const net7 = arrival7 !== null && fee7 !== null ? arrival7 - fee7 : null;
   const xlm = fx.account ? `${fmtAmount(fx.account.amount, 0)} XLM` : null;
-  const net = net7 !== null ? `${cents7(net7)} ${code}` : null;
+  const net = net7 !== null ? `${floorCents7(net7)} ${code}` : null; // the headline: never more than the account got
   const headline = !net
     ? { key: 'result.landed', vars: { ledger: L.ledger } }
     : !xlm
@@ -1395,16 +1395,12 @@ function drawResult(items) {
       ? el(
           'div',
           { class: 'receipt-sum result-sum' },
-          sumRow('result.arrived', { amount: `${cents7(arrival7)} ${code}` }),
-          sumRow('terms.fee', { amount: `${cents7(fee7)} ${code}` }, 'fee'),
+          sumRow('result.arrived', { amount: `${fmt7(arrival7)} ${code}` }),
+          sumRow('terms.fee', { amount: `${fmt7(fee7)} ${code}` }, 'fee'),
           sumParts(said?.split),
-          sumRow('terms.keep', keepOf(net, xlm), 'keep'),
+          sumRow('terms.keep', keepOf(`${fmt7(net7)} ${code}`, xlm), 'keep'),
           sumNote(said?.rent),
         )
-      : null;
-  const exact =
-    arrival7 !== null && fee7 !== null
-      ? el('dl', { class: 'facts' }, p$('dt', {}, { key: 'result.arrived' }), p$('dd', {}, { amount: `${fmt7(arrival7)} ${code}` }), p$('dt', {}, { key: 'terms.fee' }), p$('dd', {}, { amount: `${fmt7(fee7)} ${code}` }), p$('dt', {}, { key: 'terms.keep' }), p$('dd', {}, keepOf(`${fmt7(net7)} ${code}`, xlm)))
       : null;
   const startOver = p$('button', { type: 'button', class: 'btn btn-primary' }, { key: 'result.startOver' });
   startOver.addEventListener('click', askNewKey);
@@ -1434,7 +1430,6 @@ function drawResult(items) {
       'details',
       { class: 'more result-details' },
       p$('summary', {}, { key: 'result.details' }),
-      exact,
       el('p', { id: 'result-balance', class: 'result-balance', hidden: 'hidden' }),
       el('p', {}, linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' }, { class: 'ext-link' })),
     ),

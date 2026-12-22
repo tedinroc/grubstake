@@ -74,6 +74,7 @@ How the relayer's limits are tested is in [limits](limits.md#how-the-limits-are-
 ## The page in a browser
 
 ```sh
+npm i --no-save playwright-core     # both tests drive an installed Chrome with it; without it they say so and skip
 npm run test:receipt                # isolated browser checks with a simulated ledger and local test keys
 npm run test:ui                     # the page in headless Chrome, every language, phone to desktop widths
 UI_LAND=1 npm run test:ui           # also lands one rehearsal transfer through the page (testnet)
@@ -81,8 +82,8 @@ node scripts/ui/i18n/build.mjs      # after editing apps/web/i18n-*.mjs: rewrite
 ```
 
 `npm run test:receipt` starts its own loopback server on a simulated ledger and intercepts external calls. `npm run test:ui` needs a
-running page (`npm run demo` in another terminal, or `UI_URL`). Both use `playwright-core` (`npm i --no-save playwright-core`, or
-`PLAYWRIGHT_CORE`) with Chrome (`CHROME_PATH`).
+running page (`npm run demo` in another terminal, or `UI_URL`). `PLAYWRIGHT_CORE` and `CHROME_PATH` point both
+at another copy of `playwright-core` or Chrome.
 One `test:ui` run looks up about 17 accounts and the relayer allows 60 lookups an hour per visitor, so run it at most three times an hour
 against the same relayer, or restart the relayer.
 
