@@ -298,13 +298,13 @@ test('set-publish-urls: --live alone sets the page\'s own address and keeps the 
   assert.deepEqual(publishState(liveOnly), { live: true, repo: false });
   assert.ok(unpublished(liveOnly), 'the repository placeholders are still there');
   assert.equal((liveOnly.match(/data-publish="pending"/g) ?? []).length, (html.match(/data-publish="pending"/g) ?? []).length);
-  // the pending wording a page published with --live alone shows must stay true on it: it waits for the repository
-  // to be public, never for "this page" to be published
+  // A build without --repo has no source link. The repository itself can already be public.
   for (const l of ['en', 'zh-TW', 'zh-CN', 'es', 'pt-BR']) {
     const catalog = (await import(pathToFileURL(join(ROOT, `apps/web/i18n-${l}.mjs`)).href)).default;
     for (const k of ['run.pending', 'why.sourcePending']) {
       assert.doesNotMatch(catalog[k], /publish|發布|发布|se publica|é publicada/i, `${l} ${k}`);
-      assert.match(catalog[k], /not public yet|尚未公開|尚未公开|todavía no es público|ainda não é público/, `${l} ${k}`);
+      assert.doesNotMatch(catalog[k], /not public yet|尚未公開|尚未公开|todavía no es público|ainda não é público/);
+      assert.match(catalog[k], /omits the repository link|未附原始碼連結|未附源码链接|omite el enlace al repositorio|omite o link do repositório/, `${l} ${k}`);
     }
   }
   assert.throws(() => publish(liveOnly, { live }), /start from the unpublished page/);
@@ -409,7 +409,7 @@ test('check.mjs against a relayer serving a stage made with --live alone: the pu
   const lines = res.text.split('\n').filter(Boolean);
   const failed = lines.filter((l) => l.startsWith('FAIL')).map((l) => l.replace(/  \(.*$/, ''));
   assert.deepEqual(failed, ['FAIL HSTS is set'], res.text);
-  for (const want of ["ok   the page's own address is set: og:url and og:image", 'ok   the og:image is served here', 'note og:url names https://grubstake-example.pages.dev/ (this check ran against http://127.0.0.1:', 'note the repository links are pending: the page shows its no-link wording (3 places) and hides its 4 links']) {
+  for (const want of ["ok   the page's own address is set: og:url and og:image", 'ok   the og:image is served here', 'note og:url names https://grubstake-example.pages.dev/ (this check ran against http://127.0.0.1:', 'note the repository links are pending: the page shows its no-link wording (3 places) and hides its 6 links']) {
     assert.ok(lines.some((l) => l.startsWith(want)), `${want}\n${res.text}`);
   }
   assert.doesNotMatch(res.text, /repository links are set/);
@@ -456,7 +456,7 @@ test('check.mjs through local-edge.mjs, against a relayer on the fake testnet be
   // the repository's page keeps its placeholders (stage.mjs sets the links in the copy that is deployed), so the
   // page's own address fails here, and the repository links are a note (pending, consistently), not a failure
   assert.deepEqual(failed.map((l) => l.replace(/  \(.*$/, '')), ["FAIL the page's own address is set: og:url and og:image (deploy/cloudflare/stage.mjs --live)"], check.out());
-  assert.ok(lines.some((l) => /^note the repository links are pending: the page shows its no-link wording \(3 places\) and hides its 4 links/.test(l)), check.out());
+  assert.ok(lines.some((l) => /^note the repository links are pending: the page shows its no-link wording \(3 places\) and hides its 6 links/.test(l)), check.out());
   assert.equal(code, 1);
   for (const want of ['GET /healthz: ready, not draining', "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)  (draining, ok, uptimeSec)", 'HSTS is set', 'this address runs out of API request tokens although every request forged another X-Forwarded-For', 'meanwhile another visitor address is served', 'operator: the container answers /api/config with the pinned relayer', 'operator: the rehearsal keeper is on  (after 150 min without a landing, a look every 10 min)', 'operator: the rehearsal keeper has no failed landing in a row', '/deployment.mjs is the --pin file', 'an operator path without the token looks like any unknown path']) {
     assert.ok(lines.some((l) => l.startsWith(`ok   ${want}`)), `${want}\n${check.out()}`);

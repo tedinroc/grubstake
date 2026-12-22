@@ -19,6 +19,7 @@ const ICON = {
   flask: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3h4M8.6 3v5L4 15.4A1.2 1.2 0 0 0 5 17h10a1.2 1.2 0 0 0 1-1.6L11.4 8V3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   shield: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.5l6 2.3v4.6c0 3.8-2.6 6.6-6 8.1-3.4-1.5-6-4.3-6-8.1V4.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 10l1.9 1.9 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   check: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  wallet: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 8.5h15M13 12.3h1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   copied: '<svg class="ico ico-copied" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   arrow: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5l4.5 4.5-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   ext: '<svg class="ico ico-ext" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3M11 4h5v5M16 4l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -128,6 +129,7 @@ export function render(EN) {
   <link rel="stylesheet" href="/style.css">
   <script src="/theme.js"></script>
   <script defer src="/vendor/stellar-sdk.min.js"></script>
+  <script defer src="/vendor/varial-sdk.min.js"></script>
   <link rel="modulepreload" href="/i18n.mjs">
   <link rel="modulepreload" href="/i18n-dom.mjs">
   <link rel="modulepreload" href="/i18n-en.mjs">
@@ -139,6 +141,7 @@ export function render(EN) {
   <link rel="modulepreload" href="/sdk/wallet.mjs">
   <link rel="modulepreload" href="/sdk/message.mjs">
   <link rel="modulepreload" href="/sdk/quote.mjs">
+  <link rel="modulepreload" href="/sdk/wallet-signer.mjs">
   <script type="module" src="/chrome.mjs"></script>
   <script type="module" src="/app.js"></script>
 </head>
@@ -182,9 +185,9 @@ export function render(EN) {
           ${t('p', 'hero.plain', 'class="hero-plain"')}
           ${t('p', 'hero.lede', 'class="lede"')}
           <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" href="#try">${t('span', 'hero.try')}${ICON.arrow}</a>
+            <a id="hero-try" class="btn btn-primary btn-lg" href="#step-2">${t('span', 'hero.try')}${ICON.arrow}</a>
             ${t('a', 'nav.evidence', 'class="btn btn-secondary btn-lg" href="#evidence"')}
-            ${t('a', 'nav.run', 'class="text-link" href="#run"')}
+            <!-- set at publish -->${ext('REPO_URL/blob/main/packages/sdk/README.md', 'hero.wallets', 'class="text-link" data-publish="ready" hidden')}
           </div>
           <ul class="hero-points">
             <li>${ICON.check}${t('span', 'hero.point1')}</li>
@@ -205,11 +208,15 @@ export function render(EN) {
       <div class="container">
         ${t('h2', 'why.title', 'id="why-title" class="section-title"')}
         <div class="stat-grid">
-          <div class="stat"><p class="stat-num" translate="no">2264<span class="stat-of"> / 12\u202F469</span></p>${t('p', 'why.stat1', 'class="stat-text"')}</div>
-          <div class="stat">${t('p', 'why.stat2Num', 'class="stat-num"')}${t('p', 'why.stat2', 'class="stat-text"')}</div>
+          <div class="stat"><p class="stat-num" translate="no">2264<span class="stat-of"> / 12 469</span></p>${t('p', 'why.stat1', 'class="stat-text"')}</div>
+          <div class="stat"><p class="stat-num" translate="no">46<span class="stat-of"> / 139</span></p>${t('p', 'why.stat2', 'class="stat-text"')}</div>
           <div class="stat stat-b0"><p class="stat-head">${t('span', 'why.b0Head')} <span class="tag tag-muted" translate="no">B0</span></p>${n('p', 'why.b0', { link: `<a data-var="link" href="${SE}/tx/b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375" target="_blank" rel="noopener noreferrer">${t('span', 'why.b0Link')} ${NEWTAB}${ICON.ext}</a>` }, 'class="stat-text"')}</div>
         </div>
-        <p class="source-link">${t('span', 'why.sourcePending', 'data-publish="pending"')}<!-- set at publish -->${ext('REPO_URL/blob/main/docs/market/arrivals.md', 'why.source', 'data-publish="ready" hidden')}</p>
+        <div class="why-notes">
+          ${t('p', 'why.note')}
+          ${n('p', 'why.example', { page: `<a data-var="page" href="https://support.metamask.com/configure/networks/stellar/" target="_blank" rel="noopener noreferrer">${t('span', 'why.examplePage')} ${NEWTAB}${ICON.ext}</a>` })}
+          <p class="source-link">${t('span', 'why.sourcePending', 'data-publish="pending"')}<!-- set at publish -->${ext('REPO_URL/blob/main/docs/market/README.md', 'why.source', 'data-publish="ready" hidden')}</p>
+        </div>
       </div>
     </section>
 
@@ -238,7 +245,7 @@ export function render(EN) {
                   <code id="pubkey" class="key mono" translate="no" aria-labelledby="pubkey-label">…</code>
                   <button id="copy-key" class="btn btn-secondary btn-sm" type="button" ${a({ 'aria-label': 'a11y.copyAddress' })}>${ICON.copy}${t('span', 'recipient.copy', 'class="btn-label"')}</button>
                 </div>
-                ${t('p', 'recipient.hint', 'class="hint"')}
+                ${t('p', 'recipient.hint', 'id="recipient-hint" class="hint"')}
               </div>
               <div class="status-row">
                 <span id="badge" class="badge wait">${esc(T('account.checking'))}</span>
@@ -247,8 +254,12 @@ export function render(EN) {
               </div>
               <dl id="account-facts" class="facts"></dl>
               ${n('p', 'step1.callout', {}, 'id="step1-callout" class="callout callout-info" hidden')}
+              <div id="wallet-note" class="wallet-note" role="status" hidden></div>
               <div class="step-foot">
-                <button id="new-key" class="btn btn-ghost btn-sm" type="button" ${a({ title: 'recipient.newKeyHint' })}>${ICON.plus}${t('span', 'recipient.newKey')}</button>
+                <div class="btn-row">
+                  <button id="new-key" class="btn btn-ghost btn-sm" type="button" ${a({ title: 'recipient.newKeyHint' })}>${ICON.plus}${t('span', 'recipient.newKey')}</button>
+                  <button id="use-wallet" class="btn btn-ghost btn-sm" type="button" hidden>${ICON.wallet}${t('span', 'wallet.use')}</button>
+                </div>
                 ${chips('address', 'account', 'horizon404')}
               </div>
             </article>
@@ -261,7 +272,7 @@ export function render(EN) {
                 <div class="field">
                   ${t('label', 'rehearsal.amountLabel', 'for="rehearsal-amount" class="field-label"')}
                   <div class="input-group">
-                    <input id="rehearsal-amount" type="text" inputmode="decimal" value="5" spellcheck="false" autocomplete="off" aria-describedby="amount-error amount-range amount-default amount-hint">
+                    <input id="rehearsal-amount" type="text" inputmode="decimal" value="100" spellcheck="false" autocomplete="off" aria-describedby="amount-error amount-range amount-default amount-hint">
                     <span class="input-suffix" translate="no">TESTUSD</span>
                   </div>
                   <p id="amount-error" class="field-error" hidden></p>
@@ -275,7 +286,23 @@ export function render(EN) {
                 </div>
               </div>
               <div class="mode-only" data-only="circle" hidden>
-                <p class="callout callout-info">${t('span', 'circle.keepOpen')}</p>
+                <div class="receipt recorded" id="recorded-landing">
+                  ${t('h4', 'circle.recTitle', 'class="sub-title"')}
+                  ${t('p', 'circle.recNote', 'class="hint"')}
+                  <div class="receipt-sum">
+                    <div class="sum-row">${t('span', 'result.arrived', 'class="sum-label"')}<span class="sum-value" translate="no">5.00 USDC</span></div>
+                    <div class="sum-row fee">${t('span', 'terms.fee', 'class="sum-label"')}<span class="sum-value" translate="no">0.3190285 USDC</span></div>
+                    <dl class="sum-parts">
+                      <div>${n('dt', 'receipt.part.xlm', { xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' })}<dd translate="no">0.1776719 USDC</dd></div>
+                      <div>${t('dt', 'terms.networkFee')}<dd translate="no">0.0913566 USDC</dd></div>
+                      <div>${t('dt', 'terms.margin')}<dd translate="no">0.05 USDC</dd></div>
+                    </dl>
+                    <div class="sum-row keep">${t('span', 'terms.keep', 'class="sum-label"')}${n('span', 'terms.keep.withXlm', { net: '<span data-var="net" translate="no">4.6809715 USDC</span>', xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' }, 'class="sum-value"')}</div>
+                  </div>
+                  <p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6')}</p>
+                  <p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806')}</p>
+                </div>
+                <p class="callout callout-info">${t('span', 'circle.keepOpen', 'id="keep-open"')}</p>
                 ${t('h4', 'circle.needTitle', 'class="sub-title"')}
                 <ul class="checklist">
                   ${[1, 2, 3, 5, 4].map((i) => `<li><span class="bullet" aria-hidden="true"></span>${t('span', `circle.need${i}`)}</li>`).join('\n                  ')}
@@ -285,6 +312,7 @@ export function render(EN) {
                     ${t('p', 'circle.a')}
                     <p class="link-row">${ext('https://faucet.circle.com', 'circle.faucetCircle', 'class="ext-link"')}${ext('https://docs.base.org/get-started/get-funds', 'circle.faucetBase', 'class="ext-link"')}</p>
                     ${t('p', 'circle.aNote', 'class="hint"')}
+                    <p id="circle-minimum" class="hint" hidden></p>
                   </li>
                   <li>
                     ${n('p', 'circle.b', { fn: '<code data-var="fn" translate="no">depositForBurnWithHook</code>' })}
@@ -366,6 +394,26 @@ export function render(EN) {
                 <button id="circle-land" class="btn btn-primary btn-lg mode-only" data-only="circle" type="button" aria-describedby="land-hint" hidden>${t('span', 'circle.land')}${ICON.arrow}</button>
                 ${n('p', 'land.hintFirst', {}, 'id="land-hint" class="hint"')}
               </div>
+              ${['rehearsal', 'circle'].map((mode) => {
+                const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
+                const field = (id, key) => `<div class="field">
+                    ${t('label', key, `for="${mode}-${id}" class="field-label"`)}
+                    <div class="input-group">
+                      <input id="${mode}-${id}" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="${mode}-limit-hint">
+                      <span class="input-suffix" translate="no">${asset}</span>
+                    </div>
+                  </div>`;
+                const preview = `
+                <label class="review-option"><input type="checkbox" id="preview-quote">${t('span', 'limits.preview')}</label>`;
+                return `<details class="mode-only fold receipt-limits" data-only="${mode}" id="${mode}-limits"${mode === 'circle' ? ' hidden' : ''}>
+                ${t('summary', mode === 'circle' ? 'limits.titleCircle' : 'limits.title')}
+                <div class="receipt-fields">
+                  ${field('min-net', 'limits.minimum')}
+                  ${field('max-fee', 'limits.maximum')}
+                </div>
+                ${t('p', 'limits.hint', `class="hint" id="${mode}-limit-hint"`)}${mode === 'rehearsal' ? preview : ''}
+              </details>`;
+              }).join('\n              ')}
               <p id="limit-note" class="hint small"></p>
               <section id="progress" class="progress" tabindex="-1" aria-labelledby="phases-title" hidden>
                 ${t('h4', 'phases.label', 'id="phases-title" class="sub-title"')}
@@ -438,8 +486,8 @@ export function render(EN) {
         ${t('h3', 'how.feeTitle', 'class="block-title"')}
         <div class="fee-card card">
           ${t('p', 'how.feeLede')}
-          <pre class="formula" translate="no"><code>fee = ceil(XLM advance × price) + ceil(network fee × price) + max(0.05, floor(2% × arrival))</code></pre>
-          ${n('p', 'how.feeExample', { tx: tx('6a836081cd7206040d6d9ce7007c4d84f096c1b1aac7fe763854ae3379dc7f8c').replace('<span class="hash">', '<span class="hash" data-var="tx">') })}
+          <pre class="formula" translate="no"><code>fee = ceil(XLM advance × price) + ceil(network fee × price) + 0.05</code></pre>
+          ${t('p', 'how.feeExample')}
           <div class="table-wrap" tabindex="0" role="region" ${a({ 'aria-label': 'how.feeTitle' })}>
             <table role="table" class="kv receipt-table">
               <tbody role="rowgroup">
@@ -483,9 +531,9 @@ export function render(EN) {
         <div class="three card">
           ${t('h3', 'ev.threeTitle', 'class="card-title"')}
           <ol class="three-list">
-            <li><span class="three-num" aria-hidden="true">1</span><div>${t('p', 'ev.three1')}${tx('b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375')}</div></li>
-            <li><span class="three-num" aria-hidden="true">2</span><div>${t('p', 'ev.three2')}<p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6')}</p><p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509')}</p></div></li>
-            <li><span class="three-num" aria-hidden="true">3</span><div>${t('p', 'ev.three3')}${tx('4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a')}</div></li>
+            <li><span class="three-num" aria-hidden="true">1</span><div>${t('p', 'ev.three1')}${tx('dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370')}</div></li>
+            <li><span class="three-num" aria-hidden="true">2</span><div>${t('p', 'ev.three2')}<p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6')}</p><p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806')}</p></div></li>
+            <li><span class="three-num" aria-hidden="true">3</span><div>${t('p', 'ev.three3')}${tx('1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268')}</div></li>
           </ol>
         </div>
 
@@ -493,6 +541,7 @@ export function render(EN) {
         ${tableWrap('ev.landingsTitle', `<table class="ev-table" role="table">
             ${colHeads(['ev.colWhat', 'ev.colBurn', 'ev.colLanding', 'ev.colLedger', 'ev.colResult'])}
             <tbody role="rowgroup">
+              ${landing('ev.l5What', '0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806', 'a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6', '6382399', 'ev.l5Result')}
               ${landing('ev.l1What', '0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509', '51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6', '6335189', 'ev.l1Result')}
               ${landing('ev.l2What', '0x1bfe232a9795e818dbd26d472e1cb83eab946657ed492a70f5d9e9238e14e235', 'ec46200d6793a398dee7769ebf932aee6537596dc992c88788af09879fb07e93', '6335498', 'ev.l2Result')}
               ${landing('ev.l3What', '0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc', '69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747', '6335841', 'ev.l3Result')}
@@ -501,7 +550,8 @@ export function render(EN) {
           </table>`)}
         ${t('p', 'ev.landingsNote', 'class="hint table-note"')}
 
-        <h3 class="block-title">${t('span', 'ev.refusalsTitle')} <span class="tag tag-neutral">${ICON.shield}<span data-i18n="ev.refused">${esc(T('ev.refused'))}</span></span></h3>
+        <details class="fold fold-block">
+        <summary><h3 class="block-title">${t('span', 'ev.refusalsTitle')} <span class="tag tag-neutral">${ICON.shield}<span data-i18n="ev.refused">${esc(T('ev.refused'))}</span></span></h3></summary>
         ${tableWrap('ev.refusalsTitle', `<table class="ev-table" role="table">
             ${colHeads(['ev.colStep', 'ev.colTx', 'ev.colBy', 'ev.colShows'])}
             <tbody role="rowgroup">
@@ -517,6 +567,7 @@ export function render(EN) {
             </tbody>
           </table>`)}
         ${t('p', 'ev.refusalsNote', 'class="hint table-note"')}
+        </details>
 
         <h3 class="block-title">${t('span', 'ev.rehearsalTitle')} <span class="tag tag-warn">${ICON.flask}<span data-i18n="message.tag.rehearsal">${esc(T('message.tag.rehearsal'))}</span></span></h3>
         <ul class="reh-list">
@@ -524,7 +575,8 @@ export function render(EN) {
           <li>${tx('b46a9d6399214958a61faaadb01bb5935d87cddff92d96a2def3b460ab59dbd6')}${t('span', 'ev.reh2')}</li>
         </ul>
 
-        ${t('h3', 'ev.contractsTitle', 'class="block-title"')}
+        <details class="fold fold-block">
+        <summary>${t('h3', 'ev.contractsTitle', 'class="block-title"')}</summary>
         ${tableWrap('ev.contractsTitle', `<table class="ev-table contracts-table" role="table">
             ${colHeads(['ev.colItem', 'ev.colId'])}
             <tbody role="rowgroup">
@@ -539,11 +591,14 @@ export function render(EN) {
               ${contractRow('ev.cRelayerRehearsal', idLink('account', 'GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY'))}
             </tbody>
           </table>`)}
+        </details>
 
-        ${t('h3', 'ev.decodeTitle', 'class="block-title"')}
+        <details class="fold fold-block">
+        <summary>${t('h3', 'ev.decodeTitle', 'class="block-title"')}</summary>
         ${t('p', 'ev.decode')}
         <div class="code-block"><pre translate="no" tabindex="0"><code>node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org &lt;hash&gt;</code></pre>${copyBtn('node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org ')}</div>
         ${t('p', 'ev.decodeAfter', 'class="hint"')}
+        </details>
       </div>
     </section>
 
@@ -563,6 +618,7 @@ npm ci
 npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnpm run demo')}</div>
         ${t('p', 'run.explain')}
         ${n('p', 'run.verify', { cmd: '<code data-var="cmd" translate="no">npm run verify</code>' }, 'class="hint"')}
+        <!-- set at publish -->${ext('REPO_URL/tree/main/examples/wallet-first-receipt', 'run.guide', 'data-publish="ready" hidden')}
         </div>
       </div>
     </section>
@@ -573,9 +629,12 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
           ${t('h2', 'gl.title', 'id="gl-title" class="section-title"')}
           ${t('p', 'gl.lede', 'class="section-lede"')}
         </header>
-        <dl class="glossary">
-          ${glossary}
-        </dl>
+        <details class="fold" data-fold="glossary">
+          ${t('summary', 'gl.show')}
+          <dl class="glossary">
+            ${glossary}
+          </dl>
+        </details>
       </div>
     </section>
 
@@ -585,7 +644,10 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
           ${t('h2', 'dep.title', 'id="dep-title" class="section-title"')}
           ${t('p', 'dep.lede', 'class="section-lede"')}
         </header>
-        <div id="footer" class="deployment">${t('p', 'dep.loading', 'class="hint"')}</div>
+        <details class="fold" data-fold="deployment">
+          ${t('summary', 'dep.show')}
+          <div id="footer" class="deployment">${t('p', 'dep.loading', 'class="hint"')}</div>
+        </details>
       </div>
     </section>
   </main>
@@ -601,6 +663,22 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
       </p>
     </div>
   </footer>
+
+  <dialog id="review-dialog" class="dialog" aria-labelledby="review-title" aria-describedby="review-hint">
+    ${t('h2', 'review.title', 'id="review-title" class="dialog-title" tabindex="-1"')}
+    ${t('p', 'requote.title.down', 'class="callout" id="review-lower" hidden')}
+    <div id="review-summary"></div>
+    ${t('p', 'tl.exposed.detail', 'class="callout callout-warn" id="review-exposed" hidden')}
+    <details class="more">
+      ${t('summary', 'review.all')}
+      <div id="review-detail"></div>
+    </details>
+    ${n('p', 'review.hint', { sec: '<span data-var="sec" id="review-sec" translate="no">60</span>' }, 'class="hint" id="review-hint"')}
+    <div class="dialog-actions">
+      ${t('button', 'requote.stop', 'id="review-stop" type="button" class="btn btn-secondary"')}
+      ${t('button', 'review.approve', 'id="review-approve" type="button" class="btn btn-primary"')}
+    </div>
+  </dialog>
 
   <dialog id="requote-dialog" class="dialog" aria-labelledby="requote-title">
     <h2 id="requote-title" class="dialog-title" tabindex="-1"></h2>

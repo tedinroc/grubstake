@@ -124,6 +124,17 @@ function wire() {
 
   smallScreens();
 
+  // a link to something folded away (the glossary, a term, this deployment) opens the fold before the browser scrolls
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (a) unfold(a.getAttribute('href'));
+  });
+  const toHash = () => {
+    if (unfold(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  };
+  window.addEventListener('hashchange', toHash);
+  toHash();
+
   // glossary popovers: placed under the term that opened them; "More in the glossary" closes them
   let opener = null;
   document.addEventListener('click', (e) => {
@@ -145,6 +156,23 @@ function wire() {
     }
     if (open) placeTip(open, opener);
   });
+}
+
+/**
+ * Opens the fold(s) that `hash` ("#g-relayer", "#deployment") points into, or the section's own (data-fold = its id).
+ * True when one had to be opened.
+ */
+export function unfold(hash) {
+  const id = String(hash ?? '').replace(/^#/, '');
+  const target = id && document.getElementById(id);
+  if (!target) return false;
+  let opened = false;
+  const open = (d) => {
+    if (d && !d.open) d.open = opened = true;
+  };
+  open([...target.querySelectorAll('details[data-fold]')].find((d) => d.dataset.fold === id));
+  for (let d = target.closest('details'); d; d = d.parentElement?.closest('details')) open(d);
+  return opened;
 }
 
 /**

@@ -1,0 +1,493 @@
+// Exercise the local page with the test suite's fake ledger and example keys.
+// No deployed secrets. All traffic except this ephemeral loopback server is
+// intercepted. All successful landings below are simulations.
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { PINNED, CIRCLE_ATT, circleMessageHex, simRelayer } from '../../apps/relayer/test/sim.mjs';
+import { horizonAccount } from '../../apps/relayer/test/fakes.mjs';
+import { MAINNET_USDC_ISSUER } from '../../packages/sdk/src/quote.mjs';
+import { DESTINATION_CALLER_OFF } from '../../packages/sdk/src/message.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const executablePath = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && existsSync(f));
+const browser = await chromium.launch({ headless: true, executablePath });
+const root = mkdtempSync(join(tmpdir(), 'grubstake-ui-'));
+const pinFile = join(root, 'deployment.mjs');
+writeFileSync(pinFile, 'export const PINNED = ' + JSON.stringify(PINNED) + ';\n');
+const sim = simRelayer({ paced: false, pinFile, indexEffects: true });
+const server = createServer(sim.app.handler);
+const failures = [];
+
+/**
+ * A stand-in for the Varial extension: runs in the page and answers the messages the wallet's own client
+ * (/vendor/varial-sdk.min.js) posts to it, with a key made here. window.testVarial says how it answers.
+ */
+function fakeVarial() {
+  const w = window.testVarial = { mode: 'absent', network: 'TESTNET', key: null, signed: 0 };
+  window.addEventListener('message', async ({ data, source }) => {
+    if (source !== window || data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST' || w.mode === 'absent') return;
+    const { Keypair, Networks, contract } = globalThis.StellarSdk;
+    w.key ??= Keypair.random();
+    const networkPassphrase = w.network === 'TESTNET' ? Networks.TESTNET : Networks.PUBLIC;
+    const publicKey = w.key.publicKey();
+    const no = { apiError: { code: -4, message: 'The user rejected this request.' } };
+    const answer = async () => {
+      switch (data.type) {
+        case 'REQUEST_CONNECTION_STATUS': return { isConnected: true };
+        case 'REQUEST_ALLOWED_STATUS': return { isAllowed: true };
+        case 'REQUEST_ACCESS': return w.mode === 'decline' ? { publicKey: '', ...no } : { publicKey };
+        case 'REQUEST_PUBLIC_KEY': return { publicKey };
+        case 'REQUEST_NETWORK_DETAILS': return { networkDetails: { network: w.network, networkName: w.network, networkUrl: '', networkPassphrase, sorobanRpcUrl: '' } };
+        case 'SUBMIT_AUTH_ENTRY': {
+          if (w.mode === 'decline') return { signedAuthEntry: null, signerAddress: '', ...no };
+          w.signed++;
+          const { signedAuthEntry } = await contract.basicNodeSigner(w.key, networkPassphrase).signAuthEntry(data.entryXdr);
+          return { signedAuthEntry, signerAddress: publicKey };
+        }
+        default: return no;
+      }
+    };
+    window.postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId, ...await answer() }, location.origin);
+  });
+}
+/** A Circle message with an open (zero) destinationCaller: anyone may submit it. */
+function openMessageHex(recipient, amount6) {
+  const bytes = Buffer.from(circleMessageHex(recipient, amount6).replace(/^0x/, ''), 'hex');
+  bytes.fill(0, DESTINATION_CALLER_OFF, DESTINATION_CALLER_OFF + 32);
+  return '0x' + bytes.toString('hex');
+}
+const book = {
+  base: { asset_type: 'native' }, counter: { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: MAINNET_USDC_ISSUER },
+  asks: [{ price: '0.1210000', price_r: { n: 121, d: 1000 } }],
+  bids: [{ price: '0.1190000', price_r: { n: 119, d: 1000 } }],
+};
+try {
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  await sim.clock.runUntil(sim.clock.now() + 1);
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  for (const mode of ['rehearsal', 'circle', 'varial', 'surge', 'recover', 'signer']) {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    let prepares = 0;
+    let submits = 0;
+    let walletAccount;
+    await ctx.route('**/*', async (route) => {
+      const request = route.request();
+      const u = new URL(request.url());
+      if (u.origin === origin) {
+        if (u.pathname === '/api/land/prepare') prepares++;
+        if (u.pathname === '/api/land/submit') submits++;
+        return route.continue();
+      }
+      const headers = { 'access-control-allow-origin': origin, 'access-control-allow-headers': '*',
+        'access-control-allow-methods': 'GET, POST, OPTIONS', 'content-type': 'application/json' };
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 });
+      if (u.hostname === 'horizon.stellar.org' && u.pathname === '/order_book') return route.fulfill({ headers, json: book });
+      let response;
+      if (walletAccount && u.origin === 'https://horizon-testnet.stellar.org' && u.pathname === '/accounts/' + walletAccount) {
+        return route.fulfill({ headers, status: 404, json: { status: 404, type: 'https://stellar.org/horizon-errors/not_found' } });
+      }
+      if (u.hostname === 'soroban-testnet.stellar.org') response = await sim.publicRpc.fetchImpl(u.origin, { body: request.postData() });
+      else if (u.hostname === 'horizon-testnet.stellar.org') response = await sim.horizon.fetchImpl(u.href);
+      else {
+        failures.push('Unexpected origin ' + u.origin);
+        return route.abort();
+      }
+      return route.fulfill({ headers, status: response.status, body: await response.text() });
+    });
+    if (mode === 'varial') await ctx.addInitScript(fakeVarial);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8_000);
+    page.on('pageerror', (e) => failures.push(e.message));
+    try {
+      await page.goto(origin + '/?lang=en', { waitUntil: 'networkidle' });
+      const click = (sel) => page.locator(sel).click();
+      const resize = async (width) => {
+        await page.setViewportSize({ width, height: 812 });
+        // CDP can report completion before the new layout viewport is active.
+        await page.waitForFunction((w) => window.innerWidth === w, width);
+        await page.evaluate(() => document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+      };
+      const field = (suffix) => page.locator('#' + mode + '-' + suffix);
+      const button = mode === 'circle' ? '#circle-land' : '#land';
+      const pubkey = await page.locator('#pubkey').textContent();
+      assert.match(pubkey, /^G[A-Z2-7]{55}$/);
+      if (mode === 'signer') {
+        sim.rpc.st.recordFee = 909_249;
+        sim.rpc.st.enforceFee = 135_229;
+        // Exercise the actual browser bundle with a separate, synthetic SEP-43 wallet.
+        const sent = sim.rpc.calls.send.length;
+        sim.rpc.st.addressV2 = true;
+        walletAccount = await page.evaluate(() => {
+          const { Keypair, Networks, contract } = globalThis.StellarSdk;
+          const key = Keypair.random();
+          const address = key.publicKey();
+          const { signAuthEntry } = contract.basicNodeSigner(key, Networks.TESTNET);
+          window.testWallet = {
+            getAddress: async () => ({ address }),
+            getNetwork: async () => ({ networkPassphrase: Networks.TESTNET }),
+            signAuthEntry,
+          };
+          return address;
+        });
+        assert.notEqual(walletAccount, pubkey);
+        // the next hour: the runs above used most of this address's hourly share of the relayer's RPC requests
+        await sim.clock.runUntil(sim.clock.now() + 3_600_000);
+        const result = await page.evaluate(async (data) => {
+          const { receiveWithWallet } = await import('/sdk/deposit-wallet.mjs');
+          const { relayerApi } = await import('/sdk/page.mjs');
+          const { PINNED } = await import('/deployment.mjs');
+          let prompts = 0;
+          const out = await receiveWithWallet({
+            ...data, wallet: window.testWallet, pinned: PINNED, api: relayerApi(),
+            checkProvider: async () => true,
+            limits: { minNet7: 240_000_000n },
+            review: async (r) => {
+              prompts++;
+              return r.recipient === data.recipient && r.network === 'testnet' && r.net7 >= 240_000_000n;
+            },
+          });
+          return { prompts, landed: !!out.landed?.hash };
+        }, { recipient: walletAccount, messageHex: circleMessageHex(walletAccount), attestationHex: CIRCLE_ATT });
+        assert.deepEqual(result, { prompts: 1, landed: true });
+        assert.deepEqual([submits, sim.rpc.calls.send.length], [1, sent + 1]);
+        console.log('PASS browser SDK · separate SEP-43 signer, Address V2, one review and one simulated landing');
+        continue;
+      }
+      const awaitReceipt = async () => {
+        // Allow the simulated relayer's scheduling timers to fire.
+        for (let i = 0; i < 15 && !await page.locator('#result a[href*="/tx/"]').count(); i++) {
+          await sim.clock.runUntil(sim.clock.now() + 1000);
+          await page.waitForTimeout(40);
+        }
+        await page.waitForSelector('#result a[href*="/tx/"]', { state: 'attached' });
+      };
+      if (mode === 'varial') {
+        // The visitor's own wallet, through its real client library and a stand-in for the extension.
+        const sent = sim.rpc.calls.send.length;
+        const varial = (o) => page.evaluate((v) => Object.assign(window.testVarial, v), o);
+        const later = () => sim.clock.runUntil(sim.clock.now() + 5000);
+        const refused = async (o, words) => {
+          await varial(o);
+          await click('#use-wallet');
+          await page.waitForSelector('#use-wallet:enabled');
+          assert.match(await page.innerText('#wallet-note'), words);
+          assert.equal(await page.locator('#pubkey').textContent(), pubkey); // the tab's own address stays
+        };
+        await refused({ mode: 'absent' }, /No Varial extension answered/);
+        assert.equal(await page.locator('#wallet-note a').getAttribute('href'), 'https://varialwallet.com/');
+        await refused({ mode: 'ok', network: 'PUBLIC' }, /not on testnet/);
+        await refused({ mode: 'decline', network: 'TESTNET' }, /You declined the request/);
+        await varial({ mode: 'ok' });
+        await click('#use-wallet');
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        const own = await page.locator('#pubkey').textContent();
+        assert.equal(own, await page.evaluate(() => window.testVarial.key.publicKey()));
+        assert.ok(await page.locator('#use-wallet').isHidden());
+        for (const lang of ['es', 'pt-BR', 'zh-CN', 'zh-TW', 'en']) {
+          await page.selectOption('#lang-select', lang);
+          for (const width of [320, 390, 1440]) {
+            await resize(width);
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+            assert.ok(overflow <= 1, 'wallet ' + lang + ' ' + width + 'px overflow ' + overflow);
+          }
+        }
+        await click('#send-rehearsal');
+        // Declined in the wallet: a stop, not a failure. Nothing leaves the tab.
+        await varial({ mode: 'decline' });
+        await click('#land');
+        await page.waitForSelector('#timeline > li.stop');
+        await page.waitForSelector('#land:enabled');
+        assert.ok(await page.locator('#alert').isHidden());
+        // Another account selected in the wallet: refused before it is asked to sign.
+        await later();
+        await page.evaluate(() => { window.firstKey = window.testVarial.key; Object.assign(window.testVarial, { mode: 'ok', key: StellarSdk.Keypair.random() }); });
+        await click('#land');
+        await page.waitForSelector('#alert:not([hidden])');
+        assert.match(await page.innerText('#alert'), /no longer on the account this landing is for/);
+        assert.deepEqual([submits, await page.evaluate(() => window.testVarial.signed)], [0, 0]);
+        await page.evaluate(() => { window.testVarial.key = window.firstKey; });
+        await later();
+        await click('#land');
+        await awaitReceipt();
+        assert.deepEqual([submits, sim.rpc.calls.send.length, await page.evaluate(() => window.testVarial.signed)], [1, sent + 1, 1]);
+        // The fake ledger keeps no new accounts: this one is added, and step 1 reads it.
+        sim.horizon.accounts.set(own, horizonAccount(own));
+        await later();
+        await click('#refresh');
+        await page.getByText(/Your landing created this account/).waitFor();
+        // Back to the address this tab made, then a new wallet account for a Circle message.
+        await click('#new-key');
+        assert.equal(await page.locator('#pubkey').textContent(), pubkey);
+        await page.evaluate(() => { window.testVarial.key = StellarSdk.Keypair.random(); });
+        await click('#tab-circle');
+        await click('#use-wallet');
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        const second = await page.locator('#pubkey').textContent();
+        assert.notEqual(second, own);
+        await page.fill('#circle-message', circleMessageHex(second));
+        await page.fill('#circle-attestation', CIRCLE_ATT);
+        await later();
+        await click('#circle-land');
+        await page.waitForSelector('#review-dialog[open]');
+        assert.ok((await page.locator('#review-detail').textContent()).includes(second));
+        await click('#review-approve');
+        await awaitReceipt();
+        assert.deepEqual([submits, sim.rpc.calls.send.length], [2, sent + 2]);
+        // The tab's own key lands one, a burn is on its way to it, and then the wallet is connected: New address
+        // asks first, because leaving the wallet throws that key away.
+        const stored = () => page.evaluate(() => sessionStorage.getItem('landing.recipient.secret'));
+        await click('#new-key');
+        assert.equal(await page.locator('#pubkey').textContent(), pubkey);
+        await click('#tab-rehearsal');
+        await later();
+        await click('#send-rehearsal');
+        await click('#land');
+        await awaitReceipt();
+        assert.equal(sim.rpc.calls.send.length, sent + 3);
+        await click('#tab-circle');
+        await page.evaluate(() => { window.testVarial.key = StellarSdk.Keypair.random(); });
+        await later();
+        await click('#use-wallet');
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        await page.fill('#burn-hash', '0x' + '7'.repeat(64));
+        const key = await stored();
+        await click('#new-key');
+        await page.waitForSelector('#newkey-dialog[open]');
+        await click('#newkey-keep');
+        assert.equal(await stored(), key, 'the key is still in the tab');
+        await click('#new-key');
+        await click('#newkey-make');
+        await page.waitForSelector('#newkey-dialog', { state: 'hidden' });
+        assert.notEqual(await stored(), key);
+        console.log('PASS wallet · stand-in extension: not installed, wrong network, declined twice, account changed, one rehearsal and one Circle-mode landing signed by it (both simulated); the key made in the tab is not thrown away unasked');
+        continue;
+      }
+      if (mode === 'recover') {
+        sim.rpc.st.recordFee = 1_400_000_000;
+        sim.rpc.st.enforceFee = 520_000_000;
+        const sent = sim.rpc.calls.send.length;
+        const message = circleMessageHex(pubkey, 5_000_000n);
+        await click('#tab-circle');
+        assert.match(await page.innerText('#timeline'), /Paste Circle's message and attestation in step 2/);
+        // Too small, and anyone can submit it: the panel says what is needed and not to put it aside.
+        await page.fill('#circle-message', openMessageHex(pubkey, 100_000n));
+        await page.fill('#circle-attestation', CIRCLE_ATT);
+        await click('#circle-land');
+        await page.waitForSelector('#alert:not([hidden])');
+        assert.match(await page.innerText('#alert'), /the minimum is [\d.]+ USDC[\s\S]*Anyone can submit this message, so do not put it aside/);
+        assert.doesNotMatch(await page.innerText('#alert'), /Land it now|retry the same message/);
+        assert.equal(submits, 0);
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        await page.fill('#circle-message', message);
+        await page.fill('#circle-attestation', CIRCLE_ATT);
+        await click('#circle-land');
+        await click('#review-approve');
+        await page.waitForSelector('#alert:not([hidden])');
+        assert.match(await page.innerText('#alert'), /earlier approval/);
+        assert.match(await page.innerText('#alert'), /retry the same message/);
+        assert.equal(await page.locator('#alert .alert-actions button').count(), 0);
+        assert.equal(sim.rpc.calls.send.length, sent);
+        assert.equal(submits, 1);
+        // When the cost falls, the same attested bytes still work.
+        sim.rpc.st.recordFee = 909_249;
+        sim.rpc.st.enforceFee = 135_229;
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        assert.equal(await page.inputValue('#circle-message'), message);
+        assert.equal(await page.inputValue('#circle-attestation'), CIRCLE_ATT);
+        await click('#circle-land');
+        await click('#review-approve');
+        await awaitReceipt();
+        assert.equal(submits, 2);
+        assert.equal(sim.rpc.calls.send.length, sent + 1);
+        console.log('PASS recovery · an open message too small to land, no second burn prompt, original Circle bytes preserved, one simulated landing after fees fall');
+        continue;
+      }
+      if (mode === 'surge') {
+        // The network's cost steps up between the quote (21 XLM) and the signature: the signed
+        // simulation asks 52 XLM, and 5 TESTUSD cannot cover that at $0.12/XLM.
+        const sent = sim.rpc.calls.send.length;
+        sim.rpc.st.recordFee = 1_400_000_000;
+        sim.rpc.st.enforceFee = 520_000_000;
+        await page.fill('#rehearsal-amount', '5');
+        await click('#send-rehearsal');
+        await click('#land');
+        await page.waitForSelector('#alert:not([hidden])');
+        assert.match(await page.innerText('#alert'), /earlier approval/);
+        assert.doesNotMatch(await page.innerText('#timeline'), /Nothing was signed or sent/);
+        assert.equal(submits, 1);
+        assert.equal(sim.rpc.calls.send.length, sent);
+        await click('#alert .alert-actions button');
+        await page.waitForSelector('#land:enabled');
+        assert.equal(await page.inputValue('#rehearsal-amount'), '17');
+        await click('#rehearsal-limits summary');
+        await page.fill('#rehearsal-max-fee', '5');
+        await click('#land');
+        await click('#review-approve');
+        await page.waitForSelector('#alert:not([hidden])');
+        // The refusal gives the new fee and the limit, and its button leads to the limit's field.
+        assert.match(await page.innerText('#alert'), /The fee would be 8\.0420039 TESTUSD, above your limit of 5\.00 TESTUSD/);
+        assert.equal(await page.locator('#requote-dialog[open]').count(), 0);
+        assert.equal(submits, 2);
+        assert.equal(sim.rpc.calls.send.length, sent);
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        await click('#alert .alert-actions button');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'rehearsal-max-fee');
+        await page.fill('#rehearsal-max-fee', '10');
+        // The same message can be reviewed again. Within the new limit, the higher fee is asked about.
+        await click('#land');
+        await click('#review-approve');
+        await page.waitForSelector('#requote-dialog[open]');
+        const asked = await page.innerText('#requote-summary');
+        assert.match(asked, /8\.0420039 TESTUSD/);
+        assert.match(asked, /and the 1\.6 XLM/);
+        assert.match(asked, /storage rent is unusually high/); // 65 XLM of network fee
+        assert.equal(await page.locator('#requote-body > p').count(), 1, 'the question is one paragraph');
+        assert.doesNotMatch(asked, /%/);
+        assert.equal(sim.rpc.calls.send.length, sent);
+        // Model a background tab whose 60 s timer hasn't fired yet.
+        await page.evaluate(() => { const later = performance.now() + 61_000; performance.now = () => later; });
+        await click('#requote-actions .btn-primary');
+        await page.evaluate(() => { delete performance.now; });
+        await page.waitForSelector('#land:enabled');
+        assert.equal(sim.rpc.calls.send.length, sent);
+        assert.equal(submits, 3);
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        await click('#land');
+        await click('#review-approve');
+        await page.waitForSelector('#requote-dialog[open]');
+        assert.equal(submits, 4);
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        await click('#requote-actions .btn-primary');
+        await awaitReceipt();
+        assert.equal(sim.rpc.calls.send.length, sent + 1);
+        assert.match(await page.innerText('#result .result-sum'), /and the 1\.6 XLM[\s\S]*storage rent is unusually high/);
+        console.log('PASS surge · a cost step after the quote, fee limit stop, the new terms with the rent note, stale approval stop, one simulated landing');
+        continue;
+      }
+      if (mode === 'rehearsal') {
+        for (const lang of ['es', 'pt-BR', 'zh-CN', 'zh-TW', 'en']) {
+          await page.selectOption('#lang-select', lang);
+          await page.waitForFunction((l) => document.documentElement.lang === l, lang);
+          for (const width of [320, 390, 768, 1440]) {
+            await resize(width);
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+            assert.ok(overflow <= 1, lang + ' ' + width + 'px page overflow ' + overflow);
+          }
+        }
+        await page.setViewportSize({ width: 360, height: 800 });
+        assert.deepEqual([prepares, submits], [0, 0]);
+        console.log('PASS page · five languages, four widths, no overflow, no prepare or submit');
+      }
+      if (mode === 'circle') {
+        await click('#tab-circle');
+        await page.fill('#circle-message', circleMessageHex(pubkey));
+        await page.fill('#circle-attestation', CIRCLE_ATT);
+      } else {
+        await page.fill('#rehearsal-amount', '25');
+        await click('#send-rehearsal');
+      }
+      await click('#' + mode + '-limits summary');
+      assert.equal(await field('max-percent').count(), 0); // the SDK keeps this limit; the page does not ask for it
+      await field('min-net').fill('1.00000001');
+      await click(button);
+      await page.waitForSelector('#alert:not([hidden])');
+      assert.equal(await field('min-net').getAttribute('aria-invalid'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement.id), mode + '-min-net');
+      assert.equal(prepares, 0);
+      await field('min-net').fill('25');
+      await click(button);
+      await page.getByText(/You would keep 24\.7562 (?:TESTUSD|USDC), below your minimum of 25\.00/).first().waitFor();
+      assert.equal(prepares, 1);
+      assert.equal(submits, 0);
+      // The button in the refusal opens the limits again and puts the cursor in the one that was missed.
+      await page.locator('#' + mode + '-limits').evaluate((d) => { d.open = false; });
+      await click('#alert .alert-actions button');
+      assert.equal(await page.evaluate(() => document.activeElement.id), mode + '-min-net');
+      await field('min-net').fill('20');
+      await field('max-fee').fill('0');
+      await click(button);
+      await page.getByText(/The fee would be 0\.2438 (?:TESTUSD|USDC), above your limit of 0/).first().waitFor();
+      assert.equal(prepares, 2);
+      assert.equal(submits, 0);
+      await field('max-fee').fill('2');
+      if (mode === 'circle') {
+        // The first quote always needs approval on the Circle path, even with empty inputs.
+        await field('min-net').fill('');
+        await field('max-fee').fill('');
+      }
+      await click(button);
+      await page.waitForSelector('#review-dialog[open]');
+      assert.match(await page.innerText('#review-summary'), /24\.\d+ (?:TESTUSD|USDC)/);
+      assert.match(await page.innerText('#review-summary'), /and the 1\.6 XLM/);
+      // the fee's three parts, which add up to it
+      const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
+      const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
+      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', `0.192 ${asset}`], ['Network fee', `0.0018 ${asset} (0.015 XLM)`], ['Service fee', `0.05 ${asset}`]]);
+      assert.doesNotMatch(await page.innerText('#review-summary'), /%/);
+      assert.ok((await page.innerText('#review-summary')).includes(pubkey.slice(0, 4) + '…' + pubkey.slice(-4)));
+      assert.match(await page.locator('#review-detail').textContent(), new RegExp(pubkey));
+      assert.ok((await page.locator('#review-detail').textContent()).includes(PINNED.instances[mode].contract));
+      assert.ok((await page.locator('#review-detail').textContent()).includes(PINNED.network));
+      assert.equal(submits, 0);
+      await page.keyboard.press('Escape');
+      // The visitor's own stop: a grey step and a hint next to the button, no error panel.
+      await page.getByText(/You stopped before signing/).first().waitFor();
+      assert.equal(await page.locator('#timeline > li:last-child').getAttribute('class'), 'skip stop');
+      await page.waitForSelector(button + ':enabled');
+      assert.ok(await page.locator('#alert').isHidden());
+      assert.match(await page.innerText('#land-hint'), /Stopped before signing/);
+      assert.equal(submits, 0);
+      assert.equal(await page.locator('#pubkey').textContent(), pubkey);
+      if (mode === 'rehearsal') {
+        await field('min-net').fill('');
+        await field('max-fee').fill('');
+        await page.check('#preview-quote');
+      }
+      for (const lang of ['zh-TW', 'zh-CN', 'es', 'pt-BR', 'en']) {
+        await page.selectOption('#lang-select', lang);
+        await click(button);
+        await page.waitForSelector('#review-dialog[open]');
+        await click('#review-dialog summary');
+        for (const width of [320, 390, 768, 1440]) {
+          await resize(width);
+          const overflow = await page.locator('#review-dialog').evaluate((e) => e.scrollWidth - e.clientWidth);
+          assert.ok(overflow <= 1, mode + ' ' + lang + ' ' + width + 'px overflow ' + overflow);
+        }
+        assert.doesNotMatch(await page.innerText('#review-dialog'), /[{}]|undefined|NaN/);
+        if (lang === 'en') break;
+        await click('#review-stop');
+        await page.waitForSelector(button + ':enabled');
+        assert.equal(submits, 0);
+        await sim.clock.runUntil(sim.clock.now() + 1000);
+      }
+      await click('#review-approve');
+      await page.waitForFunction(() => document.querySelector('#result a[href*="/tx/"]') || !document.querySelector('#alert').hidden);
+      assert.equal(submits, 1);
+      assert.ok(await page.locator('#result a[href*="/tx/"]').count());
+      assert.ok(sim.publicRpc.calls.some((c) => c.method === 'simulateTransaction'));
+      console.log('PASS', mode, '· invalid input, least kept and highest fee, retry, Escape, stop, five languages, four widths, one simulated approval');
+    } catch (error) {
+      console.error('Ledger sends', sim.rpc.calls.send.length, 'Recent messages', sim.logs.slice(-4));
+      console.error(await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 2)
+        .slice(0, 5).map((e) => [e.id || e.className, e.getBoundingClientRect().right, innerWidth])));
+      console.error(mode, { prepares, submits, failures, status: await page.locator('#status').textContent(),
+        alert: (await page.locator('#alert').textContent()).slice(0, 500) });
+      throw error;
+    } finally {
+      await ctx.close();
+    }
+  }
+  assert.deepEqual(failures, []);
+} finally {
+  sim.clock.stop();
+  server.close();
+  server.closeAllConnections();
+  await browser.close();
+  rmSync(root, { recursive: true, force: true });
+}

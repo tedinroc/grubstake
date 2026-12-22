@@ -15,6 +15,7 @@
 // keeps it), never from the English.
 import { PINNED } from '/deployment.mjs';
 import { EXPOSED_WARNING } from '/sdk/message.mjs';
+import { receiptAmount } from '/sdk/receipt.mjs';
 import { instanceRelayer } from '/sdk/wallet.mjs';
 import { BASE_RESERVE, parsePrice7 } from '/sdk/quote.mjs';
 import {
@@ -43,7 +44,7 @@ import * as pageSdk from '/sdk/page.mjs';
 import { configure, errorView, localizeText, priceSource, termsRows } from '/i18n.mjs';
 import { descOf, i18n, onLocaleChange, paint, ready, redraw } from '/i18n-dom.mjs';
 import { copyText, toast } from '/chrome.mjs';
-import { NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
+import { NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
 
 /** The product name, in one place. */
 const PRODUCT_NAME = 'Grubstake';
@@ -71,6 +72,10 @@ const state = {
   lastTerms: null,
   lastAction: null,
   createdHere: false, // a landing from this tab created the current address's account
+  wallet: false, // the address and the signatures come from the visitor's own wallet (useWallet), not this tab's key
+  connecting: false,
+  tabKeyUsed: false, // this tab's own key has landed something: leaving the wallet then makes a new one
+  stopped: null, // after a stop before signing: what the hint next to the button says
   focusAfter: null, // where focus goes once the action in progress has ended: 'land' (after Stop) or an element
   // the rehearsal amount field: its default follows current costs (followCosts) until the visitor types or asks;
   // landings: the Horizon read, started with the page; cost: followCosts's answer; settled: that answer is in
@@ -91,11 +96,15 @@ const refusalNote = (e) => {
   lastFailure = { e, note };
   return note;
 };
+/** The visitor said no, in the review or in the wallet: an ending of its own, drawn as neutral, not as a failure. */
+const isStop = (e) => e?.code === 'ReviewCancelled' || e?.code === 'WalletDeclined';
+/** Whether the last review closed by itself (60 s) instead of being stopped: errorView words the two apart. */
+let reviewExpired = false;
 /** The terms of a refusal for a too small arrival, kept the same way (for "Send … instead"). */
 let lastTooSmall = null;
-const neededArrival7 = (terms) => {
+const neededArrival7 = (terms, error) => {
   const need = pageSdk.neededArrival7(terms);
-  lastTooSmall = { terms, need };
+  lastTooSmall = { terms, need, original: error?.message, exposed: error?.exposed === true };
   return need;
 };
 
@@ -152,7 +161,7 @@ function upToCents(v7) {
 const api = relayerApi({ fetchImpl: globalThis.fetch.bind(globalThis) });
 
 /** What the error panel needs besides the error: the captured note, the pinned deployment, the config. */
-const errCtx = (f = null) => ({ note: f?.note ?? '', pinned: PINNED, config: state.config, instance: state.message?.instance ?? state.mode, t: i18n.t });
+const errCtx = (f = null) => ({ note: f?.note ?? '', pinned: PINNED, config: state.config, instance: state.message?.instance ?? state.mode, reviewExpired, t: i18n.t });
 
 // ---------------------------------------------------------------- recipient key
 
@@ -181,15 +190,28 @@ function showKey() {
 /** A Circle burn may already be on its way to this address: ask before replacing the key. */
 function askNewKey() {
   if (state.busy) return;
-  const started = state.mode === 'circle' && ($('burn-hash').value.trim() || $('circle-message').value.trim());
+  // the same key newKey() would throw away: this tab's own, also behind a wallet once it has landed something
+  const started = (!state.wallet || state.tabKeyUsed) && state.mode === 'circle' && ($('burn-hash').value.trim() || $('circle-message').value.trim());
   if (started) $('newkey-dialog').showModal();
   else newKey();
 }
 
 function newKey() {
   if (state.busy) return;
-  sessionStorage.removeItem(KEY_STORE);
-  state.kp = loadKey();
+  // leaving the wallet goes back to this tab's own key, unless that one has landed something already
+  if (!state.wallet || state.tabKeyUsed) {
+    sessionStorage.removeItem(KEY_STORE);
+    state.tabKeyUsed = false;
+  }
+  state.wallet = false;
+  for (const id of ['circle-message', 'circle-attestation', 'burn-hash', 'iris-json']) $(id).value = '';
+  drawIrisLink();
+  takeAddress(loadKey());
+}
+
+/** The page starts over with `kp`'s address: this tab's key, or the connected wallet as a signer. */
+function takeAddress(kp) {
+  state.kp = kp;
   state.message = null;
   state.landed = null;
   state.failed = false;
@@ -197,8 +219,6 @@ function newKey() {
   state.createdHere = false;
   state.lastAction = null;
   stash = {}; // the other mode's landing belonged to the old address
-  for (const id of ['circle-message', 'circle-attestation', 'burn-hash', 'iris-json']) $(id).value = '';
-  drawIrisLink();
   $('message-box').hidden = true;
   $('message-box').replaceChildren();
   clearAmountError();
@@ -209,13 +229,64 @@ function newKey() {
   // the old address's facts go in the same tick, before the new address is looked up
   $('account-facts').replaceChildren();
   $('step1-callout').hidden = true;
-  paint($('step1-intro'), { key: 'guide.step1' });
+  paint($('step1-intro'), { key: state.wallet ? 'account.checking' : 'guide.step1' });
   paint($('badge'), { key: 'account.checking' });
   $('badge').className = 'badge wait';
+  drawKeySource();
   showKey();
   updateButtons();
   refreshAccount();
   $('step-1').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+// ---------------------------------------------------------------- the visitor's own wallet (optional)
+
+/** The wallet's official site (its extension is installed from there, never from this page). */
+const WALLET_SITE = 'https://varialwallet.com/';
+
+/** Whose address step 1 shows, in words: this tab's own key, or the wallet's. */
+function drawKeySource() {
+  paint($('step-1-title'), { key: state.wallet ? 'wallet.heading' : 'recipient.heading' });
+  paint($('recipient-hint'), { key: state.wallet ? 'wallet.hint' : 'recipient.hint' });
+  paint($('keep-open'), { key: state.wallet ? 'circle.keepOpenWallet' : 'circle.keepOpen' });
+  $('use-wallet').hidden = state.wallet;
+  walletNote(null);
+}
+
+/** The line above step 1's buttons: what the wallet is doing, or why it is not connected. */
+function walletNote(desc, more = null) {
+  const box = $('wallet-note');
+  fill(box, desc ? p$('p', {}, desc) : null, more);
+  box.hidden = !desc;
+}
+
+/**
+ * "Use my Varial wallet": asks the wallet for its testnet address and lands there, with the wallet signing
+ * (wallet-signer.mjs's walletSigner in place of the key; the rest of the page is the same). Loaded on the click, so
+ * a browser without the wallet, or a failure here, never touches the address this tab made.
+ */
+async function useWallet() {
+  if (state.busy || state.connecting) return;
+  state.connecting = true;
+  updateButtons();
+  walletNote({ key: 'wallet.asking' });
+  try {
+    const { connectWallet, walletSigner } = await import('/sdk/wallet-signer.mjs');
+    const wallet = globalThis.freighterApi; // the wallet's client, set by /vendor/varial-sdk.min.js
+    const address = await connectWallet(wallet);
+    const signer = walletSigner({ wallet, address });
+    walletNote(null);
+    if (state.busy) return; // a landing was started meanwhile with the address already on the page: it stays
+    if (state.account?.exists) state.tabKeyUsed = true;
+    state.wallet = true;
+    takeAddress(signer);
+    toast({ key: 'wallet.connected' });
+  } catch (e) {
+    walletNote(errorView(e, errCtx()).headline, e?.code === 'NoWallet' ? linkTo(WALLET_SITE, { key: 'wallet.get' }, { class: 'ext-link' }) : null);
+  } finally {
+    state.connecting = false;
+    updateButtons();
+  }
 }
 
 // ---------------------------------------------------------------- account badge
@@ -256,8 +327,9 @@ async function refreshAccount() {
         facts.append(p$('dt', {}, { key: 'account.trustline', vars: { asset: c } }), p$('dd', {}, line ? { key: 'account.trustline.open', vars: { balance: fmtAmount(line.balance) } } : { key: 'account.trustline.none' }));
       }
     }
-    $('step1-callout').hidden = !!a.exists;
-    paint($('step1-intro'), { key: !a.exists ? 'guide.step1' : state.createdHere ? 'step1.created' : 'step1.exists' });
+    $('step1-callout').hidden = !!a.exists || state.wallet;
+    const [fresh, created] = state.wallet ? ['step1.wallet', 'step1.walletCreated'] : ['guide.step1', 'step1.created'];
+    paint($('step1-intro'), { key: !a.exists ? fresh : state.createdHere ? created : 'step1.exists' });
     if (state.landed) drawBalance(a);
   } catch (e) {
     badge.className = 'badge wait';
@@ -273,6 +345,8 @@ function setStatus(text, kind = '') {
   const s = $('status');
   s.className = `status ${kind}`;
   if (text === 'Landing…') beginLanding();
+  // stopped before signing (the review, the wallet, or a re-quote): the button's hint says so, where the visitor is
+  if (state.inLanding) state.stopped = kind === 'muted' ? stopHint() : null;
   if (!text) paint(s, null);
   else if (typeof text === 'object') paint(s, text);
   else {
@@ -288,7 +362,7 @@ function statusLook() {
 }
 
 function resetTimeline() {
-  $('timeline').replaceChildren(p$('li', { class: 'empty' }, { key: 'timeline.empty' }));
+  $('timeline').replaceChildren(p$('li', { class: 'empty' }, { key: state.mode === 'circle' ? 'timeline.emptyCircle' : 'timeline.empty' }));
 }
 
 /** English (from the fixed functions) or a descriptor, drawn in the visitor's language. */
@@ -331,8 +405,9 @@ function step(title, detail = '', kind = 'wait') {
   const phase = phaseOf(title);
   track(phase, kind);
   followTimeline(t);
-  return (k, newTitle, ...newDetail) => {
+  const update = (k, newTitle, ...newDetail) => {
     li.className = k;
+    update.settled = k !== 'wait';
     if (newTitle) paintText(titleEl, newTitle);
     const nodes = newDetail.filter((x) => x !== null && x !== undefined && x !== false);
     const last = nodes.at(-1);
@@ -341,18 +416,23 @@ function step(title, detail = '', kind = 'wait') {
     const failure = (k === 'fail' || k === 'skip') && f && typeof nodes[0] === 'string' && f.e?.message && nodes[0].startsWith(f.e.message);
     const ledgerLine = nodes[0] === 'Ledger ' && /^\d+$/.test(nodes[1] ?? '') && nodes[3] instanceof Element;
     const shown = newTitle ?? title;
-    if (failure) drawFailure(detailEl, f, nodes);
+    // the visitor's own stop, before the first signature or at a re-quote's question: neutral
+    if (k === 'skip' && (failure ? isStop(f.e) : String(nodes[0]).endsWith(' Stopped: nothing was signed for the new terms.'))) li.className = 'skip stop';
+    if (failure && isStop(f.e)) drawStop(detailEl, f);
+    else if (failure) drawFailure(detailEl, f, nodes);
     else if (ledgerLine) drawSubmitted(detailEl, nodes);
-    else if (k === 'ok' && shown === 'Recipient signs in this browser') paint(detailEl, [{ key: 'tl.sign.plain' }, { node: technical(detailDesc(nodes)) }]);
+    else if (k === 'ok' && shown === 'Recipient signs in this browser') paint(detailEl, [{ key: state.wallet ? 'tl.sign.wallet' : 'tl.sign.plain' }, { node: technical(detailDesc(nodes)) }]);
     else if (k === 'ok' && shown === 'Relayer quotes the terms' && state.lastTerms) paint(detailEl, [quoteLine(state.lastTerms), ...detailDesc(nodes)]);
     else if (nodes.length || actions) paint(detailEl, detailDesc(actions ? [...nodes, { key: 'dialog.waiting' }] : nodes));
-    track(phase, k, { asking: !!actions, landed: ledgerLine });
+    track(phaseOf(shown) ?? phase, k, { asking: !!actions, landed: ledgerLine });
     followTimeline(t);
     if (actions) openRequote(shown, nodes, actions);
     if (k === 'fail' && shown === 'Too small to land') drawTooSmall(nodes);
     if (k === 'ok' && shown === 'Recipient signs in this browser') drawChecks(nodes);
     if (k === 'ok' && shown === REQUOTE_TITLES.down) toast({ key: 'toast.lower' });
   };
+  update.settled = kind !== 'wait'; // its outcome is drawn: what comes next gets a step of its own (landMessage)
+  return update;
 }
 
 /** The quote in one line: the fee and what the recipient keeps (the breakdown is folded under it). */
@@ -398,7 +478,7 @@ function paintPhases() {
   const active = [1, 2, 3].find((i) => state.phases[i] === 'active');
   const why = $('progress-why');
   why.hidden = !active || !state.busy;
-  paint(why, active && state.busy ? { key: `progress.why.${active}` } : null);
+  paint(why, active && state.busy ? { key: active === 2 && state.wallet ? 'progress.why.wallet' : `progress.why.${active}` } : null);
 }
 
 /** Seconds since the landing started, with how long one usually takes. */
@@ -424,6 +504,8 @@ function beginLanding() {
   state.inLanding = true;
   state.failed = false;
   state.landed = null;
+  state.stopped = null;
+  lastFailure = null;
   state.phases = NO_PHASES;
   hideAlert();
   $('checks').hidden = true;
@@ -440,6 +522,7 @@ function beginLanding() {
 
 function resetLanding() {
   state.phases = NO_PHASES;
+  state.stopped = null;
   state.lastTerms = null;
   stopClock();
   $('progress').hidden = true;
@@ -586,7 +669,7 @@ function actionFor(v, e) {
     case 'wait':
       return state.lastAction ? btn({ key: 'action.tryAgain' }, () => state.lastAction()) : null;
     case 'landAgain':
-      return state.message && !state.message.refused ? btn({ key: 'action.landAgain' }, () => (state.message.instance === 'circle' ? landCircle() : landMessage(state.message))) : null;
+      return state.message && !state.message.refused ? btn({ key: 'action.landAgain' }, () => (state.message.instance === 'circle' ? landCircle() : startWithLimits(state.message))) : null;
     case 'reload':
       return btn({ key: 'action.reload' }, () => location.reload());
     case 'newKey':
@@ -595,6 +678,12 @@ function actionFor(v, e) {
       return btn({ key: 'action.sendNew' }, () => (setMode('rehearsal'), sendRehearsal()));
     case 'changeAmount':
       return btn({ key: 'action.changeAmount' }, () => (setMode('rehearsal'), $('rehearsal-amount').focus(), $('rehearsal-amount').select()));
+    case 'changeLimit':
+      return btn({ key: 'action.changeLimit' }, () => openLimit(state.message?.instance ?? state.mode, e?.code === 'AboveFeeLimit' ? 'max-fee' : 'min-net'));
+    case 'connectWallet':
+      return btn({ key: 'action.connectAgain' }, useWallet);
+    case 'getWallet':
+      return linkTo(WALLET_SITE, { key: 'wallet.get' }, { class: 'btn btn-secondary' });
     case 'focusMessage':
       return btn({ key: 'action.checkMessage' }, () => (setMode('circle'), $('circle-message').focus()));
     case 'copyReattest':
@@ -620,9 +709,22 @@ function drawFailure(detailEl, f, nodes) {
   showAlert(v, f.e, { stepNo: 3 });
 }
 
-/** A refusal before signing because too little arrives: the panel offers the amount that would land. */
+/** The same next to the button: what was stopped and what is left behind (nothing, or an entry signed earlier). */
+function stopHint() {
+  const e = lastFailure?.e;
+  if (!isStop(e)) return { key: 'status.stopped' }; // stopped at a re-quote's question
+  const v = errorView(e, errCtx());
+  return e.released > 0 ? [v.headline, v.funds, v.next] : [{ key: 'land.hintStopped' }, v.next];
+}
+
+/** Stopped before signing: said in the step, and next to the button (landHint). No panel: nothing went wrong. */
+function drawStop(detailEl, f) {
+  const v = errorView(f.e, errCtx(f));
+  paint(detailEl, [v.headline, v.funds, v.next]);
+}
+
+/** An arrival can also become too small after a signed entry triggers a new quote. */
 function drawTooSmall(nodes) {
-  const text = nodes.find((n) => typeof n === 'string') ?? '';
   const need = lastTooSmall?.need ?? null;
   const t = lastTooSmall?.terms ?? null;
   const rehearsal = (state.message?.instance ?? state.mode) === 'rehearsal';
@@ -641,16 +743,11 @@ function drawTooSmall(nodes) {
       if (s.keep7 !== null && s.keep7 > 0n) suggest = { key: 'receipt.suggest', vars: { amount: `${amount} TESTUSD`, net: `${cents7(s.keep7)} TESTUSD` } };
     }
   }
-  // the least amount that lands, rounded up to what the field takes (two decimals)
-  const asset = assetCode(PINNED.instances[state.message?.instance ?? state.mode].asset);
-  // the headline says what happened; the next line what would land
-  const headline = !rehearsal && need !== null
-    ? [{ key: 'receipt.circleNeed', vars: { need: `${fmt7(need)} USDC` } }]
-    : t
-      ? { key: 'tl.tooSmall.detail', vars: { arrival: `${fmt7(t.arrival7)} ${asset}`, fee: `${fmt7(t.fee7)} ${asset}` } }
-      : localizeText(text).parts;
-  const next = rehearsal && t && need !== null ? [{ key: 'tooSmall.needRehearsal', vars: { need: `${upToCents(need)} ${asset}` } }, suggest] : null;
-  showAlert({ headline, next, funds: null, tone: 'safe', code: 'ArrivalTooSmall', original: text, wait: null, tx: null, reattest: null }, null, { stepNo: 3, action });
+  // Rehearsals can be regenerated. A real burn already happened on the source chain.
+  const next = rehearsal
+    ? (need === null ? null : [{ key: 'tooSmall.needRehearsal', vars: { need: `${upToCents(need)} TESTUSD` } }, suggest])
+    : [need === null ? null : { key: 'receipt.circleNeed', vars: { need: `${fmt7(need)} USDC` } }, { key: lastTooSmall?.exposed ? 'err.exposedWait' : 'receipt.circleRetry' }];
+  showAlert({ headline: nodes[0], next, funds: null, tone: 'safe', code: 'ArrivalTooSmall', original: lastTooSmall?.original, wait: null, tx: null, reattest: null }, null, { stepNo: 3, action });
 }
 
 /** An error outside landMessage (asking for a rehearsal, a pasted message, the config): status and panel. */
@@ -674,8 +771,10 @@ function updateButtons() {
   $('land').disabled = off || !m || m.refused || m.instance !== 'rehearsal' || !inst?.landingNeeded;
   $('send-rehearsal').disabled = off;
   $('rehearsal-amount').disabled = off;
+  for (const input of document.querySelectorAll('.receipt-limits input')) input.disabled = off;
   $('circle-land').disabled = off;
   $('new-key').disabled = state.busy;
+  $('use-wallet').disabled = state.busy || state.connecting;
   $('send-rehearsal').className = m?.instance === 'rehearsal' && !m.refused ? 'btn btn-secondary' : 'btn btn-primary';
   paint($('land-hint'), landHint());
   // while a landing runs: the glossary chips and the empty result step make room for the progress, and the
@@ -698,6 +797,7 @@ function landHint() {
   if (state.untrusted || state.stale || !state.config) return { key: 'land.hintBlocked' };
   if (state.landed) return state.busy ? { key: 'land.hintReading' } : null;
   if (state.busy && state.inLanding) return { key: 'land.hintBusy' };
+  if (state.stopped) return state.stopped;
   if (state.failed && !$('alert').hidden && $('alert').closest('#step-3')) return { key: 'land.hintFailed' };
   if (state.mode === 'circle') {
     if (state.message?.instance === 'circle') return null;
@@ -749,7 +849,7 @@ function drawSteps() {
  * Each mode keeps its own landing (message, progress, receipt, checks, result, Activity and status): a
  * rehearsal's test-token terms never show in the Circle tab, and coming back shows the rehearsal as it was.
  */
-const MODE_FIELDS = ['message', 'landed', 'failed', 'phases', 'lastTerms', 'lastAction'];
+const MODE_FIELDS = ['message', 'landed', 'failed', 'stopped', 'phases', 'lastTerms', 'lastAction'];
 const MODE_KIDS = ['timeline', 'message-box', 'receipt-body', 'checks-list', 'result', 'alert'];
 const MODE_SHOWN = ['message-box', 'receipt', 'checks', 'result', 'result-empty', 'alert', 'progress'];
 let stash = {};
@@ -847,7 +947,7 @@ async function sendRehearsal() {
     if (amount !== state.amount.shown) hideAmountDefault(); // its note is about the page's own default
     const amount6 = rehearsalAmount6(amount);
     if (input.value.trim() !== amount) input.value = amount;
-    // canonical, as every other amount on the page: "5" -> "5.00 TESTUSD" (6 decimals at most, so exact)
+    // canonical, as every other amount on the page: "100" -> "100.00 TESTUSD" (6 decimals at most, so exact)
     paint($('amount-echo'), { key: 'rehearsal.amountEcho', vars: { amount: `${fmt7(amount6 * 10n)} TESTUSD` } });
     $('amount-echo').hidden = false;
     const r = await api('/api/rehearsal/message', { recipient: state.kp.publicKey(), amount });
@@ -912,17 +1012,32 @@ function termsView(t, asset) {
 }
 
 const sumRow = (label, desc, cls = '') => el('div', { class: `sum-row ${cls}` }, p$('span', { class: 'sum-label' }, { key: label }), p$('span', { class: 'sum-value' }, desc));
+/** The parts of the fee, under it: [label, amount] rows (termsRows' split). */
+const sumParts = (split) => (split ? el('dl', { class: 'sum-parts' }, split.map(([label, amount]) => el('div', {}, p$('dt', {}, label), p$('dd', {}, amount)))) : null);
+const sumNote = (desc) => (desc ? p$('p', { class: 'sum-note' }, desc) : null);
+/** What the recipient keeps: the tokens, and the XLM now in their own account. */
+const keepOf = (net, xlm) => (xlm ? { key: 'terms.keep.withXlm', vars: { net, xlm } } : { amount: net });
+
+/**
+ * The receipt, with the same lines wherever it is shown (the terms, the review, a re-quote; the result in the past
+ * tense): what arrives, the fee and what it is made of, what you keep. `r`: rowsFor's answer.
+ */
+function receiptSum(r, { id = null, first = null } = {}) {
+  return el(
+    'div',
+    { class: 'receipt-sum', id },
+    first,
+    sumRow('terms.arrives', { amount: r.arrival }),
+    sumRow('terms.fee', { amount: r.fee }, 'fee'),
+    sumParts(r.split),
+    r.covered ? sumRow('terms.keep', keepOf(r.net, r.xlm), 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
+    sumNote(r.rent),
+  );
+}
 function drawReceipt(t, asset) {
   const r = rowsFor(t, asset);
-  const row = sumRow;
   fill($('receipt-body'),
-    el(
-      'div',
-      { class: 'receipt-sum' },
-      row('terms.arrives', { amount: r.arrival }),
-      row('terms.fee', { amount: r.fee }, 'fee'),
-      r.covered ? row('terms.keep', r.xlm ? { key: 'terms.keep.withXlm', vars: { net: r.net, xlm: r.xlm } } : { amount: r.net }, 'keep') : row('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
-    ),
+    receiptSum(r),
     el('details', { class: 'more' }, p$('summary', {}, { key: 'receipt.breakdown' }), termsDl(r), r.note ? p$('p', { class: 'note' }, r.note) : null),
   );
   $('receipt').hidden = false;
@@ -933,17 +1048,33 @@ function openRequote(title, nodes, actions) {
   const dlg = $('requote-dialog');
   paintText($('requote-title'), title);
   const text = nodes.filter((n) => typeof n === 'string');
-  const body = [...text.flatMap((s) => localizeText(s).parts)];
-  const receipt = state.lastTerms
-    ? el('details', { class: 'more receipt-mini', open: window.matchMedia('(min-width: 480px)').matches ? '' : null }, p$('summary', {}, { key: 'receipt.breakdown' }), termsDl(rowsFor(state.lastTerms.t, state.lastTerms.asset)))
-    : null;
-  paint($('requote-body'), [body, receipt ? { node: receipt } : null]);
+  const parts = text.flatMap((s) => localizeText(s).parts);
+  const body = parts.length ? { node: p$('p', {}, parts) } : null; // one paragraph: each part alone would be a grid row
+  const revised = state.lastTerms ? rowsFor(state.lastTerms.t, state.lastTerms.asset) : null;
+  const receipt = revised ? el('details', { class: 'more receipt-mini' }, p$('summary', {}, { key: 'review.all' }), termsDl(revised)) : null;
+  const summary = revised?.covered ? receiptSum(revised, { id: 'requote-summary' }) : null;
+  paint($('requote-body'), [summary ? { node: summary } : null, body, receipt ? { node: receipt } : null]);
   const buttons = [...actions.querySelectorAll('button')];
   buttons.forEach((b, i) => {
     paint(b, localizeText(b.textContent).parts);
     b.className = REQUOTE_CHOICES[i]?.primary ? 'btn btn-primary' : 'btn btn-secondary';
   });
   actions.className = 'actions dialog-actions-row';
+  // A throttled background tab can run the deadline timer late. Check again
+  // on capture before the positive choice's own handler sees the event.
+  const expires = performance.now() + 60_000;
+  const timer = setTimeout(() => {
+    if (dlg.open && actions.isConnected) stopButton()?.click();
+  }, 60_000);
+  dlg.addEventListener('close', () => clearTimeout(timer), { once: true });
+  actions.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && b !== stopButton() && performance.now() >= expires) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stopButton()?.click();
+    }
+  }, true);
   actions.addEventListener('click', (e) => {
     if (e.target.closest('button') && dlg.open) dlg.close('answered');
   });
@@ -984,7 +1115,95 @@ function askToSignAgain(update, title, ...detail) {
   });
 }
 
-async function landMessage(m) {
+/**
+ * The landing with the limits typed for this mode (each mode keeps its own; nothing of them is sent to the relayer or
+ * stored). A refused quote can be tried again with the same message. A Circle deposit, and a rehearsal with a limit or
+ * the box ticked, shows its first quote for approval before anything is signed.
+ */
+function startWithLimits(m) {
+  if (state.busy) return;
+  const mode = m.instance;
+  const limits = {};
+  for (const [name, id] of [['minNet7', 'min-net'], ['maxFee7', 'max-fee']]) {
+    const field = $(`${mode}-${id}`);
+    field.removeAttribute('aria-invalid');
+    const { value, ambiguous } = limitText(field.value, i18n.locale);
+    let error = ambiguous ? { code: 'LimitAmbiguous', value: ambiguous } : null;
+    if (value && !error) {
+      try {
+        limits[name] = receiptAmount(value);
+        if (name === 'minNet7' && !limits[name]) throw new RangeError();
+      } catch {
+        error = { code: 'LimitFormat' };
+      }
+    }
+    if (error) {
+      showError(error, 3);
+      field.setAttribute('aria-invalid', 'true');
+      openLimit(mode, id);
+      return;
+    }
+  }
+  const preview = mode === 'circle' || $('preview-quote').checked || Object.keys(limits).length > 0;
+  landMessage(m, limits, preview ? reviewFirstReceipt : undefined);
+}
+
+/** Opens the limits and puts the cursor in one of them. */
+function openLimit(mode, id) {
+  const field = $(`${mode}-${id}`);
+  $(`${mode}-limits`).open = true;
+  field.focus({ preventScroll: true });
+  field.select();
+  field.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+/** How long a review stays open, in seconds. */
+const REVIEW_SEC = 60;
+
+/**
+ * Shows the quote and waits for the visitor: true only for "Approve and sign" in time. Closing it, Escape and the end
+ * of its time all mean stop. The steps after it still check the price, the pinned contract, the ledger window and the
+ * signed cost.
+ */
+function reviewFirstReceipt(r, exposed, change) {
+  const dialog = $('review-dialog');
+  $('review-lower').hidden = change !== 'lower';
+  const rows = rowsFor(state.lastTerms.t, assetCode(r.asset));
+  $('review-summary').replaceChildren(receiptSum(rows, { first: sumRow('review.to', { code: short(r.recipient, 4) }) }));
+  $('review-exposed').hidden = !exposed;
+  const details = $('review-detail');
+  details.closest('details').open = false;
+  const identity = (key, value) => [p$('p', { class: 'field-label' }, { key }), el('code', { translate: 'no' }, value)];
+  fill(details, termsDl(rows), rows.note ? p$('p', { class: 'note' }, rows.note) : null, ...identity('review.recipient', r.recipient),
+    ...identity('footer.relayer', r.relayer), ...identity('message.nonce', r.nonce),
+    ...identity('review.network', PINNED.network), ...identity('review.contract', r.contract),
+    ...identity('review.until', String(r.validUntilLedger)));
+  dialog.returnValue = '';
+  dialog.showModal();
+  dialog.scrollTop = 0;
+  $('review-title').focus({ preventScroll: true });
+  return new Promise((resolve) => {
+    const expires = performance.now() + REVIEW_SEC * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((expires - performance.now()) / 1000));
+      $('review-sec').textContent = String(left);
+      if (!left && dialog.open) dialog.close('expired');
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    dialog.addEventListener('close', () => {
+      clearInterval(timer);
+      // a background tab can run the timer late: the time is looked at again before a yes counts
+      const late = performance.now() >= expires;
+      const ok = dialog.returnValue === 'approve' && !late;
+      reviewExpired = !ok && (late || dialog.returnValue === 'expired');
+      if (!ok) state.focusAfter = 'land';
+      resolve(ok);
+    }, { once: true });
+  });
+}
+
+async function landMessage(m, limits, reviewFirst) {
   if (state.busy) return;
   state.busy = true;
   updateButtons();
@@ -1001,6 +1220,8 @@ async function landMessage(m) {
       kp: state.kp,
       pinned: PINNED,
       api,
+      limits,
+      reviewFirst,
       fetchImpl: globalThis.fetch.bind(globalThis),
       confirm: (d, e) => askToSignAgain(s, d.title ?? 'Network costs rose', d.text, ...termsView(e.terms, asset)),
       ui: {
@@ -1047,11 +1268,19 @@ async function landMessage(m) {
   } catch (e) {
     if (e.code === 'ArrivalTooSmall' && e.terms?.breakdown) {
       const t = e.terms;
-      m.refused = true; // landing it again would be refused again
-      const need = neededArrival7(t);
+      m.refused = m.instance === 'rehearsal';
+      const need = neededArrival7(t, e);
       const more = need !== null ? ` At current prices at least ${fmt7(need)} ${asset} must arrive${m.instance === 'rehearsal' ? `: send a rehearsal of at least ${fmt7(need)}` : ''}.` : '';
-      s('fail', 'Too small to land', `${fmt7(t.arrival7)} ${asset} arrives; landing it costs ${fmt7(t.fee7)} ${asset}. Nothing was signed or sent.${more}`, ...termsView(t, asset));
+      const detail = { key: e.released > 0 ? 'receipt.repricedSmall' : 'tl.tooSmall.detail', vars: { arrival: `${fmt7(t.arrival7)} ${asset}`, fee: `${fmt7(t.fee7)} ${asset}` } };
+      s('fail', 'Too small to land', detail, ...termsView(t, asset));
       setStatus(`Not landed: ${fmt7(t.arrival7)} ${asset} does not cover the cost of ${t.accountExists ? '' : 'opening the account and '}landing it.${more}`, 'bad');
+      return;
+    }
+    // the visitor's own no (the review, or the wallet's prompt): an ending, not a failure
+    if (e.code === 'ReviewCancelled' || e.code === 'WalletDeclined') {
+      if (s.settled) s = step('Stopped before signing', '');
+      s('skip', 'Stopped before signing', `${e.message}${refusalNote(e)}`);
+      setStatus(e.message, 'muted');
       return;
     }
     const where = e.code ? ` [${e.code}]` : '';
@@ -1068,6 +1297,7 @@ async function landMessage(m) {
 
 async function showEffects(hash, instance) {
   const recipient = state.kp.publicKey();
+  if (!state.wallet) state.tabKeyUsed = true;
   let fx = null;
   for (let i = 0; i < 20 && !fx; i++) {
     try {
@@ -1135,7 +1365,7 @@ function effectView(st, instance, recipient) {
 
 /**
  * Step 4: the result card. It leads with what the visitor now has (two decimals, here and in its list of effects;
- * the exact amounts are in the details and the Activity column), keeps the receipt's three lines (in the past
+ * the exact amounts are in the details and the Activity column), keeps the receipt lines (in the past
  * tense: "Arrived"), then what the one transaction did, then where to go next.
  */
 function drawResult(items) {
@@ -1158,6 +1388,8 @@ function drawResult(items) {
     : !xlm
       ? { key: 'result.doneOnly', vars: { net } }
       : { key: fx.account.title === 'Account created' ? 'result.done' : 'result.doneExisting', vars: { net, xlm } };
+  // the split and the rent note are the terms' own; shown only when the fee on chain is the one they said
+  const said = terms && fee7 !== null && BigInt(terms.fee7) === fee7 ? rowsFor(terms, code) : null;
   const summary =
     arrival7 !== null && fee7 !== null
       ? el(
@@ -1165,12 +1397,14 @@ function drawResult(items) {
           { class: 'receipt-sum result-sum' },
           sumRow('result.arrived', { amount: `${cents7(arrival7)} ${code}` }),
           sumRow('terms.fee', { amount: `${cents7(fee7)} ${code}` }, 'fee'),
-          sumRow('terms.keep', xlm ? { key: 'terms.keep.withXlm', vars: { net, xlm } } : { amount: net }, 'keep'),
+          sumParts(said?.split),
+          sumRow('terms.keep', keepOf(net, xlm), 'keep'),
+          sumNote(said?.rent),
         )
       : null;
   const exact =
     arrival7 !== null && fee7 !== null
-      ? el('dl', { class: 'facts' }, p$('dt', {}, { key: 'result.arrived' }), p$('dd', {}, { amount: `${fmt7(arrival7)} ${code}` }), p$('dt', {}, { key: 'terms.fee' }), p$('dd', {}, { amount: `${fmt7(fee7)} ${code}` }), p$('dt', {}, { key: 'terms.keep' }), p$('dd', {}, { amount: `${fmt7(net7)} ${code}` }))
+      ? el('dl', { class: 'facts' }, p$('dt', {}, { key: 'result.arrived' }), p$('dd', {}, { amount: `${fmt7(arrival7)} ${code}` }), p$('dt', {}, { key: 'terms.fee' }), p$('dd', {}, { amount: `${fmt7(fee7)} ${code}` }), p$('dt', {}, { key: 'terms.keep' }), p$('dd', {}, keepOf(`${fmt7(net7)} ${code}`, xlm)))
       : null;
   const startOver = p$('button', { type: 'button', class: 'btn btn-primary' }, { key: 'result.startOver' });
   startOver.addEventListener('click', askNewKey);
@@ -1245,7 +1479,7 @@ function landCircle() {
   resetTimeline();
   const fast = parsed.expirationBlock !== 0n ? { key: 'tl.circle.fast', vars: { ledger: String(parsed.expirationBlock) } } : null;
   step({ key: 'tl.circle.title' }, [{ key: 'tl.circle.detail', vars: { amount: `${fmt7(parsed.arrival7)} USDC`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } } }, fast], 'ok');
-  landMessage(state.message);
+  startWithLimits(state.message);
 }
 
 // ---------------------------------------------------------------- Circle helpers (burn hash, pasted answer)
@@ -1352,7 +1586,9 @@ function feeRows(c, english) {
   const fp = c.feePolicy ?? {};
   const lim = c.limits ?? {};
   const count = (n) => i18n.t.fmt.count(n);
-  const fee = fp.min7 !== undefined ? { key: 'footer.fee', vars: { min: fmt7(BigInt(fp.min7)), percent: `${Number(fp.bps) / 100}%`, factor: String(Number(fp.recentCostPercent ?? 125) / 100), floor: `${fmt7(BigInt(fp.networkFeeFloorStroops ?? pinnedNetworkFloor(PINNED)), 0)} XLM` } } : { en: fp.text ?? '' };
+  // the page's sentence is about a flat fee; a relayer with another policy (this page signs for none) is quoted as it words it
+  const flat = fp.min7 !== undefined && Number(fp.bps) === 0;
+  const fee = flat ? { key: 'footer.fee', vars: { min: fmt7(BigInt(fp.min7)), factor: String(Number(fp.recentCostPercent ?? 125) / 100), floor: `${fmt7(BigInt(fp.networkFeeFloorStroops ?? pinnedNetworkFloor(PINNED)), 0)} XLM` } } : { en: fp.text ?? '' };
   const limit = (key, n) => (n === undefined || n === null ? null : p$('li', {}, { key: 'common.labelValue', vars: { label: { key }, value: { node: el('strong', { class: 'num' }, count(n)) } } }));
   return [
     p$('dt', {}, { key: 'footer.feeLabel' }),
@@ -1387,8 +1623,8 @@ const DEFAULT_WAIT_MS = 3000;
 /**
  * The rehearsal amount the field offers follows current costs (page.mjs rehearsalDefaultFromNetwork: twice what a
  * landing needs by the rehearsal relayer's recent landings, the relayer's fee policy and its XLM price, rounded up to a
- * multiple of 5, at least 5, at most the relayer's maximum). An amount the visitor typed is kept (ui-state.mjs
- * amountFieldDefault). Without the landings or the config's numbers the field keeps 5. A raised default says why under
+ * multiple of 5, at least 100, at most the relayer's maximum). An amount the visitor typed is kept (ui-state.mjs
+ * amountFieldDefault). Without the landings or the config's numbers the field keeps 100. A raised default says why under
  * the field. Never throws.
  */
 async function followCosts() {
@@ -1397,6 +1633,7 @@ async function followCosts() {
     state.amount.cost = d;
     state.amount.fallback = d.amount;
     applyCostDefault();
+    drawCircleMinimum(d.need7);
   } finally {
     state.amount.settled = true;
   }
@@ -1420,6 +1657,13 @@ function applyCostDefault({ atSend = false } = {}) {
   if (!raisedDefaultNote({ d, value: input.value, typed: state.amount.typed, base7: rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT) * 10n })) return hideAmountDefault();
   paint($('amount-default'), { key: 'rehearsal.defaultRaised', vars: { amount: `${d.amount} TESTUSD`, need: `${upToCents(d.need7)} TESTUSD` } });
   $('amount-default').hidden = false;
+}
+
+/** Before anyone burns: about how much must arrive at today's costs, from the same landings. No number, no line. */
+function drawCircleMinimum(need7) {
+  const known = need7 !== null && need7 !== undefined;
+  paint($('circle-minimum'), known ? { key: 'circle.minNow', vars: { need: `${upToCents(need7)} USDC` } } : null);
+  $('circle-minimum').hidden = !known;
 }
 
 /**
@@ -1466,8 +1710,8 @@ function wire() {
     if (document.hasFocus()) applyCostDefault();
   });
   $('land').addEventListener('click', () => {
-    state.lastAction = () => state.message && landMessage(state.message);
-    if (state.message) landMessage(state.message);
+    state.lastAction = () => state.message && startWithLimits(state.message);
+    if (state.message) startWithLimits(state.message);
   });
   $('circle-land').addEventListener('click', landCircle);
   $('burn-hash').addEventListener('input', drawIrisLink);
@@ -1505,6 +1749,28 @@ function wire() {
   onLocaleChange(() => {
     document.title = i18n.t('app.documentTitle');
   });
+}
+
+/**
+ * What the demo works without: the review, the limits, the wallet and the hero's shortcut. Wired after the demo
+ * itself, and a failure here is logged and left at that.
+ */
+function wireExtras() {
+  $('review-approve').addEventListener('click', () => $('review-dialog').close('approve'));
+  $('review-stop').addEventListener('click', () => $('review-dialog').close('stop'));
+  for (const input of document.querySelectorAll('.receipt-limits input')) {
+    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
+    if (input.type === 'text') input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') $(state.mode === 'circle' ? 'circle-land' : 'land').click();
+    });
+  }
+  $('hero-try').addEventListener('click', () => {
+    // straight to the first thing to press: the link itself scrolls to the step (and takes the focus away), then this
+    setMode('rehearsal');
+    setTimeout(() => $('send-rehearsal').focus({ preventScroll: true }), 0);
+  });
+  $('use-wallet').addEventListener('click', useWallet);
+  $('use-wallet').hidden = false;
 }
 
 /**
@@ -1547,6 +1813,11 @@ async function start() {
   }
   state.kp = loadKey();
   wire();
+  try {
+    wireExtras();
+  } catch (e) {
+    console.error(e);
+  }
   updateButtons();
   // the rehearsal relayer's landings (public Horizon, the pinned relayer and contract): needs only the pin, so it
   // starts now, beside the config, and the default from current costs is usually in before the first click

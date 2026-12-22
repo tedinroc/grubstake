@@ -237,6 +237,7 @@ export function phrases() {
     'Not landed: you stopped at the new terms. Nothing was signed for them or sent.': 'status.stopped',
     Effects: 'tl.effects.title',
     'Too small to land': 'tl.tooSmall.title',
+    'Stopped before signing': 'tl.stopped.title',
     transaction: 'common.transaction',
     [REQUOTE_TITLES.up]: 'requote.title.up',
     [REQUOTE_TITLES.measured]: 'requote.title.measured',
@@ -444,6 +445,13 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
     case 'recent':
       basis = k('basis.recent', { factor, recent: xlmOf(parts.recentCost) });
       break;
+    case 'recording':
+      // the sentence says "an eighth": another divisor gets the SDK's own words
+      basis = String(parts.recordingDivisor ?? 8) === '8' && parts.simulationEstimate !== undefined ? k('basis.recording', { estimate: xlmOf(parts.simulationEstimate) }) : null;
+      break;
+    case 'limit':
+      basis = k('basis.limit');
+      break;
     case 'ceiling':
       if (parts.asked !== undefined && parts.asked !== null) {
         let total;
@@ -475,7 +483,7 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
   const rows = [['terms.arrives', { amount: usd(terms.arrival7) }]];
   rows.push(['terms.advance', xlm > 0n ? k('terms.advance.value', { xlm: xlmOf(xlm), value: usd(b.advanceValue7), price: fmt7(parsePrice7(b.price.xlmUsd)) }) : k('terms.advance.none')]);
   rows.push(['terms.networkFee', basis ? [k('terms.networkFee.value', { xlm: xlmOf(b.networkFeeStroops), value: usd(b.networkFee7) }), basis, k('terms.networkFee.check')] : en(engRow('Network fee') ?? '')]);
-  rows.push(['terms.margin', k('terms.margin.value', { margin: usd(b.margin7), percent: `${Number(b.marginBps) / 100}%`, min: usd(b.minFee7) })]);
+  rows.push(['terms.margin', BigInt(b.marginBps) === 0n ? k('terms.margin.flat', { margin: usd(b.margin7) }) : k('terms.margin.value', { margin: usd(b.margin7), percent: `${Number(b.marginBps) / 100}%`, min: usd(b.minFee7) })]);
   rows.push(['terms.fee', k('terms.fee.value', { fee: usd(terms.fee7) })]);
   const covered = BigInt(terms.fee7) <= BigInt(terms.arrival7);
   let need = null;
@@ -490,8 +498,32 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
     const locked = 3n * BigInt(BASE_RESERVE);
     note = [k('terms.note.newAccount', { locked: xlmOf(locked), asset }), ...(xlm > locked ? [k('terms.note.free', { free: xlmOf(xlm - locked) })] : [])];
   } else if (xlm > 0n) note = [k('terms.note.existing', { asset })];
-  return { rows, note, covered, need, arrival: usd(terms.arrival7), fee: usd(terms.fee7), net: covered ? usd(terms.net7) : null, shortfall: covered ? null : usd(b.shortfall7), xlm: xlm > 0n ? xlmOf(xlm) : null };
+  return {
+    rows,
+    note,
+    covered,
+    need,
+    arrival: usd(terms.arrival7),
+    fee: usd(terms.fee7),
+    net: covered ? usd(terms.net7) : null,
+    shortfall: covered ? null : usd(b.shortfall7),
+    xlm: xlm > 0n ? xlmOf(xlm) : null,
+    // the fee in two parts: what the XLM the recipient keeps is worth, and what the service itself costs
+    // the fee's three parts, [label, amount]: they add up to it
+    split:
+      xlm > 0n
+        ? [
+            [k('receipt.part.xlm', { xlm: xlmOf(xlm) }), { amount: usd(b.advanceValue7) }],
+            [k('terms.networkFee'), k('receipt.part.network', { value: usd(b.networkFee7), xlm: xlmOf(b.networkFeeStroops) })],
+            [k('terms.margin'), { amount: usd(b.margin7) }],
+          ]
+        : null,
+    rent: BigInt(b.networkFeeStroops) > RENT_NOTE_STROOPS ? k('receipt.rent') : null,
+  };
 }
+
+/** Above this network fee (1 XLM) the receipt says that testnet's storage rent is unusually high. */
+export const RENT_NOTE_STROOPS = 10_000_000n;
 
 /** Where the XLM price came from (priceSourceText's cases), as a descriptor; `fallbackEn` for an unknown one. */
 export function priceSource(p, fallbackEn = null) {
@@ -525,6 +557,7 @@ export const ERROR_TABLE = Object.freeze({
   ExpiredInQueue: { funds: null, action: 'landAgain' },
   NotApplied: { funds: null, action: 'landAgain' },
   NetworkFeeAboveQuote: { funds: null, action: 'tryAgain' },
+  NetworkFeeTooHigh: { funds: null, action: 'tryAgain' },
   NoMoreRequotes: { funds: 'sent', action: 'landAgain' },
   SessionExpired: { funds: 'sent', action: 'landAgain' },
   SessionUsed: { funds: 'check', action: null, tone: 'check' },
@@ -551,6 +584,13 @@ export const ERROR_TABLE = Object.freeze({
   AnotherContract: { funds: 'released', action: 'landAgain' },
   AnotherMessage: { funds: 'released', action: 'landAgain' },
   BadQuote: { funds: 'released', action: 'landAgain' },
+  NoNetReceipt: { funds: 'released', action: 'landAgain' },
+  BelowMinimum: { funds: 'released', action: 'changeLimit' },
+  AboveFeeLimit: { funds: 'released', action: 'changeLimit' },
+  ReviewCancelled: { funds: 'released', action: 'landAgain' },
+  LimitFormat: { funds: null, action: null }, // the page puts the cursor in the field
+  LimitAmbiguous: { funds: null, action: null },
+  ReceiptMismatch: { funds: 'released', action: 'deployment' },
   NoBreakdown: { funds: 'released', action: 'landAgain' },
   NetworkFeeImplausible: { funds: 'released', action: 'landAgain' },
   FeeAboveArrival: { funds: 'released', action: null },
@@ -567,6 +607,15 @@ export const ERROR_TABLE = Object.freeze({
   BadRequote: { funds: null, action: 'landAgain' },
   NotLower: { funds: null, action: 'landAgain' },
   MessageExpired: { funds: 'chain', action: 'copyReattest' },
+  // the visitor's own wallet (wallet-signer.mjs), when it is asked for its account or a signature
+  NoWallet: { funds: 'released', action: 'getWallet' },
+  WalletCapabilities: { funds: 'released', action: null },
+  WalletNetwork: { funds: 'released', action: 'landAgain' },
+  WalletChanged: { funds: 'released', action: 'connectWallet' },
+  WalletDeclined: { funds: 'released', action: 'landAgain' },
+  WalletError: { funds: 'released', action: 'landAgain' },
+  WalletTimeout: { funds: 'released', action: 'landAgain' },
+  WalletReply: { funds: 'released', action: 'landAgain' },
   // the relayer refused the signed entry
   BadSignature: { funds: 'sent', action: 'landAgain' },
   NotSigned: { funds: 'sent', action: 'landAgain' },
@@ -642,6 +691,22 @@ export function errorHeadline(e, ctx = {}) {
   }
   const { fmt7 } = SDK ?? { fmt7: (v) => String(v) };
   switch (code) {
+    case 'NoNetReceipt':
+    case 'BelowMinimum':
+    case 'AboveFeeLimit': {
+      const r = e.receipt;
+      const money = (v) => `${fmt7(v)} ${ctx.instance === 'circle' ? 'USDC' : 'TESTUSD'}`;
+      const known = [r?.net7, r?.fee7, r?.minNet7, r?.limit7].every((v) => typeof v === 'bigint');
+      let said = k('err.NoNetReceipt');
+      if (code === 'BelowMinimum') said = known ? k('err.BelowMinimum', { net: money(r.net7), limit: money(r.minNet7) }) : k('err.BelowMinimum.plain');
+      else if (code === 'AboveFeeLimit') said = known ? k('err.AboveFeeLimit', { fee: money(r.fee7), limit: money(r.limit7) }) : k('err.AboveFeeLimit.plain');
+      // never "later" for a message anyone can submit (errorView says to land it now)
+      return { parts: code === 'NoNetReceipt' || e.exposed === true ? [said] : [said, k('err.limitLater')], kind: code };
+    }
+    case 'ReviewCancelled':
+      return { parts: [k(ctx.reviewExpired ? 'err.ReviewExpired' : 'err.ReviewCancelled')], kind: code };
+    case 'LimitAmbiguous':
+      return { parts: [k('err.LimitAmbiguous', { value: { raw: String(e.value ?? '1.000') } })], kind: code };
     case undefined:
     case null:
     case '': {
@@ -724,6 +789,9 @@ export function refusalNoteParts(note) {
   return en(s);
 }
 
+/** What a retry this minute would meet again: an open message is then told to land as soon as it can, not now. */
+const NOT_NOW = new Set(['Offline', 'RateLimited', 'TooManySessions', 'Busy', 'RelayerLow', 'Starting', 'RelayerUnavailable', 'NetworkFeeTooHigh', 'ArrivalTooSmall', 'Upstream', 'MessageExpired']);
+
 /**
  * Everything the error panel shows, from the error object (never from English, except the original kept for
  * "Technical details"): { headline, funds, note, reattest, wait, tx, action, tone, code, original }.
@@ -752,6 +820,8 @@ export function errorView(e, ctx = {}) {
   const nonce = e?.code === 'MessageExpired' || h.kind === 'MessageExpired' ? e?.nonce ?? null : null;
   return {
     headline: h.parts,
+    // an open destination caller: the message must not be left waiting, whatever stopped this landing
+    next: e?.exposed === true ? k(wait > 0 || NOT_NOW.has(e?.code ?? h.kind) ? 'err.exposedWait' : 'err.exposedNow') : null,
     funds,
     reattest: nonce ? k('refusal.reattest', { nonce: { code: nonce } }) : null,
     reattestRequest: nonce ? `POST /v2/reattest/0x${nonce}` : null,

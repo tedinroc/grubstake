@@ -27,6 +27,18 @@ export function normalizeAmount(text, locale = 'en') {
 }
 
 /**
+ * A receipt limit as typed: { value } in the network's format ('' for an empty field), for the SDK to check. In es and
+ * pt-BR a decimal comma ("4,5") becomes a point, and a number that could be a thousand or a decimal ("1.000") is
+ * { ambiguous }: it is asked again, never guessed, because a limit a thousand times too low protects nobody.
+ */
+export function limitText(text, locale = 'en') {
+  const v = String(text ?? '').trim();
+  if (!DECIMAL_COMMA.has(locale)) return { value: v };
+  if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(v)) return { ambiguous: v };
+  return { value: /^\d+,\d+$/.test(v) ? v.replace(',', '.') : v };
+}
+
+/**
  * The rehearsal amount to suggest after a refusal for a too small arrival (all values in 7-decimal units):
  * at least 1 TESTUSD and twice the least amount that lands, rounded up to a whole token, so a small move in
  * the XLM price or the network fee does not refuse it again; null above the relayer's maximum.
@@ -50,12 +62,12 @@ export function suggestRehearsal7(need7, breakdown = null, max7 = null) {
 }
 
 /**
- * The rehearsal amount field once the page has worked out its default from current costs (`suggested`, e.g. "10";
+ * The rehearsal amount field once the page has worked out its default from current costs (`suggested`, e.g. "130";
  * page.mjs rehearsalDefaultAmount): the value to put in the field, or null to leave the field as it is. Only the default
  * the page put there itself (`shown`) is replaced, and only while the visitor has not typed in the field (`typed`) and
  * no rehearsal was asked with it yet (`asked`): an amount the visitor typed, or one the page put there at the visitor's
  * request ("Send … instead"), is never overwritten. Nor is the field changed while the visitor's cursor is in it
- * (`focused`): a key pressed next would land in the new value ("5" -> "10", then Backspace and "20" gives "120"). The
+ * (`focused`): a key pressed next would land in the new value ("100" -> "130", then Backspace and "5" gives "135"). The
  * page applies it once the field loses focus, or when a rehearsal is asked with the untouched field.
  */
 export function amountFieldDefault({ value, shown, typed = false, asked = false, focused = false, suggested }) {
@@ -68,7 +80,7 @@ export function amountFieldDefault({ value, shown, typed = false, asked = false,
 /**
  * Whether the note under the rehearsal amount says why the page raised its default (`d`: page.mjs
  * rehearsalDefaultFromNetwork's answer): only for a default from current costs (basis 'cost') above the field's own
- * (`base7`, 5 TESTUSD), while the field shows exactly that default and the visitor has not typed. Not when the relayer's
+ * (`base7`, 100 TESTUSD), while the field shows exactly that default and the visitor has not typed. Not when the relayer's
  * maximum capped the default below what a landing needs (`need7` above `amount7`): "Set to 1000 because … needs about
  * 1500" would contradict itself, and the too-small refusal says the rest.
  */
@@ -162,6 +174,7 @@ export function phaseOf(title) {
     case 'Too small to land':
       return 1;
     case 'Recipient signs in this browser':
+    case 'Stopped before signing':
       return 2;
     case 'One transaction submitted':
       return 3;

@@ -161,6 +161,32 @@ try {
       const named = await page.evaluate(() => [...document.querySelectorAll('button, a[href], select, input, textarea')].filter((e) => e.offsetParent && !(e.textContent.trim() || e.getAttribute('aria-label') || e.getAttribute('title') || e.labels?.length)).map((e) => e.outerHTML.slice(0, 80)));
       assert.deepEqual(named, [], 'every visible control has a name');
     });
+    await check('the hero button brings the visitor to the first thing to press; no other button competes with it', async () => {
+      await page.click('#tab-circle');
+      await page.click('#hero-try');
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        const b = document.getElementById('send-rehearsal').getBoundingClientRect();
+        return { focus: document.activeElement?.id, seen: b.top >= 0 && b.bottom <= innerHeight, circle: document.getElementById('circle-land').offsetParent !== null, buttons: document.querySelectorAll('#top .btn').length };
+      });
+      assert.deepEqual(r, { focus: 'send-rehearsal', seen: true, circle: false, buttons: 2 });
+    });
+    await check('what is folded away opens for a link to it: the glossary, a term, the deployment, by click and by address', async () => {
+      const open = (id) => page.evaluate((k) => [...document.querySelectorAll('details[data-fold]')].find((d) => d.dataset.fold === k).open, id);
+      assert.deepEqual([await open('glossary'), await open('deployment')], [false, false]);
+      await page.evaluate(() => { location.hash = '#deployment'; });
+      await page.waitForTimeout(100);
+      assert.deepEqual([await open('glossary'), await open('deployment')], [false, true]);
+      const term = await page.evaluate(() => document.querySelector('.glossary [id^="g-"]').id);
+      await page.waitForTimeout(PACE_MS);
+      await page.goto(new URL('/#' + term, URL_).href, { waitUntil: 'networkidle' });
+      await page.reload({ waitUntil: 'networkidle' });
+      assert.equal(await open('glossary'), true);
+      // the scroll follows the fold's opening: a slow machine may still be on its way there
+      const inView = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.height > 0 && b.top < innerHeight && b.bottom > 0; };
+      await page.waitForFunction(inView, term, { timeout: 5000 }).catch(() => assert.fail('the term is in view'));
+      await page.goto(URL_, { waitUntil: 'networkidle' });
+    });
     /** The page is no wider than a phone at 320 and 360 px, in whatever state it is in. */
     const fitsPhones = async (what) => {
       for (const [w, h] of PHONES) {
@@ -220,8 +246,9 @@ try {
     });
     await check('the rehearsal amount follows current costs: raised, with why, when the relayer\'s landings say costs are up; a typed amount is kept', async () => {
       // the rehearsal relayer's landings as the tab reads them from public Horizon, answered here in the browser only:
-      // one landing that declared the health check's forecast for 2026-12-29 (~24.49 XLM, quoted 1.25 x that), which
-      // needs ~3.8 TESTUSD to arrive: twice that, rounded up to a multiple of 5, is 10
+      // one landing that declared 24.49 XLM (quoted 1.25 x that), and XLM at 2 USD in the config the tab reads: it
+      // needs 64.48 TESTUSD to arrive, and twice that, rounded up to a multiple of 5, is 130. (At XLM's price in
+      // December 2026 the field's own 100 covers twice the most a transaction can declare, so nothing raises it.)
       const { landingRecord } = await import('../../apps/relayer/test/fakes.mjs');
       const reh = (await (await fetch(new URL('/api/config', URL_), { signal: AbortSignal.timeout(10000) })).json()).instances.rehearsal;
       const body = JSON.stringify({ _embedded: { records: [landingRecord({ relayer: reh.relayer, contract: reh.contract, maxFee: 244_915_175n, ledger: 6_400_000 })] } });
@@ -260,16 +287,21 @@ try {
         served++;
         return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
       });
+      await page.route('**/api/config', async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        return route.fulfill({ response, json: { ...json, price: { ...json.price, xlmUsd: '2.0000000' } } });
+      });
       try {
         await page.waitForTimeout(PACE_MS);
         await page.reload({ waitUntil: 'networkidle' });
-        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '10' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-default').textContent), /^Set to 10 TESTUSD because testnet costs are up: by the relayer's recent landings, at least 3\.\d\d TESTUSD must arrive for a landing\.$/);
-        assert.match(await description(), /Set to 10 TESTUSD because testnet costs are up/, 'the note describes the field');
+        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
+        assert.match(await page.evaluate(() => document.getElementById('amount-default').textContent), /^Set to 130 TESTUSD because testnet costs are up: by the relayer's recent landings, at least 64\.48 TESTUSD must arrive for a landing\.$/);
+        assert.match(await description(), /Set to 130 TESTUSD because testnet costs are up/, 'the note describes the field');
         await page.selectOption('#lang-select', 'zh-TW');
         await page.waitForFunction(() => document.documentElement.lang === 'zh-TW');
         const zh = await page.evaluate(() => document.getElementById('amount-default').textContent);
-        assert.match(zh, /10 TESTUSD/);
+        assert.match(zh, /130 TESTUSD/);
         assert.doesNotMatch(zh, /\{|[A-Za-z]{3,} [A-Za-z]{3,}/, 'the note is redrawn in the new language');
         await page.selectOption('#lang-select', 'en');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
@@ -277,31 +309,31 @@ try {
         // the first try asks for the raised amount
         await page.click('#send-rehearsal');
         await page.waitForFunction(() => !document.getElementById('message-box').hidden && !document.getElementById('amount-echo').hidden, null, { timeout: 60000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])10\.00\s?TESTUSD/);
+        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])130\.00\s?TESTUSD/);
         // typing after the raise: the note goes, and a screen reader no longer hears it in the field's description
         delayMs = 0;
         await page.waitForTimeout(PACE_MS);
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '10' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
+        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
         await page.fill('#rehearsal-amount', '7');
         assert.doesNotMatch(await description(), /Set to|TESTUSD because/, 'the hidden note is not read as the field\'s description');
         assert.deepEqual(await field(), { value: '7', note: true, text: '' });
-        // the cursor is in the untouched field when the landings arrive: the field is not changed under it (Backspace
-        // and 20 give 20, not 120)
+        // the cursor is in the untouched field when the landings arrive: the field is not changed under it (three
+        // Backspaces and 20 give 20, not what is left of 130 and 20)
         let answered = await reloadSlow(3000);
-        await page.click('#rehearsal-amount'); // the cursor after the 5 (a click right of the text)
+        await page.click('#rehearsal-amount'); // the cursor after the 100 (a click right of the text)
         await answered();
-        assert.deepEqual(await field(), { value: '5', note: true, text: '' });
-        await page.keyboard.press('Backspace');
+        assert.deepEqual(await field(), { value: '100', note: true, text: '' });
+        for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
         await page.keyboard.type('20');
         assert.deepEqual(await field(), { value: '20', note: true, text: '' });
         // ...and once the cursor leaves the field untouched, the raised default goes in, with its note
         answered = await reloadSlow(3000);
         await page.focus('#rehearsal-amount');
         await answered();
-        assert.equal((await field()).value, '5', 'not while the cursor is in it');
+        assert.equal((await field()).value, '100', 'not while the cursor is in it');
         await page.focus('#send-rehearsal');
-        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '10' && !document.getElementById('amount-default').hidden, null, { timeout: 5000 });
+        await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 5000 });
         // the visitor types before the landings arrive: the typed amount stays, and no note claims otherwise
         answered = await reloadSlow(6000);
         await page.fill('#rehearsal-amount', '7');
@@ -321,13 +353,14 @@ try {
         assert.match(waiting, /^Checking current testnet costs for the amount…$/);
         assert.ok(waited >= 2500 && waited < 5000, `the message was asked for ${waited} ms after the click`);
         await page.waitForFunction(() => !document.getElementById('amount-echo').hidden, null, { timeout: 60000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])5\.00\s?TESTUSD/);
+        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])100\.00\s?TESTUSD/);
         await answered();
-        assert.deepEqual(await field(), { value: '5', note: true, text: '' }, 'an answer after the ask changes nothing');
+        assert.deepEqual(await field(), { value: '100', note: true, text: '' }, 'an answer after the ask changes nothing');
       } finally {
         await page.unroute(horizon);
+        await page.unroute('**/api/config');
       }
-      // back to what the network says (today: 5), for the checks after this one
+      // back to what the network says (today: 100), for the checks after this one
       await page.waitForTimeout(PACE_MS);
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForFunction(() => /\S/.test(document.getElementById('badge')?.textContent ?? ''), null, { timeout: 30000 });

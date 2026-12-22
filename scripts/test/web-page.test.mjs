@@ -10,9 +10,9 @@ import { join } from 'node:path';
 import { ROOT } from '../extend-ttl.mjs';
 import { IRIS_SANDBOX } from '../../packages/sdk/src/iris.mjs';
 import EN from '../../apps/web/i18n-en.mjs';
-import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, isTxHash, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
+import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
 import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
-import { rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
+import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
 
 const WEB = join(ROOT, 'apps/web');
 const HTML = readFileSync(join(WEB, 'index.html'), 'utf8');
@@ -93,8 +93,58 @@ test('index.html: no local paths, no other names or handles, and the publish-tim
 test('app.js: the three functions page.test.mjs runs are the published ones, byte for byte', () => {
   // These write the English that i18n.mjs (localizeText) renders in each language: if one changes, check its
   // sentences against i18n.mjs's patterns and the corpus in web-i18n.test.mjs, then update the hash here.
-  const want = { landMessage: '3bd0816bca29802e', askToSignAgain: 'aa21dbf252673bcf', footer: 'fbf18f7e5defa65f' };
+  const want = { landMessage: '61050fb2f51c0515', askToSignAgain: 'aa21dbf252673bcf', footer: 'fbf18f7e5defa65f' };
   for (const [name, h] of Object.entries(want)) assert.equal(createHash('sha256').update(fn(APP, name)).digest('hex').slice(0, 16), h, name);
+});
+
+test("app.js landMessage: the visitor's own stop (in the review or in the wallet) is a step of its own and a quiet status; anything else is a failure", async () => {
+  const run = async (e, before = []) => {
+    const drawn = [];
+    const statuses = [];
+    // page.mjs landFlow draws the quote, then stops
+    const landFlow = async ({ ui }) => {
+      for (const name of before) await ui[name]({ terms: {} });
+      throw e;
+    };
+    const step = (title, detail, kind = 'wait') => {
+      const own = { title, kind, detail };
+      drawn.push(own);
+      const update = (k, newTitle, ...rest) => {
+        Object.assign(own, { kind: k, title: newTitle ?? own.title, detail: rest.join('') });
+        update.settled = k !== 'wait';
+      };
+      update.settled = kind !== 'wait';
+      return update;
+    };
+    const scope = {
+      state: { busy: false, kp: null, config: {} }, updateButtons() {}, setStatus: (...a) => statuses.push(a), assetCode: () => 'TESTUSD', PINNED: { instances: { rehearsal: { asset: 'TESTUSD:G' } } },
+      step, landFlow, api() {}, askToSignAgain() {}, termsView: () => ['terms'], EXPOSED_WARNING: '', short: String, fmt7: String, link: () => '', $: () => ({}), showEffects() {}, neededArrival7: () => null,
+      refusalNote: () => '. Nothing was signed or released', refreshAccount: async () => {},
+    };
+    await new Function(...Object.keys(scope), `return (${fn(APP, 'landMessage')});`)(...Object.values(scope))({ instance: 'rehearsal' });
+    return { drawn, statuses };
+  };
+  for (const code of ['ReviewCancelled', 'WalletDeclined']) {
+    const { drawn, statuses } = await run(Object.assign(new Error('You said no'), { code }), ['quoting', 'quoted']);
+    assert.deepEqual(drawn.map((d) => [d.title, d.kind]), [['Relayer quotes the terms', 'ok'], ['Stopped before signing', 'skip']], 'the quote stays as it was');
+    assert.equal(drawn[1].detail, 'You said no. Nothing was signed or released');
+    assert.deepEqual(statuses.at(-1), ['You said no', 'muted']);
+    // the wallet is asked while its own step is open: that step says it
+    assert.deepEqual((await run(Object.assign(new Error('x'), { code }), ['quoting', 'quoted', 'signing'])).drawn.map((d) => d.title), ['Relayer quotes the terms', 'Stopped before signing']);
+  }
+  const { drawn, statuses } = await run(Object.assign(new Error('too much'), { code: 'AboveFeeLimit' }), ['quoting']);
+  assert.deepEqual([drawn.map((d) => d.kind), statuses.at(-1)], [['fail'], ['too much', 'bad']]);
+  assert.equal(phaseOf('Stopped before signing'), 2);
+  assert.equal(phasesAfter(phasesAfter(NO_PHASES, 1, 'ok'), 2, 'skip')[2], 'stopped');
+});
+
+test('app.js: what the demo works without is wired last and cannot stop it: the review, the limits, the wallet, the hero button', () => {
+  assert.match(fn(APP, 'start'), /wire\(\);\s*try \{\s*wireExtras\(\);\s*\} catch/);
+  assert.doesNotMatch(fn(APP, 'wire'), /review-|use-wallet|receipt-limits|hero-try/);
+  // the wallet's client is only looked at in the click that asks for it, and no key of its is kept
+  assert.equal(APP.match(/freighterApi/g).length, 1);
+  assert.match(fn(APP, 'useWallet'), /globalThis\.freighterApi/);
+  assert.doesNotMatch(fn(APP, 'useWallet'), /sessionStorage|localStorage|secret/);
 });
 
 test('app.js: visible text comes from the catalog; no English literal is drawn outside the fixed functions', () => {
@@ -188,17 +238,33 @@ test('ui-state: a decimal comma is the network\'s point (es, pt-BR keypads); a t
   assert.throws(() => rehearsalAmount6(normalizeAmount('1,000', 'en')));
 });
 
+test('ui-state limitText: a decimal comma is read in es and pt-BR; "1.000" there is asked again, never guessed', () => {
+  for (const l of ['es', 'pt-BR']) {
+    assert.deepEqual(limitText(' 4,5 ', l), { value: '4.5' });
+    assert.deepEqual(limitText('4.5', l), { value: '4.5' });
+    assert.deepEqual(limitText('0.244', l), { value: '0.244' }, 'a leading zero can only be a decimal');
+    for (const v of ['1.000', '12.500', '1.000.000']) assert.deepEqual(limitText(v, l), { ambiguous: v });
+    assert.deepEqual(limitText('1000', l), { value: '1000' });
+    assert.deepEqual(limitText('', l), { value: '' });
+  }
+  for (const l of ['en', 'zh-TW', 'zh-CN']) {
+    assert.deepEqual(limitText('1.000', l), { value: '1.000' });
+    assert.deepEqual(limitText('4,5', l), { value: '4,5' }, 'left for the SDK to refuse');
+  }
+});
+
 test('ui-state: after a too-small refusal the page suggests a comfortable amount and what it would leave, by the published formula', () => {
   // need 0.42 -> 1 (at least one token); need 0.8 -> 2 (twice, rounded up); capped at the relayer's maximum
   assert.equal(suggestRehearsal7(4_200_000n).amount7, 10_000_000n);
   assert.equal(suggestRehearsal7(8_000_000n).amount7, 20_000_000n);
   assert.equal(suggestRehearsal7(80_000_000n, null, 100_000_000n).amount7, 100_000_000n);
   assert.equal(suggestRehearsal7(120_000_000n, null, 100_000_000n), null, 'nothing to suggest above the maximum');
-  // fee = advance value + network fee + max(min 0.05, 2%): at 0.2 + 0.01 + 0.05 for a small arrival, 2 tokens keep 1.74
-  const b = { margin7: 500_000n, marginBps: 200, minFee7: 500_000n, fee7: 2_600_000n };
+  // fee = advance value + network fee + the flat 0.05: at 0.2 + 0.01 + 0.05, 2 tokens keep 1.74 and 10 keep 9.74
+  const b = { margin7: 500_000n, marginBps: 0, minFee7: 500_000n, fee7: 2_600_000n };
   assert.equal(suggestRehearsal7(8_000_000n, b).keep7, 20_000_000n - 2_600_000n);
-  // 10 tokens: the margin is 2% = 0.2, so the fee is 0.21 + 0.2
-  assert.equal(suggestRehearsal7(50_000_000n, b).keep7, 100_000_000n - (2_100_000n + 2_000_000n));
+  assert.equal(suggestRehearsal7(50_000_000n, b).keep7, 100_000_000n - 2_600_000n);
+  // a relayer that takes a share: the larger amount pays the larger share (2% of 10 is 0.2, over the 0.05)
+  assert.equal(suggestRehearsal7(50_000_000n, { ...b, marginBps: 200 }).keep7, 100_000_000n - (2_100_000n + 2_000_000n));
   assert.equal(cents7(17_400_000n), '1.74');
   assert.equal(cents7(19_997_400n), '2.00');
   assert.equal(stroops('2.5000000'), 25_000_000n);
@@ -206,11 +272,11 @@ test('ui-state: after a too-small refusal the page suggests a comfortable amount
 });
 
 test('ui-state amountFieldDefault: the default from current costs replaces only the page\'s own untouched default; a typed amount is never overwritten', () => {
-  const f = (o) => amountFieldDefault({ value: '5', shown: '5', typed: false, asked: false, suggested: '10', ...o });
-  assert.equal(f({}), '10', 'an untouched field takes the raised default');
-  assert.equal(f({ value: ' 5 ' }), '10');
-  assert.equal(f({ suggested: '5' }), null, 'today: nothing to change');
-  // whatever the visitor typed, even the same 5, stays
+  const f = (o) => amountFieldDefault({ value: '100', shown: '100', typed: false, asked: false, suggested: '130', ...o });
+  assert.equal(f({}), '130', 'an untouched field takes the raised default');
+  assert.equal(f({ value: ' 100 ' }), '130');
+  assert.equal(f({ suggested: '100' }), null, 'today: nothing to change');
+  // whatever the visitor typed, even the same 100, stays
   assert.equal(f({ typed: true }), null);
   assert.equal(f({ value: '7', typed: true }), null);
   assert.equal(f({ value: '', typed: true }), null, 'an emptied field stays empty (Send then asks for the default)');
@@ -222,34 +288,34 @@ test('ui-state amountFieldDefault: the default from current costs replaces only 
   // nothing usable to suggest
   for (const suggested of [null, undefined, '', '  ', 10]) assert.equal(f({ suggested }), null);
   // once applied, the page's own default is the new 'shown': a later, higher one may replace it while untouched
-  assert.equal(f({ value: '10', shown: '10', suggested: '20' }), '20');
-  // never while the cursor is in the field: the next key would land in the new value (5 -> 10, Backspace, 20 -> 120);
+  assert.equal(f({ value: '130', shown: '130', suggested: '200' }), '200');
+  // never while the cursor is in the field: the next key would land in the new value (100 -> 130, one Backspace, 5 -> 135);
   // the same untouched field takes it once the cursor has left
   assert.equal(f({ focused: true }), null);
-  assert.equal(f({ focused: false }), '10');
-  assert.equal(f({ focused: true, value: '10', shown: '10', suggested: '20' }), null);
+  assert.equal(f({ focused: false }), '130');
+  assert.equal(f({ focused: true, value: '130', shown: '130', suggested: '200' }), null);
 });
 
 test('ui-state raisedDefaultNote: the note says why only for a raised default the field shows untouched, and never at a cap below the need', () => {
-  const base7 = 50_000_000n;
-  // page.mjs rehearsalDefaultAmount's answers: today (5), the forecast for 12-29 (10), a cost past the relayer's maximum
-  const today = { amount: '5', amount7: 50_000_000n, basis: 'cost', need7: 2_352_150n };
-  const up = { amount: '10', amount7: 100_000_000n, basis: 'cost', need7: 37_616_653n };
+  const base7 = 1_000_000_000n;
+  // page.mjs rehearsalDefaultAmount's answers: today (100), a landing that needs more than 50 (130), a cost past the relayer's maximum
+  const today = { amount: '100', amount7: 1_000_000_000n, basis: 'cost', need7: 2_352_150n };
+  const up = { amount: '130', amount7: 1_300_000_000n, basis: 'cost', need7: 644_787_938n };
   const capped = { amount: '1000', amount7: 10_000_000_000n, basis: 'cost', need7: 15_000_000_000n };
-  const none = { amount: '5', amount7: 50_000_000n, basis: 'none', need7: null };
-  const n = (o) => raisedDefaultNote({ base7, value: '10', typed: false, d: up, ...o });
+  const none = { amount: '100', amount7: 1_000_000_000n, basis: 'none', need7: null };
+  const n = (o) => raisedDefaultNote({ base7, value: '130', typed: false, d: up, ...o });
   assert.equal(n({}), true, 'raised and shown: the note says why');
-  assert.equal(n({ value: ' 10 ' }), true);
-  assert.equal(n({ d: today, value: '5' }), false, 'today: nothing raised, no note');
-  assert.equal(n({ d: none, value: '5' }), false, 'no data: no note');
+  assert.equal(n({ value: ' 130 ' }), true);
+  assert.equal(n({ d: today, value: '100' }), false, 'today: nothing raised, no note');
+  assert.equal(n({ d: none, value: '100' }), false, 'no data: no note');
   assert.equal(n({ typed: true }), false, 'the visitor typed: the note no longer fits');
-  assert.equal(n({ value: '25' }), false, 'another amount in the field ("Send 25 instead"): no note');
+  assert.equal(n({ value: '250' }), false, 'another amount in the field ("Send 250 instead"): no note');
   assert.equal(n({ d: capped, value: '1000' }), false, 'capped below the need: no self-contradicting note');
   assert.equal(n({ d: { ...capped, need7: 6_000_000_000n }, value: '1000' }), true, 'capped but still above the need: the note is true');
-  for (const d of [null, undefined, { ...up, amount7: 100_000_000 }, { ...up, need7: '1' }]) assert.equal(n({ d }), false);
+  for (const d of [null, undefined, { ...up, amount7: 1_300_000_000 }, { ...up, need7: '1' }]) assert.equal(n({ d }), false);
 });
 
-test('app.js: typing marks the amount as the visitor\'s; the cost default goes through amountFieldDefault, waits for an untouched field, and falls back to 5', () => {
+test('app.js: typing marks the amount as the visitor\'s; the cost default goes through amountFieldDefault, waits for an untouched field, and falls back to its own default', () => {
   const wire = fn(APP, 'wire');
   assert.match(wire, /\$\('rehearsal-amount'\)\.addEventListener\('input', \(\) => \{\s*state\.amount\.typed = true;[^\n]*\n\s*hideAmountDefault\(\);/);
   const follow = fn(APP, 'followCosts');
@@ -280,7 +346,9 @@ test('app.js: typing marks the amount as the visitor\'s; the cost default goes t
   // only for a relayer whose config names the pinned deployment and is current
   assert.match(start, /if \(!state\.untrusted && !state\.stale\) state\.amount\.pending = followCosts\(\)\.catch\(\(\) => \{\}\);/);
   // the field's HTML default is the SDK's
-  assert.match(HTML, /<input id="rehearsal-amount"[^>]*\svalue="5"[^>]*aria-describedby="amount-error amount-range amount-default amount-hint"/);
+  const field = HTML.match(/<input id="rehearsal-amount"[^>]*>/)[0];
+  assert.equal(field.match(/\svalue="([^"]*)"/)[1], REHEARSAL_DEFAULT_AMOUNT);
+  assert.match(field, /aria-describedby="amount-error amount-range amount-default amount-hint"/);
   assert.match(HTML, /<p id="amount-default" class="hint" hidden><\/p>/);
 });
 
@@ -290,7 +358,7 @@ test('set-publish-urls: fills the links, drops the pending text, shows the linke
   const out = publish(HTML, { repo: 'https://github.com/tedinroc/grubstake/', live: 'https://grubstake-demo.pages.dev' });
   assert.equal(unpublished(out), false);
   assert.match(out, /git clone https:\/\/github\.com\/tedinroc\/grubstake\ncd grubstake\n/);
-  assert.match(out, /href="https:\/\/github\.com\/tedinroc\/grubstake\/blob\/main\/docs\/market\/arrivals\.md"/);
+  assert.match(out, /href="https:\/\/github\.com\/tedinroc\/grubstake\/blob\/main\/docs\/market\/README\.md"/);
   assert.match(out, /<meta property="og:url" content="https:\/\/grubstake-demo\.pages\.dev\/">/);
   assert.doesNotMatch(out, /data-publish="ready"[^>]*\shidden[\s>]/);
   assert.doesNotMatch(out, /run\.pending|why\.sourcePending/);
@@ -350,4 +418,24 @@ test('app.js: the footer says the relayer does not match only after it answered 
   assert.match(load, /await sleep\(wait \* 1000\)/);
   assert.match(fn(APP, 'start'), /state\.config = await loadConfig\(\);\s*if \(!state\.config\) return;/);
   for (const k of ['dep.unchecked', 'app.relayerRetry']) assert.ok(EN[k], k);
+});
+
+test('index.html: two buttons in the hero and a quiet link; the limits are optional and below the button; long reference parts are folded', () => {
+  const hero = HTML.slice(HTML.indexOf('<div class="hero'), HTML.indexOf('class="hero-steps') > 0 ? HTML.indexOf('class="hero-steps') : HTML.indexOf('<section', HTML.indexOf('<div class="hero')));
+  assert.equal([...hero.matchAll(/class="btn /g)].length, 2);
+  assert.match(hero, /<a id="hero-try"[^>]*href="#step-2"/);
+  assert.match(HTML, /REPO_URL\/blob\/main\/packages\/sdk\/README\.md"[^>]*data-publish="ready" hidden/);
+  for (const mode of ['rehearsal', 'circle']) {
+    const at = HTML.indexOf(`id="${mode}-limits"`);
+    assert.ok(at > HTML.indexOf('class="land-row"'), `${mode}: below the button`);
+    assert.doesNotMatch(HTML.slice(HTML.lastIndexOf('<details', at), HTML.indexOf('>', at)), / open/);
+    for (const id of ['min-net', 'max-fee']) assert.ok(HTML.includes(`id="${mode}-${id}"`), `${mode}-${id}`);
+  }
+  assert.doesNotMatch(HTML, /max-percent/);
+  for (const id of ['glossary', 'deployment']) {
+    assert.match(HTML, new RegExp(`<details class="fold" data-fold="${id}">`));
+    assert.match(HTML, new RegExp(`<(?:section|div)[^>]* id="${id}"|id="${id}"`));
+  }
+  // links the page itself makes to a part of it: each has its target
+  for (const m of HTML.matchAll(/href="#([^"]+)"/g)) assert.ok(HTML.includes(`id="${m[1]}"`), `#${m[1]}`);
 });

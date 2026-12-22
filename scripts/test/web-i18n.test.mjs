@@ -77,7 +77,7 @@ test('the rehearsal says plainly, in every language, that it is a test token and
 
 test('no English left in the translations (proper names, codes and the documented same-word entries aside)', () => {
   const KEEP = /\b(TESTUSD|USDC|XLM|CCTP|Circle|Stellar|Horizon|Base Sepolia|Sepolia|Iris|RPC|Wasm|CI|MIT|Friendbot|Node|npm|ci|run|demo|verify|git|clone|stellar-cli|Rust|MessageTransmitter|CctpForwarder|TokenMessengerV2|depositForBurnWithHook|mintAndForward|nonce|bind|land|relayer|ledger|hook|message|attestation|status|complete|destinationCaller|maxFee|minFinalityThreshold|approve|sha256|Fast Transfer|Cross-Chain Transfer Protocol|Ted Chen|tedinroc|Grubstake|stellar\.expert|sepolia\.basescan\.org|GitHub|Auth|InvalidAction|ExistingValue|AuthenticationError|SignerNotAttester|FeeExceedsArrival|BindMismatch|NonceAlreadyUsed|trustline entry is missing|signature has expired|local pin|UTC|USD|ETH)\b/g;
-  const SAME_OK = new Set(['how.exNetwork', 'how.exMargin', 'why.stat2Num', 'tl.submit.done', 'footer.relayer', 'gl.relayer', 'ev.colLedger', 'ev.colId', 'ev.colItem', 'how.realLabel', 'term.cctp', 'gl.cctp']);
+  const SAME_OK = new Set(['how.exNetwork', 'how.exMargin', 'tl.submit.done', 'footer.relayer', 'gl.relayer', 'ev.colLedger', 'ev.colId', 'ev.colItem', 'how.realLabel', 'term.cctp', 'gl.cctp']);
   const ENGLISH = /\b(the|and|of|to|is|are|was|your|you|with|this|that|from|which|what|when|nothing|signed|sent|arrives|landing|account|address|transfer)\b/gi;
   for (const l of I.LOCALES.filter((x) => x !== 'en')) {
     const c = CATALOGS[l];
@@ -171,14 +171,77 @@ test('termsRows: the same numbers as the SDK\'s termsLines, in the order a visit
   assert.equal(mine.covered, true);
 });
 
+test("termsRows: every basis of a network fee is worded in the page's own languages, and a flat service fee is not shown as 0%", () => {
+  const breakdown = { advanceValue7: '1920000', networkFeeStroops: '150000', networkFee7: '18000', margin7: '500000', marginBps: '0', minFee7: '500000', shortfall7: '0', price: { xlmUsd: '0.1200000', source: 'horizon-mainnet', fetchedAt: '2026-12-22T09:00:00Z' } };
+  const terms = { asset: 'TESTUSD:G', accountExists: false, arrival7: '1000000000', fee7: '2438000', net7: '997562000', xlmAdvance: '16000000', breakdown };
+  const parts = { recentCost: '136512', ceiling: '200000', simulationEstimate: '1091422', recordingDivisor: '8', fromRecording: '136428', hint: '140000', asked: '140000', inclusionFee: '100', diskReadPadFee: '223' };
+  for (const basis of ['recent', 'recording', 'limit', 'ceiling', 'simulation', 'hint', 'asked', 'floor']) {
+    const t = { ...terms, breakdown: { ...breakdown, networkFeeParts: { ...parts, basis } } };
+    const { rows } = I.termsRows(t, 'TESTUSD', { floor: 100000n, english: page.termsLines(t, 'TESTUSD', { floor: 100000n }) });
+    assert.ok(!JSON.stringify(rows.find(([key]) => key === 'terms.networkFee')).includes('"en"'), `basis ${basis} falls back to the SDK's English`);
+    for (const l of I.LOCALES) {
+      const tr = I.createT(CATALOGS[l], l);
+      const text = rows.map(([, d]) => I.flatten(tr.describe(d))).join(' | ');
+      assert.doesNotMatch(text, /(?<![\d.])0\s?%|\{[a-zA-Z.]+\}/, `${l} ${basis}: ${text}`);
+    }
+  }
+});
+
+test('termsRows: the fee in three parts that add up exactly, and the rent note only above 1 XLM of network fee', () => {
+  const b = { advanceValue7: '1920000', networkFeeStroops: '150000', networkFee7: '18000', margin7: '500000', marginBps: '0', minFee7: '500000', shortfall7: '0', price: { xlmUsd: '0.1200000', source: 'horizon-mainnet', fetchedAt: '2026-12-22T09:00:00Z' }, networkFeeParts: { basis: 'recent', recentCost: '120000' } };
+  const terms = { asset: 'TESTUSD:G', accountExists: false, arrival7: '1000000000', fee7: '2438000', net7: '997562000', xlmAdvance: '16000000', breakdown: b };
+  const r = I.termsRows(terms, 'TESTUSD', { floor: 100000n });
+  assert.deepEqual(r.split, [
+    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.192 TESTUSD' }],
+    [{ key: 'terms.networkFee', vars: undefined }, { key: 'receipt.part.network', vars: { value: '0.0018 TESTUSD', xlm: '0.015 XLM' } }],
+    [{ key: 'terms.margin', vars: undefined }, { amount: '0.05 TESTUSD' }],
+  ]);
+  assert.equal(BigInt(b.advanceValue7) + BigInt(b.margin7) + BigInt(b.networkFee7), BigInt(terms.fee7));
+  assert.equal(r.rent, null);
+  const fee = (stroops) => I.termsRows({ ...terms, breakdown: { ...b, networkFeeStroops: String(stroops) } }, 'TESTUSD', { floor: 100000n }).rent;
+  assert.equal(fee(10_000_000n), null);
+  assert.equal(fee(10_000_001n)?.key, 'receipt.rent');
+  // an address that has its account already gets no XLM: nothing to split
+  assert.equal(I.termsRows({ ...terms, accountExists: true, xlmAdvance: '0', fee7: '518000', net7: '999482000', breakdown: { ...b, advanceValue7: '0' } }, 'TESTUSD', { floor: 100000n }).split, null);
+});
+
+test('errors: a missed limit is said with both numbers and leads to its field; an open message is told to land now, or as soon as it can when it cannot; a stop and a timeout differ', () => {
+  const receipt = { net7: 997_562_000n, fee7: 2_438_000n, minNet7: 999_000_000n, limit7: 1_000_000n };
+  const make = (code, extra) => Object.assign(new Error(code), { code, released: 0, ...extra });
+  for (const l of I.LOCALES) {
+    const t = I.createT(CATALOGS[l], l);
+    const say = (e, ctx = {}) => {
+      const v = I.errorView(e, { t, instance: 'rehearsal', ...ctx });
+      return { ...v, text: I.flatten(t.describe(v.headline)), more: I.flatten(t.describe(v.next)) };
+    };
+    const low = say(make('BelowMinimum', { receipt }));
+    assert.match(low.text, /99\.7562 TESTUSD[\s\S]*99\.90 TESTUSD/, l);
+    const high = say(make('AboveFeeLimit', { receipt }));
+    assert.match(high.text, /0\.2438 TESTUSD[\s\S]*0\.10 TESTUSD/, l);
+    assert.deepEqual([low.action, high.action, low.more], ['changeLimit', 'changeLimit', '']);
+    const later = CATALOGS[l]['err.limitLater'];
+    assert.ok(low.text.endsWith(later), l);
+    const open = say(make('BelowMinimum', { receipt, exposed: true }));
+    assert.ok(!open.text.includes(later) && open.more === CATALOGS[l]['err.exposedNow'], l);
+    // what would meet the same refusal again says so, instead of "land it now"
+    for (const [code, extra] of [['NetworkFeeTooHigh'], ['ArrivalTooSmall'], ['RelayerLow'], ['Busy'], ['RateLimited'], ['LandingWouldFail', { retryAfterSec: 20 }]]) {
+      assert.equal(say(make(code, { ...extra, exposed: true })).more, CATALOGS[l]['err.exposedWait'], `${l} ${code}`);
+      assert.equal(say(make(code, extra)).more, '', `${l} ${code}: only for an open message`);
+    }
+    assert.notEqual(say(make('ReviewCancelled')).text, say(make('ReviewCancelled'), { reviewExpired: true }).text, l);
+    assert.match(say(make('LimitAmbiguous', { value: '1.000' })).text, /1\.000/);
+  }
+});
+
 test('errors: every code the relayer, the hosted demo\'s Worker and the SDK raise has a plain explanation, in every language, with nothing left in braces', () => {
   const files = [
     ...['server.mjs', 'upstream.mjs'].map((f) => join(ROOT, 'apps/relayer', f)),
     ...['index.js', 'edge.js'].map((f) => join(ROOT, 'deploy/cloudflare/worker/src', f)),
-    ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
+    ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs', 'wallet-signer.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
   ];
-  // never shown: mapped to another code, a re-quote question, or the operator endpoints' own (BadIp)
-  const INTERNAL = new Set(['UpstreamBudget', 'RpcRefused', 'Requote', 'BadIp']);
+  // never shown: mapped to another code, a re-quote question, the operator endpoints' own (BadIp), or a caller that
+  // names a limit the SDK does not know (Integration)
+  const INTERNAL = new Set(['UpstreamBudget', 'RpcRefused', 'Requote', 'BadIp', 'Integration']);
   const seen = new Set();
   for (const f of files) {
     let s;
@@ -187,7 +250,7 @@ test('errors: every code the relayer, the hosted demo\'s Worker and the SDK rais
     } catch {
       continue;
     }
-    for (const m of s.matchAll(/(?:code\b[^\n;]{0,40}?|Error\(\s*|Refusal\(\s*)'([A-Z][a-z]+(?:[A-Z][a-z0-9]*)*)'/g)) seen.add(m[1]);
+    for (const m of s.matchAll(/(?:code\b[^\n;]{0,40}?|Error\(\s*|Refusal\(\s*|\bstop\(\s*)'([A-Z][a-z]+(?:[A-Z][a-z0-9]*)*)'/g)) seen.add(m[1]);
   }
   for (const c of seen) if (!INTERNAL.has(c)) assert.ok(Object.hasOwn(I.ERROR_TABLE, c), `ERROR_TABLE has ${c}`);
   for (const l of I.LOCALES) {
