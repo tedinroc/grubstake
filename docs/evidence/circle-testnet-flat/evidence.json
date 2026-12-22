@@ -1,0 +1,192 @@
+{
+ "what": "Real Circle CCTP V2 transfer, Base Sepolia (domain 6) -> Stellar testnet (domain 27). One attested message, tried three times: Circle's forwarder alone, a landing with a changed fee, and a landing with the signed terms into an address with no account. The first Circle landing priced with the flat 0.05 service fee",
+ "burn": {
+  "chain": "Base Sepolia",
+  "tx": "0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806",
+  "explorer": "https://sepolia.basescan.org/tx/0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806",
+  "amount_usdc6": "5000000",
+  "finality": "standard (2000)",
+  "max_fee": 0,
+  "script": "scripts/burn-and-attest.mjs flat-1 <G> 5000000"
+ },
+ "attested_after_minutes": 20,
+ "message": {
+  "cctp_nonce": "7d6baef6b3e2e799de3709c4d862d41cd078ef8d0057c24b15691d0c320b7d08",
+  "minFinalityThreshold": 2000,
+  "finalityThresholdExecuted": 2000,
+  "amount6": "5000000",
+  "maxFee6": "0",
+  "feeExecuted6": "0",
+  "arrival7": "50000000",
+  "destinationCaller_is_forwarder": true,
+  "files": [
+   "message.hex",
+   "attestation.hex"
+  ]
+ },
+ "recipient": "GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5",
+ "recipient_absent_before_b0": {
+  "address": "GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5",
+  "url": "https://horizon-testnet.stellar.org/accounts/GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5",
+  "httpStatus": 404,
+  "title": "Resource Missing",
+  "checkedAt": "2026-12-22T10:33:38.973Z",
+  "horizonLedger": 6382392,
+  "attempts": 1
+ },
+ "landing_contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+ "circle_forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+ "relayer": "GCRF44GO4TXMYKHINMHLDJQYZU64W6V4RDKVKGFLFZDRJ7XOZRBBBSUY",
+ "relayer_note": "A fresh testnet account made by npm run demo, not the public demo's. The contract accepts any relayer the recipient signs for.",
+ "refusals_sent_by": "GC7F6ZPGY7G4UPNM2R7KAELFPZRRXSYULAFHN2TUVGKQUYWDRBUE2FBT",
+ "scripts": [
+  "scripts/evidence.mjs --only b0,r1",
+  "npm run demo",
+  "apps/relayer/e2e-circle.mjs flat-1 --min-keep 4.5 --max-fee 0.5"
+ ],
+ "steps": {
+  "b0": {
+   "hash": "dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370",
+   "ledger": 6382393,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "error": {
+     "contract": 13
+    },
+    "name": "TrustlineMissingError",
+    "text": "trustline entry is missing for account"
+   },
+   "errorChain": [
+    {
+     "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "trustline entry is missing for account"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "contract call failed"
+    },
+    {
+     "contract": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+     "error": {
+      "contract": 13
+     },
+     "name": "TrustlineMissingError",
+     "text": "escalating error to VM trap from failed host function call: call"
+    }
+   ],
+   "intended": "Circle's USDC SAC: trustline missing (#13), reached through the forwarder",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "r1": {
+   "hash": "1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268",
+   "ledger": 6382395,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268",
+   "submittedFee": "6400000",
+   "signedFee": "3200000",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+    "error": {
+     "auth": "invalid_action"
+    },
+    "name": "auth:invalid_action",
+    "text": "Unauthorized function call for address"
+   },
+   "errorChain": [
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "Unauthorized function call for address"
+    },
+    {
+     "contract": "CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "intended": "recipient auth does not match the submitted fee (Auth InvalidAction in require_auth_for_args)",
+   "asIntended": true,
+   "recipientExistsAfter": false
+  },
+  "ok": {
+   "hash": "a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6",
+   "ledger": 6382399,
+   "status": "SUCCESS",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6",
+   "landed": {
+    "account_created": true,
+    "fee": "3190285",
+    "minted": "50000000",
+    "recipient": "GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5",
+    "xlm": "16000000"
+   }
+  }
+ },
+ "recipient_limits": {
+  "least_kept7": "45000000",
+  "highest_fee7": "5000000"
+ },
+ "signatures": 1,
+ "quote": {
+  "policy": {
+   "service_fee7": "500000",
+   "bps": "0"
+  },
+  "price": {
+   "xlmUsd": "0.1110449",
+   "source": "horizon-mainnet",
+   "fetchedAt": "2026-12-22T10:33:07.630Z",
+   "label": "midpoint of the best bid and ask on the Stellar mainnet order book, XLM against Circle USDC"
+  },
+  "xlmAdvance7": "16000000",
+  "advanceValue7": "1776719",
+  "networkFeeStroops": "8226988",
+  "networkFeeParts": {
+   "minResourceFee": "54846312",
+   "bufferPercent": "120",
+   "bufferedResourceFee": "65815575",
+   "inclusionFee": "100",
+   "diskReadPadBytes": "1024",
+   "diskReadPadFee": "223",
+   "simulationEstimate": "65815898",
+   "floor": "150000",
+   "recentCost": "0",
+   "recentSource": null,
+   "recentPercent": "125",
+   "fromRecent": "0",
+   "recordingDivisor": "8",
+   "fromRecording": "8226988",
+   "ceiling": "300000",
+   "basis": "recording"
+  },
+  "networkFee7": "913566",
+  "service7": "500000",
+  "fee7": "3190285",
+  "keep7": "46809715"
+ },
+ "network_fee": {
+  "declared_stroops": "6754113",
+  "charged_stroops": "5872860",
+  "measured_by_the_recipient_stroops": "6754113"
+ },
+ "seconds_from_b0_to_landing": 30
+}

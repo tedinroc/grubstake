@@ -63,5 +63,15 @@
     "r4_failed": "a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123",
     "ledgers": "6335828-6335844",
     "files": "docs/evidence/circle-testnet-2/"
+  },
+  "circle_evidence_flat": {
+    "burn_base_sepolia": "0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806",
+    "recipient": "GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5",
+    "relayer3": "GCRF44GO4TXMYKHINMHLDJQYZU64W6V4RDKVKGFLFZDRJ7XOZRBBBSUY",
+    "b0_failed": "dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370",
+    "r1_failed": "1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268",
+    "landing": "a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6",
+    "ledgers": "6382393-6382399",
+    "files": "docs/evidence/circle-testnet-flat/"
   }
 }
