@@ -8,7 +8,7 @@
 // signature as quoted above its measurement, the relayer re-quotes lower on the measurement, and the
 // tab signs, measures and submits again.
 //
-//   node apps/relayer/e2e-lower-requote.mjs [seeded max_fee, default 600000] [amount, default 5]
+//   node apps/relayer/e2e-lower-requote.mjs [seeded max_fee, default 600000] [amount, default 100]
 //
 // Rehearsal instance only (TESTUSD and the mock forwarder). Sends at most one transaction (each
 // session is single-use); the relayer is stopped before this exits.
@@ -18,7 +18,7 @@ import { RPC_TESTNET, startRelayer } from './server.mjs';
 import { rehearsalLanding } from './e2e-rehearsal.mjs';
 
 const seeded = BigInt(process.argv[2] ?? '600000');
-const amount = process.argv[3] ?? '5';
+const amount = process.argv[3] ?? '100';
 const log = (...m) => console.error(new Date().toISOString().slice(11, 19), ...m);
 const lines = [];
 const r = await startRelayer({ env: { ...process.env, PORT: '0', HOST: '127.0.0.1' }, log: (m) => (lines.push(m), log(`[relayer] ${m}`)) });

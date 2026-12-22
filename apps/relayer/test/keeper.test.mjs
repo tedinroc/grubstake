@@ -277,8 +277,8 @@ test('the keeper: a visitor who arrives while it asks for its message goes first
   assert.equal(st.lands, 1);
   assert.deepEqual([k.status().lastResult.outcome, k.status().lastResult.reason, k.status().consecutiveFailures, k.status().backoffUntil], ['skipped', 'visitor-arrived', 0, null]);
   assert.equal(st.timers[0].ms, 10 * MIN);
-  // the relayer draining (503 restarting: nothing signed or sent) is a skip too
-  const busy = fakeKeeper({ land: async () => Promise.reject(Object.assign(new Error('the relayer is restarting: nothing was signed or sent; try again in 5s'), { status: 503, code: 'Busy', limit: 'restarting', sent: false })) });
+  // the relayer draining (503 restarting: no relayer transaction signed or submitted) is a skip too
+  const busy = fakeKeeper({ land: async () => Promise.reject(Object.assign(new Error('the relayer is restarting and did not sign or submit a transaction. Try again in 5s'), { status: 503, code: 'Busy', limit: 'restarting', sent: false })) });
   busy.k.start();
   await busy.st.tick();
   assert.deepEqual([busy.k.status().lastResult.reason, busy.k.status().consecutiveFailures, busy.st.timers[0].ms], ['draining', 0, 10 * MIN]);
@@ -692,7 +692,7 @@ for (const trustProxy of ['0', '1']) {
     }
     assert.deepEqual([h.body.keeper.enabled, h.body.keeper.idleMin, h.body.keeper.lastResult.outcome, h.body.keeper.lastResult.hash], [true, 150, 'landed', s.lastResult.hash]);
     assert.doesNotMatch(JSON.stringify(h.body), /\b[GS][A-Z2-7]{55}\b/);
-    assert.ok(logs.some((m) => /^keeper: landed [0-9a-f]{64} in ledger \d+ \(5 TESTUSD; 1 signature\)$/.test(m)), logs.join('\n'));
+    assert.ok(logs.some((m) => /^keeper: landed [0-9a-f]{64} in ledger \d+ \(100 TESTUSD; 1 signature\)$/.test(m)), logs.join('\n'));
     assert.ok(!logs.some((m) => /\bS[A-Z2-7]{55}\b/.test(m)), 'no secret in the log');
     // its requests are tagged in the request log, without the throwaway recipient's address
     assert.ok(logs.some((m) => /^keeper GET \/api\/account\/G… 200 \d+ms$/.test(m)), logs.join('\n'));

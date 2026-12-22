@@ -66,7 +66,7 @@ const withRelayers = (pinned, circle, rehearsal = circle) =>
   });
 const PINNED = withRelayers(REAL_PINNED, RELAYER);
 const NONCE = '6b'.repeat(32);
-const POLICY = { min7: '500000', bps: '200', networkFeeFloorStroops: '150000', maxDownRequotes: 1 };
+const POLICY = { min7: '500000', bps: '0', networkFeeFloorStroops: '150000', maxDownRequotes: 1 };
 const FWD = PINNED.instances.circle.forwarderHex;
 const json = (o) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
 const REAL_DEPLOYMENTS = JSON.parse(readFileSync(new URL('../../../deployments/testnet.json', import.meta.url), 'utf8'));
@@ -134,11 +134,10 @@ function entryFor({ contract, token, fee, xlm, bind = NONCE, relayer = RELAYER }
  * recording simulation of `minResourceFee`, the floor and a recent cost (and ceiling). `entry`
  * overrides the entry's terms (what a hostile relayer would put in the entry to sign).
  */
-function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 150_000n, recentCost = 0n, recentSource = 'landing', ceiling = null, hint = null, asked = null, session = 'abc', entry = {} } = {}) {
+function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 150_000n, recentCost = 0n, recentSource = 'landing', ceiling = null, hint = null, asked = null, xlm = 16_000_000n, session = 'abc', entry = {} } = {}) {
   const inst = PINNED.instances[instance];
-  const xlm = 16_000_000n;
   const nf = quoteNetworkFee({ minResourceFee, floor, recentCost, recentSource, ceiling, hint, asked });
-  const q = quoteFee({ arrival7: m.parsed.arrival7, xlmAdvance7: xlm, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 200n, minFee7: 500_000n });
+  const q = quoteFee({ arrival7: m.parsed.arrival7, xlmAdvance7: xlm, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n });
   return json({
     session,
     instance,
@@ -165,7 +164,7 @@ function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 
         networkFeeParts: nf.parts,
         networkFee7: q.breakdown.networkFee7,
         margin7: q.breakdown.margin7,
-        marginBps: 200n,
+        marginBps: 0n,
         minFee7: 500_000n,
         shortfall7: q.shortfall7,
       },
@@ -208,11 +207,11 @@ test('trustConfig: an honest relayer is trusted; one naming another relayer or o
   assert.equal(trustConfig(config(), REAL_PINNED).untrusted, true); // the published page pins the real relayer
   // a relayer process older than the page: no price, or a fee policy without the network-fee floor
   assert.equal(trustConfig({ ...config(), price: undefined }, PINNED).stale, true);
-  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '200', publishedNetworkFeeStroops: '200000' } }, PINNED).stale, true);
+  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '0', publishedNetworkFeeStroops: '200000' } }, PINNED).stale, true);
   // ...or one that cannot re-quote lower when this tab measures less than it quoted
-  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '200', networkFeeFloorStroops: '150000' } }, PINNED).stale, true);
+  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '0', networkFeeFloorStroops: '150000' } }, PINNED).stale, true);
   // ...or one with the lower re-quote but no network-fee floor: stale for the same reason as the first
-  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '200', maxDownRequotes: 1 } }, PINNED).stale, true);
+  assert.equal(trustConfig({ ...config(), feePolicy: { min7: '500000', bps: '0', maxDownRequotes: 1 } }, PINNED).stale, true);
   assert.equal(trustConfig(config(), PINNED).stale, false);
 });
 
@@ -230,65 +229,79 @@ test('hookHexFor: the forwarder hook for this address; the landing contracts are
 const sha256hex = (b) => createHash('sha256').update(b).digest('hex');
 
 test('rehearsalAmount6: what the visitor typed, the default when empty, at most 6 decimals', () => {
-  assert.equal(REHEARSAL_DEFAULT_AMOUNT, '5');
-  assert.deepEqual(['', '  ', '5', '12.5', '0.2438', '1000'].map(rehearsalAmount6), [5_000_000n, 5_000_000n, 5_000_000n, 12_500_000n, 243_800n, 1_000_000_000n]);
+  assert.equal(REHEARSAL_DEFAULT_AMOUNT, '100');
+  assert.deepEqual(['', '  ', '5', '12.5', '0.2438', '1000'].map(rehearsalAmount6), [100_000_000n, 100_000_000n, 5_000_000n, 12_500_000n, 243_800n, 1_000_000_000n]);
   for (const bad of ['-1', '1e3', '0.1234567', 'five', '1.']) assert.throws(() => rehearsalAmount6(bad), /at most 6 decimals/, bad);
 });
 
 // ---------------------------------------------------------------- the rehearsal amount the page offers (current costs)
 
-/** The relayer's published fee policy and maximum, and the XLM price, as the live /api/config gave them on 2026-12-21. */
+/** The relayer's published fee policy and maximum, and the XLM price, as the live /api/config gave them on 2026-12-21 (with the flat service fee of 2026-12-22). */
 const COSTS = Object.freeze({ feePolicy: { ...POLICY, recentCostPercent: '125' }, price: { xlmUsd: '0.1144343' }, maxAmount6: '1000000000', floor: 150_000n });
+/** The same with XLM at 2.00 USD: at December's price no cost a transaction can declare raises the default. */
+const DEAR = Object.freeze({ ...COSTS, price: { xlmUsd: '2' } });
 
-test("rehearsalDefaultAmount: today's low cost keeps the field's 5", () => {
+test("rehearsalDefaultAmount: at the current XLM price every cost a transaction can declare keeps the field's 100", () => {
   assert.deepEqual([REHEARSAL_DEFAULT_STEP7, REHEARSAL_DEFAULT_MARGIN], [50_000_000n, 2n]);
   // the rehearsal relayer's highest declared fee among its last 10 landings on 2026-12-21 (testnet-health): 148,211 stroops;
-  // quoted 1.25 x that; advance 1.6 XLM at 0.1144343; margin max(0.05, 2%): 0.235215 must arrive, twice is 0.47 -> 5
+  // quoted 1.25 x that; advance 1.6 XLM at 0.1144343; the flat 0.05: 0.235215 must arrive, twice is 0.47 -> 100
   const d = rehearsalDefaultAmount({ ...COSTS, highest: 148_211n });
-  assert.deepEqual(d, { amount: '5', amount7: 50_000_000n, basis: 'cost', need7: 2_352_150n, networkFeeStroops: 185_264n, highest: 148_211n, why: null });
-  assert.equal(rehearsalAmount6(d.amount), 5_000_000n, 'what the field shows is what rehearsalAmount6 reads');
+  assert.deepEqual(d, { amount: '100', amount7: 1_000_000_000n, basis: 'cost', need7: 2_352_150n, networkFeeStroops: 185_264n, highest: 148_211n, why: null });
+  assert.equal(rehearsalAmount6(d.amount), 100_000_000n, 'what the field shows is what rehearsalAmount6 reads');
+  // testnet-health's forecasts of 2026-12-21: ~30.6 XLM quoted needs 3.7364320, ~70.5 XLM needs 8.2995161; and the most
+  // the fee field holds, 429.4967295 XLM quoted, needs 49.3822525: 100 is still twice that
+  for (const [highest, networkFeeStroops, need7] of [
+    [244_915_175n, 306_143_969n, 37_364_320n],
+    [563_916_319n, 704_895_399n, 82_995_161n],
+    [3_435_973_836n, 4_294_967_295n, 493_822_525n],
+    [4_294_967_295n, 4_294_967_295n, 493_822_525n], // 1.25 x this would be more than a transaction can declare
+  ]) {
+    const at = rehearsalDefaultAmount({ ...COSTS, highest });
+    assert.deepEqual([at.amount, at.need7, at.networkFeeStroops], ['100', need7, networkFeeStroops]);
+    assert.ok(at.amount7 >= REHEARSAL_DEFAULT_MARGIN * at.need7);
+  }
   // a cheaper history than the floor: the relayer never quotes below it
   assert.equal(rehearsalDefaultAmount({ ...COSTS, highest: 1_000n }).networkFeeStroops, 150_000n);
-  assert.equal(rehearsalDefaultAmount({ ...COSTS, highest: 1_000n }).amount, '5');
+  assert.equal(rehearsalDefaultAmount({ ...COSTS, highest: 1_000n }).amount, '100');
 });
 
-test('rehearsalDefaultAmount: the forecast cost raises it above twice the need, to a multiple of 5', () => {
-  // testnet-health's forecast for 2026-12-29: a landing quoted ~30.6143968 XLM (1.25 x ~24.49 XLM declared) needs ~3.7617
-  const week1 = rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n });
-  assert.deepEqual([week1.amount, week1.amount7, week1.need7, week1.networkFeeStroops, week1.basis], ['10', 100_000_000n, 37_616_653n, 306_143_969n, 'cost']);
-  // and a week later: ~70.49 XLM quoted, ~8.4179 needed -> 20
-  const week2 = rehearsalDefaultAmount({ ...COSTS, highest: 563_916_319n });
-  assert.deepEqual([week2.amount, week2.need7], ['20', 84_178_735n]);
+test('rehearsalDefaultAmount: a need above 50 raises it to twice the need, to a multiple of 5', () => {
+  // XLM at 2.00: a landing quoted ~30.6143969 XLM needs 3.2 + 61.2287938 + 0.05 = 64.4787938, twice is 128.96 -> 130
+  const week1 = rehearsalDefaultAmount({ ...DEAR, highest: 244_915_175n });
+  assert.deepEqual([week1.amount, week1.amount7, week1.need7, week1.networkFeeStroops, week1.basis], ['130', 1_300_000_000n, 644_787_938n, 306_143_969n, 'cost']);
+  // ~70.49 XLM quoted: 144.2290798 needed, twice is 288.46 -> 290
+  const week2 = rehearsalDefaultAmount({ ...DEAR, highest: 563_916_319n });
+  assert.deepEqual([week2.amount, week2.need7], ['290', 1_442_290_798n]);
   for (const d of [week1, week2]) {
     assert.ok(d.amount7 >= REHEARSAL_DEFAULT_MARGIN * d.need7, 'at least twice what a landing needs');
     assert.ok(d.amount7 - REHEARSAL_DEFAULT_MARGIN * d.need7 < REHEARSAL_DEFAULT_STEP7, 'rounded up to the next multiple of 5, no further');
     assert.equal(d.amount7 % REHEARSAL_DEFAULT_STEP7, 0n);
   }
-  // exactly 2.5 needed: 5 (twice is 5 on the dot); one unit more: 10
+  // exactly 50 needed: 100 (twice is 100 on the dot); a little more: 105
   const exact = (need7) => {
     for (let h = 0n, step = 1n << 40n; step > 0n; step >>= 1n) {
-      if (rehearsalDefaultAmount({ ...COSTS, highest: h + step }).need7 <= need7) h += step;
-      if (step === 1n) return rehearsalDefaultAmount({ ...COSTS, highest: h });
+      if (rehearsalDefaultAmount({ ...DEAR, highest: h + step }).need7 <= need7) h += step;
+      if (step === 1n) return rehearsalDefaultAmount({ ...DEAR, highest: h });
     }
   };
-  const at = exact(25_000_000n);
-  assert.ok(at.need7 <= 25_000_000n && at.amount === '5', `${at.need7} -> ${at.amount}`);
-  const above = rehearsalDefaultAmount({ ...COSTS, highest: at.highest + 100n });
-  assert.ok(above.need7 > 25_000_000n && above.amount === '10', `${above.need7} -> ${above.amount}`);
+  const at = exact(500_000_000n);
+  assert.ok(at.need7 <= 500_000_000n && at.need7 > 499_999_990n && at.amount === '100', `${at.need7} -> ${at.amount}`);
+  const above = rehearsalDefaultAmount({ ...DEAR, highest: at.highest + 100n });
+  assert.ok(above.need7 > 500_000_000n && above.amount === '105', `${above.need7} -> ${above.amount}`);
   // a higher published multiplier is the relayer's own quote: followed; a lower one never lowers the page's 1.25
   assert.equal(rehearsalDefaultAmount({ ...COSTS, highest: 1_000_000n, feePolicy: { ...COSTS.feePolicy, recentCostPercent: '300' } }).networkFeeStroops, 3_000_000n);
   assert.equal(rehearsalDefaultAmount({ ...COSTS, highest: 1_000_000n, feePolicy: { ...COSTS.feePolicy, recentCostPercent: '50' } }).networkFeeStroops, 1_250_000n);
 });
 
-test("rehearsalDefaultAmount: no data, or data it cannot use, keeps the field's 5", () => {
+test("rehearsalDefaultAmount: no data, or data it cannot use, keeps the field's 100", () => {
   const five = (d, why) => {
-    assert.deepEqual([d.amount, d.amount7, d.basis, d.need7], ['5', 50_000_000n, 'none', null]);
+    assert.deepEqual([d.amount, d.amount7, d.basis, d.need7], ['100', 1_000_000_000n, 'none', null]);
     assert.match(d.why, why);
   };
   five(rehearsalDefaultAmount(), /no landing/);
   five(rehearsalDefaultAmount({ ...COSTS, highest: null }), /no landing/);
   five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, feePolicy: null }), /fee policy/);
-  five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, feePolicy: { bps: '200' } }), /fee policy/);
+  five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, feePolicy: { bps: '0' } }), /fee policy/);
   five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, price: null }), /XLM price/);
   five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, price: { xlmUsd: 0.11 } }), /XLM price/);
   five(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, price: { xlmUsd: '0.1e1' } }), /cannot be used/);
@@ -299,10 +312,11 @@ test("rehearsalDefaultAmount: no data, or data it cannot use, keeps the field's 
 });
 
 test("rehearsalDefaultAmount: never above the relayer's maximum", () => {
-  // the forecast's 10, with a maximum of 8: 8 (still above the 3.76 needed)
+  // the field's 100, with a maximum of 8: 8 (still above the 3.74 needed)
   assert.deepEqual(Object.values(rehearsalDefaultAmount({ ...COSTS, highest: 244_915_175n, maxAmount6: '8000000' })).slice(0, 3), ['8', 80_000_000n, 'cost']);
-  // a cost above everything the relayer takes: its maximum (that rehearsal is refused before signing, with the amount needed)
-  const huge = rehearsalDefaultAmount({ ...COSTS, highest: 10_000_000_000_000n });
+  // a cost above everything the relayer takes (the most a transaction can declare, with XLM at 3 USD: 1,293.34): its
+  // maximum (that rehearsal is refused before signing, with the amount needed)
+  const huge = rehearsalDefaultAmount({ ...COSTS, highest: 4_294_967_295n, price: { xlmUsd: '3' } });
   assert.deepEqual([huge.amount, huge.amount7], ['1000', 10_000_000_000n]);
   assert.ok(huge.need7 > huge.amount7);
   // a fractional maximum is shown as the field takes it
@@ -310,32 +324,32 @@ test("rehearsalDefaultAmount: never above the relayer's maximum", () => {
 });
 
 test("rehearsalDefaultFromNetwork: the pinned rehearsal relayer's landings on Horizon, with the trusted config's policy, price and maximum", async () => {
-  const cfg = () => ({ ...config(), feePolicy: { ...POLICY, recentCostPercent: '125' }, price: { xlmUsd: '0.1144343', source: 'horizon-mainnet' }, rehearsal: { defaultAmount6: '5000000', minAmount6: '100000', maxAmount6: '1000000000' } });
-  // today: the rehearsal relayer's real landings of 2026-12-19/20 -> 5
+  const cfg = (xlmUsd = '0.1144343') => ({ ...config(), feePolicy: { ...POLICY, recentCostPercent: '125' }, price: { xlmUsd, source: 'horizon-mainnet' }, rehearsal: { defaultAmount6: '100000000', minAmount6: '100000', maxAmount6: '1000000000' } });
+  // today: the rehearsal relayer's real landings of 2026-12-19/20 -> 100
   const today = horizonWith(REAL_HISTORY);
   const d = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), fetchImpl: today.fetchImpl });
-  assert.deepEqual([d.amount, d.basis, d.highest, d.landings], ['5', 'cost', 136_039n, 7]);
+  assert.deepEqual([d.amount, d.basis, d.highest, d.landings], ['100', 'cost', 136_039n, 7]);
   for (const url of today.calls) assert.ok(url.startsWith(`${HORIZON_BY_NETWORK.testnet}/accounts/${RELAYER}/transactions?order=desc&limit=100`), url);
-  // costs up (the forecast for 2026-12-29 in the newest landing; the Circle contract's landings do not count) -> 10
+  // costs and the XLM price up (the forecast of a week in the newest landing; the Circle contract's landings do not count) -> 130
   const up = horizonWith({ rehearsal: [244_915_175, ...REAL_HISTORY.rehearsal], circle: [4_000_000_000] });
-  const u = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), fetchImpl: up.fetchImpl });
-  assert.deepEqual([u.amount, u.amount7, u.need7, u.landings], ['10', 100_000_000n, 37_616_653n, 8]);
+  const u = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg('2'), fetchImpl: up.fetchImpl });
+  assert.deepEqual([u.amount, u.amount7, u.need7, u.landings], ['130', 1_300_000_000n, 644_787_938n, 8]);
   // only the last 10 landings: an expensive one 11 back no longer counts
   const old = horizonWith({ rehearsal: [...Array(10).fill(140_000), 563_916_319] });
-  assert.equal((await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), fetchImpl: old.fetchImpl })).amount, '5');
+  assert.equal((await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg('2'), fetchImpl: old.fetchImpl })).amount, '100');
   // the relayer's own (rehearsal) account when the deployment names one per instance
   const OWN = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(14)).publicKey();
   const split = withRelayers(REAL_PINNED, RELAYER, OWN);
   const own = horizonWith({ rehearsal: [563_916_319] }, { relayer: OWN });
-  const splitCfg = { ...cfg(), instances: { ...cfg().instances, rehearsal: { ...cfg().instances.rehearsal, relayer: OWN } } };
-  assert.equal((await rehearsalDefaultFromNetwork({ pinned: split, config: splitCfg, fetchImpl: own.fetchImpl })).amount, '20');
+  const splitCfg = { ...cfg('2'), instances: { ...cfg().instances, rehearsal: { ...cfg().instances.rehearsal, relayer: OWN } } };
+  assert.equal((await rehearsalDefaultFromNetwork({ pinned: split, config: splitCfg, fetchImpl: own.fetchImpl })).amount, '290');
 });
 
-test("rehearsalDefaultFromNetwork: no landings, Horizon down, or a config it cannot trust: the field's 5, and why", async () => {
+test("rehearsalDefaultFromNetwork: no landings, Horizon down, or a config it cannot trust: the field's 100, and why", async () => {
   const cfg = { ...config(), rehearsal: { maxAmount6: '1000000000' } };
   const five = async (args, why, landings = 0) => {
     const d = await rehearsalDefaultFromNetwork({ pinned: PINNED, ...args });
-    assert.deepEqual([d.amount, d.amount7, d.basis, d.landings], ['5', 50_000_000n, 'none', landings]);
+    assert.deepEqual([d.amount, d.amount7, d.basis, d.landings], ['100', 1_000_000_000n, 'none', landings]);
     assert.match(d.why, why);
     return d;
   };
@@ -352,12 +366,12 @@ test("rehearsalDefaultFromNetwork: no landings, Horizon down, or a config it can
   await five({ config: { ...cfg, price: undefined }, fetchImpl: h.fetchImpl }, /predates/);
   await five({ config: null, fetchImpl: h.fetchImpl }, /config/);
   assert.deepEqual(h.calls, []);
-  // a trusted config without a maximum: 5 (the landing was read)
+  // a trusted config without a maximum: 100 (the landing was read)
   await five({ config: config(), fetchImpl: h.fetchImpl }, /maximum/, 1);
 });
 
-test('readRehearsalLandings and a read started before the config: the same answer, read once; its failure keeps the 5', async () => {
-  const cfg = () => ({ ...config(), feePolicy: { ...POLICY, recentCostPercent: '125' }, price: { xlmUsd: '0.1144343', source: 'horizon-mainnet' }, rehearsal: { maxAmount6: '1000000000' } });
+test('readRehearsalLandings and a read started before the config: the same answer, read once; its failure keeps the 100', async () => {
+  const cfg = () => ({ ...config(), feePolicy: { ...POLICY, recentCostPercent: '125' }, price: { xlmUsd: '2', source: 'horizon-mainnet' }, rehearsal: { maxAmount6: '1000000000' } });
   // the page starts the read with the pin alone (before /api/config answers): the rehearsal contract's landings only
   const up = horizonWith({ rehearsal: [244_915_175, ...REAL_HISTORY.rehearsal], circle: [4_000_000_000] });
   const started = readRehearsalLandings({ pinned: PINNED, fetchImpl: up.fetchImpl });
@@ -367,22 +381,22 @@ test('readRehearsalLandings and a read started before the config: the same answe
   assert.ok(calls >= 1);
   // the default from that read: what reading it then gives, and Horizon is not asked again
   const d = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), fetchImpl: () => assert.fail('no second read'), landings: started });
-  assert.deepEqual([d.amount, d.amount7, d.need7, d.landings], ['10', 100_000_000n, 37_616_653n, 8]);
+  assert.deepEqual([d.amount, d.amount7, d.need7, d.landings], ['130', 1_300_000_000n, 644_787_938n, 8]);
   assert.equal(up.calls.length, calls);
   const again = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), fetchImpl: horizonWith({ rehearsal: [244_915_175, ...REAL_HISTORY.rehearsal] }).fetchImpl });
   assert.deepEqual([again.amount, again.need7], [d.amount, d.need7]);
-  // a read that failed, or answered something that is not a list of landings: the field's 5, with why
+  // a read that failed, or answered something that is not a list of landings: the field's 100, with why
   const failed = Promise.reject(new Error('Horizon answered 503'));
   failed.catch(() => {});
   const f = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), landings: failed });
-  assert.deepEqual([f.amount, f.basis, f.landings], ['5', 'none', 0]);
+  assert.deepEqual([f.amount, f.basis, f.landings], ['100', 'none', 0]);
   assert.match(f.why, /could not be read from Horizon in this tab \(Horizon answered 503\)/);
   assert.match((await rehearsalDefaultFromNetwork({ pinned: PINNED, config: cfg(), landings: Promise.resolve({}) })).why, /no list of landings/);
   // a config the page does not trust: the started read is not used (nothing it says is trusted with that config)
   let used = false;
   const watched = { then: (ok) => ((used = true), ok(list)) };
   const u = await rehearsalDefaultFromNetwork({ pinned: PINNED, config: { ...cfg(), price: undefined }, landings: watched });
-  assert.deepEqual([u.amount, u.basis, used], ['5', 'none', false]);
+  assert.deepEqual([u.amount, u.basis, used], ['100', 'none', false]);
 });
 
 test('rehearsalMessageFor and circleMessageFor: only messages for this tab, routed through the pinned forwarder', () => {
@@ -698,7 +712,12 @@ test('termsLines: each line of the quote, with why the network fee is what it is
   assert.equal(rows.Arrives, `${fmt7(m.parsed.arrival7)} USDC`);
   assert.match(rows['Network fee'], /^0\.015 XLM paid by the relayer, worth 0\.0018 USDC; the published floor of 0\.015 XLM; the signed landing is checked against it before the relayer sends it, and re-quoted if the network asks more$/);
   assert.match(rows['XLM advance'], /^1\.6 XLM from the relayer, worth 0\.192 USDC at 0\.12 USD per XLM/);
-  assert.match(rows.Fee, /= advance \+ network fee \+ margin/);
+  assert.match(rows['Service fee'], /^0\.05 USDC \(flat\)$/);
+  assert.match(rows.Fee, /= advance \+ network fee \+ service fee/);
+  // a receipt that records the policy published until 2026-12-22 still says its share of the arrival
+  const before = structuredClone(prepFor(m).terms);
+  Object.assign(before.breakdown, { marginBps: '200', margin7: '5000000' });
+  assert.match(Object.fromEntries(termsLines(before, 'USDC', { floor }).rows)['Service fee'], /^0\.50 USDC \(2% of the arrival, at least 0\.05\)$/);
   assert.ok(rows['You keep']);
   assert.match(termsLines(prepFor(m).terms, 'USDC', { floor }).note, /1\.5 XLM of it is the reserve/);
   const recent = Object.fromEntries(termsLines(prepFor(m, { recentCost: 136_039n }).terms, 'USDC', { floor }).rows);
@@ -713,11 +732,16 @@ test('termsLines: each line of the quote, with why the network fee is what it is
   assert.match(askedOwn['Network fee'], /^0\.023742 XLM .*; 1\.25 x the resource fee the network asked for this signed landing when the relayer checked it \(0\.0189677 XLM\), plus the inclusion fee and disk-read padding/);
   const fromSim = Object.fromEntries(termsLines(prepFor(m, { minResourceFee: 100_000n }).terms, 'USDC', { floor }).rows);
   assert.match(fromSim['Network fee'], /^0\.0120323 XLM .*this landing's simulated cost .*below 1\.25 x the recent cost/);
+  // rent that jumped since the last landings: this landing's own recording simulation, 12,241,875 -> an eighth is 1,836,322
+  const jumped = Object.fromEntries(termsLines(prepFor(m, { recentCost: 136_039n, minResourceFee: 12_241_875n }).terms, 'USDC', { floor }).rows);
+  assert.match(jumped['Network fee'], /^0\.1836322 XLM .*; an eighth of this landing's own simulated cost before signing \(1\.4690573 XLM\), which follows the network's rent faster than the relayer's recent landings do/);
+  const most = Object.fromEntries(termsLines(prepFor(rehearsalM(), { minResourceFee: 40_000_000_000n }).terms, 'TESTUSD', { floor }).rows);
+  assert.match(most['Network fee'], /^429\.4967295 XLM .*; the most a Stellar transaction can declare/);
   // a refused quote says what is missing
   const t = { ...prepFor(m).terms, fee7: '99000000', arrival7: '1000000', breakdown: { ...prepFor(m).terms.breakdown, shortfall7: '98000000' } };
-  assert.match(Object.fromEntries(termsLines(t, 'USDC', { floor }).rows).Missing, /^9\.80 USDC more would have to arrive; at these prices a landing needs at least 0\.2438 USDC to arrive$/);
-  // what is needed is the published formula's own minimum at these prices, worked out in the tab
-  assert.equal(neededArrival7(t), 2_438_000n);
+  assert.match(Object.fromEntries(termsLines(t, 'USDC', { floor }).rows).Missing, /^9\.80 USDC more would have to arrive; at these prices a landing needs at least 0\.243801 USDC to arrive$/);
+  // worked out in the tab: the first 6-decimal amount above the fee, so something is left (at the fee itself: nothing)
+  assert.equal(neededArrival7(t), 2_438_010n);
   assert.equal(neededArrival7({ breakdown: {} }), null);
 });
 
@@ -977,7 +1001,7 @@ test("app.js's landMessage hands landFlow exactly the page's own options and dra
     });
     const { opts } = run;
     // exactly these options: nothing that overrides landFlow's own bounds, measurement or price check
-    assert.deepEqual(Object.keys(opts).sort(), ['api', 'config', 'confirm', 'fetchImpl', 'kp', 'm', 'pinned', 'ui']);
+    assert.deepEqual(Object.keys(opts).sort(), ['api', 'config', 'confirm', 'fetchImpl', 'kp', 'limits', 'm', 'pinned', 'reviewFirst', 'ui']);
     assert.equal(opts.m, run.m);
     assert.equal(opts.config, run.appState.config);
     assert.equal(opts.kp, kp);
@@ -1144,7 +1168,7 @@ test('landWithRequotes + signForLanding: a network whose cost rises 30x between 
   const rpc = publicRpc({ enforceFee: 135_229 * 30 });
   const first = prepFor(r, { recentCost: 136_039n }); // 170,049: what the history says
   const asked = 4_057_193n;
-  const second = prepFor(r, { recentCost: asked, minResourceFee: 10n ** 9n }); // the relayer re-quotes ceil(1.25 x asked) = 5,071,492
+  const second = prepFor(r, { recentCost: asked, minResourceFee: 30_000_000n }); // the relayer re-quotes ceil(1.25 x asked) = 5,071,492
   assert.equal(second.terms.breakdown.networkFeeStroops, '5071492');
   const submitted = [];
   const out = await landWithRequotes({
@@ -1795,4 +1819,251 @@ test("app.js titles the question and the outcome by the decision's direction, an
     throw Object.assign(new Error('the relayer has sent 60 rehearsal landings in the last hour'), { code: 'RateLimited', status: 429, afterRelease: true, released: 1 });
   });
   assert.deepEqual(run.steps.at(-1).updates.at(-1), ['fail', undefined, 'the relayer has sent 60 rehearsal landings in the last hour [RateLimited] The signed entry was released to the relayer, but nothing was sent: no transaction, so nothing moved and no fee was paid.']);
+});
+
+test('first review needs an explicit yes and sees the net amount from the local message', async () => {
+  const m = circleM();
+  const prep = prepFor(m);
+  for (const answer of [false, null, 'yes', 1, undefined, true]) {
+    const events = [];
+    const run = landFlow({
+      m, config: config(), kp, pinned: PINNED,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => ({ checked: false, note: '' }),
+      confirm: async () => assert.fail('not a re-quote'),
+      reviewFirst: async (r) => {
+        events.push('review');
+        assert.equal(r.net7 + r.fee7, m.parsed.arrival7);
+        assert.equal(r.recipient, ME);
+        assert.equal(r.nonce, m.parsed.nonce);
+        assert.equal(r.asset, PINNED.instances.circle.asset);
+        assert.ok(Object.isFrozen(r));
+        return answer;
+      },
+      api: async (path) => {
+        events.push(path);
+        return path === LAND_PATHS.prepare ? prep : { ledger: 5001 };
+      },
+      ui: { signing: () => events.push('sign') },
+    });
+    if (answer === true) {
+      assert.equal((await run).landed.ledger, 5001);
+      assert.deepEqual(events, [LAND_PATHS.prepare, 'review', 'sign', LAND_PATHS.submit]);
+    } else {
+      await assert.rejects(run, (e) => e.code === 'ReviewCancelled' && e.released === 0);
+      assert.deepEqual(events, [LAND_PATHS.prepare, 'review']);
+    }
+  }
+});
+
+test('an inconsistent receipt, including a one-unit difference, stops before review and before signing', async () => {
+  const m = rehearsalM();
+  const unexpected = () => assert.fail('no review, price check or signature');
+  for (const change of [
+    (p) => p.terms.net7++,
+    (p) => p.terms.arrival7++,
+    (p) => p.terms.fee7++,
+    (p) => p.terms.breakdown.networkFee7++,
+    (p) => { p.terms.breakdown.keep7 = '0'; },
+    (p) => {
+      const b = p.terms.breakdown;
+      b.advanceValue7 = String(BigInt(b.advanceValue7) + 1n);
+      b.margin7 = String(BigInt(b.margin7) - 1n);
+    },
+    (p) => { p.terms.breakdown.marginBps = '100'; },
+    (p) => { p.validUntilLedger = 0; },
+    (p) => { p.contract = OTHER; },
+    (p) => { p.bind = '1'.repeat(64); },
+    (p) => { p.terms.asset = PINNED.instances.circle.asset; },
+    (p) => { p.terms.xlmAdvance = null; },
+    (p) => { p.recipient = OTHER; },
+  ]) {
+    const prep = prepFor(m);
+    change(prep);
+    await assert.rejects(landFlow({
+      m, config: config(), kp, pinned: PINNED, api: async () => prep, confirm: unexpected,
+      reviewFirst: unexpected, priceCheck: unexpected, sign: unexpected,
+    }), (e) => e.code === 'ReceiptMismatch' && e.released === 0);
+  }
+});
+
+test('too small before signing and too small after a network re-price carry the local release count', async () => {
+  const m = rehearsalM();
+  for (const atPrepare of [true, false]) {
+    const prep = prepFor(m, { recentCost: 140_000n });
+    const err = Object.assign(new Error('arrival too small'), { code: 'ArrivalTooSmall', status: 422, released: 900 });
+    let approvals = 0;
+    await assert.rejects(landFlow({
+      m, config: config(), kp, pinned: PINNED,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => ({ checked: true, note: '' }),
+      confirm: async () => assert.fail('no new terms were offered'),
+      reviewFirst: async () => { approvals++; return true; },
+      api: async (path) => {
+        if (path === LAND_PATHS.prepare && !atPrepare) return prep;
+        assert.equal(path, atPrepare ? LAND_PATHS.prepare : LAND_PATHS.submit);
+        throw err;
+      },
+    }), (e) => e === err && e.released === (atPrepare ? 0 : 1));
+    assert.equal(approvals, atPrepare ? 0 : 1);
+  }
+});
+
+test('budget is pinned at entry, enforced on first terms, and blocks a higher re-quote before a second signature', async () => {
+  const m = rehearsalM();
+  const first = prepFor(m, { recentCost: 140_000n });
+  const higher = prepFor(m, { asked: 140_000n, session: 'up' });
+  const fee = BigInt(first.terms.fee7);
+  const net = m.parsed.arrival7 - fee;
+  assert.ok(BigInt(higher.terms.fee7) > fee);
+  for (const [limits, released, code] of [
+    [{ minNet7: net + 1n }, 0, 'BelowMinimum'], [{ maxFee7: fee - 1n }, 0, 'AboveFeeLimit'],
+    [{ minNet7: net }, 1, 'BelowMinimum'], [{ maxFee7: fee }, 1, 'AboveFeeLimit'],
+    [{ maxFeeBps: 0n }, 0, 'AboveFeeLimit'],
+  ]) {
+    let submits = 0;
+    let signs = 0;
+    const flow = landFlow({
+      m, config: config(), kp, pinned: PINNED, limits,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => ({ checked: false, note: '' }),
+      confirm: async () => assert.fail('an unaffordable re-quote must never be offered'),
+      reviewFirst: async () => {
+        // Changing the original options after prepare cannot relax the budget.
+        limits.minNet7 = 0n;
+        limits.maxFee7 = m.parsed.arrival7;
+        return true;
+      },
+      api: async (path) => {
+        if (path === LAND_PATHS.prepare) return first;
+        assert.equal(path, LAND_PATHS.submit);
+        submits++;
+        throw requoteError(higher);
+      },
+      ui: { signing: () => signs++ },
+    });
+    await assert.rejects(flow, (e) => e.code === code && e.released === released);
+    assert.equal(submits, released);
+    assert.equal(signs, released);
+  }
+});
+
+test('signForLanding also enforces a caller budget without the web UI', async () => {
+  const m = rehearsalM();
+  const prep = prepFor(m);
+  await assert.rejects(signForLanding({
+    m, prep, config: config(), kp, pinned: PINNED, rpcFetch: publicRpc().fetchImpl,
+    fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, limits: { maxFee7: BigInt(prep.terms.fee7) - 1n },
+  }), (e) => e.code === 'AboveFeeLimit');
+});
+
+test('the authorized terms cannot change while review is open', async () => {
+  const m = circleM();
+  const prep = prepFor(m);
+  const unexpected = () => assert.fail('changed terms require a new review');
+  await assert.rejects(landFlow({
+    m, kp, config: config(), pinned: PINNED, priceCheck: unexpected, confirm: unexpected, sign: unexpected,
+    api: async () => prep, reviewFirst: async (r) => {
+      assert.equal(r.validUntilLedger, prep.validUntilLedger);
+      assert.equal(r.contract, prep.contract);
+      assert.equal(r.relayer, RELAYER);
+      prep.validUntilLedger -= 5;
+      return true;
+    },
+  }), (e) => e.code === 'ReceiptMismatch' && e.released === 0);
+});
+
+test('explicit review: a lower price for the same landing goes on without a second review; a lower fee that changes anything else is reviewed again', async () => {
+  const m = rehearsalM();
+  // [the first quote's advance, the lower one's, the answer to a second review (null: none is asked)]
+  for (const [before, after, answer] of [[16_000_000n, 16_000_000n, null], [6_000_000n, 1_000_000n, null], [6_000_000n, 6_500_000n, true], [6_000_000n, 6_500_000n, false]]) {
+    const prep = prepFor(m, { recentCost: 900_000n, xlm: before });
+    const lower = prepFor(m, { hint: 135_229n, session: 'lower', xlm: after });
+    assert.ok(BigInt(lower.terms.fee7) < BigInt(prep.terms.fee7));
+    const fees = [];
+    const told = [];
+    let sends = 0;
+    const flow = landFlow({
+      m, kp, config: config(), pinned: PINNED,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => ({ checked: false, note: '' }),
+      confirm: () => assert.fail('this is a downward revision'),
+      api: async (path, body) => {
+        if (path === LAND_PATHS.prepare) return prep;
+        if (path === LAND_PATHS.requote) return lower;
+        assert.equal(path, LAND_PATHS.submit);
+        assert.equal(body.session, 'lower');
+        sends++;
+        return { ledger: 5001 };
+      },
+      reviewFirst: async (r, exposed, change) => {
+        fees.push(r.fee7);
+        assert.equal(exposed, false);
+        assert.equal(change, fees.length === 1 ? undefined : 'lower');
+        assert.equal(sends, 0);
+        return fees.length === 1 || answer;
+      },
+      ui: { lowered: (d, fresh) => told.push(fresh.terms.fee7) },
+    });
+    if (answer !== false) assert.equal((await flow).landed.ledger, 5001);
+    else await assert.rejects(flow, (e) => e.code === 'ReviewCancelled' && e.released === 0);
+    assert.deepEqual(fees, answer === null ? [BigInt(prep.terms.fee7)] : [BigInt(prep.terms.fee7), BigInt(lower.terms.fee7)]);
+    assert.deepEqual(told, [lower.terms.fee7]); // the page is told of the lower price either way
+    assert.equal(sends, Number(answer !== false));
+  }
+});
+
+test('an open destination caller is told before the quote is judged, and stays on the refusal: nobody is told to wait with that message', async () => {
+  const open = circleMessageFor({ messageHex: circleMsg({ caller: ZERO32_HEX }), attestationHex: 'aa', recipient: ME, pinned: PINNED });
+  const refusal = async (m, limits, prep = prepFor(m)) => {
+    const told = [];
+    let error = null;
+    await assert.rejects(landFlow({
+      m, kp, config: config(), pinned: PINNED, limits, api: async () => prep, confirm: assert.fail, sign: assert.fail,
+      reviewFirst: async () => false,
+      ui: { exposed: () => told.push('exposed'), quoted: () => told.push('quoted') },
+    }), (e) => ((error = e), true));
+    return [error.code, error.exposed, told];
+  };
+  assert.deepEqual(await refusal(open, { minNet7: open.parsed.arrival7 }), ['BelowMinimum', true, ['exposed']]);
+  assert.deepEqual(await refusal(open, {}), ['ReviewCancelled', true, ['exposed', 'quoted']]);
+  // the relayer's flag alone adds the warning too; without either there is none, and no mark on the refusal
+  assert.deepEqual(await refusal(circleM(), { maxFee7: 1n }, { ...prepFor(circleM()), exposed: true }), ['AboveFeeLimit', true, ['exposed']]);
+  assert.deepEqual(await refusal(circleM(), { maxFee7: 1n }), ['AboveFeeLimit', undefined, []]);
+  // the relayer refuses to prepare it at all: the error says it is open too
+  for (const code of ['ArrivalTooSmall', 'NetworkFeeTooHigh', 'RelayerLow', 'Busy']) {
+    const refused = (m) => landFlow({
+      m, kp, config: config(), pinned: PINNED, sleep: async () => {}, confirm: assert.fail, sign: assert.fail,
+      api: async () => { throw Object.assign(new Error(code), { code, status: 503, retryAfterSec: 5 }); },
+    });
+    await assert.rejects(refused(open), (e) => e.code === code && e.exposed === true, code);
+    await assert.rejects(refused(circleM()), (e) => e.code === code && e.exposed === undefined, code);
+  }
+});
+
+test('limits: anything but the three it knows is refused before the relayer is asked, so a misspelt one is never no limit', async () => {
+  const m = rehearsalM();
+  for (const limits of [null, 'minNet7', [1n], { minNet: 1n }, { maxFee7: 1n, maxFeePercent: 2n }, { MaxFeeBps: 1n }]) {
+    await assert.rejects(landFlow({ m, kp, config: config(), pinned: PINNED, limits, api: assert.fail, confirm: assert.fail }), (e) => e instanceof WalletRefusal && e.code === 'Integration' && /minNet7, maxFee7, maxFeeBps/.test(e.message));
+    await assert.rejects(signForLanding({ m, prep: prepFor(m), config: config(), kp, pinned: PINNED, rpcFetch: publicRpc().fetchImpl, fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, limits }), (e) => e.code === 'Integration');
+  }
+});
+
+test('every error that leaves landFlow after prepare says how many signed entries had gone to the relayer, a caller\'s own error included', async () => {
+  const m = rehearsalM();
+  const mine = () => Object.assign(new Error('my own'), { code: 'Mine' });
+  for (const [stage, released] of [['review', 0], ['sign', 0], ['confirm', 1]]) {
+    const at = (s) => { if (s === stage) throw mine(); };
+    await assert.rejects(landFlow({
+      m, kp, config: config(), pinned: PINNED,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => { at('sign'); return { checked: false, note: '' }; },
+      reviewFirst: async () => { at('review'); return true; },
+      confirm: async () => { at('confirm'); return true; },
+      api: async (path) => {
+        if (path === LAND_PATHS.prepare) return prepFor(m, { recentCost: 140_000n });
+        throw requoteError(prepFor(m, { asked: 140_000n, session: 'up' }));
+      },
+    }), (e) => e.code === 'Mine' && e.released === released, stage);
+  }
 });

@@ -1,7 +1,7 @@
 // Fakes of soroban-rpc and Horizon for the relayer's tests (and for driving the page
 // locally without touching testnet). No network.
 import { createHash } from 'node:crypto';
-import { Account, Address, Keypair, Networks, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, Networks, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, buildAuthorizationEntryPreimage, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { buildLandOperation } from '../../../packages/sdk/src/land.mjs';
 import { buildMessage, hex, parseMessage } from '../../../packages/sdk/src/message.mjs';
 
@@ -39,9 +39,10 @@ export function landedScVal({ recipient, fee, xlm, minted }) {
  * sees each success. Resource fees, shaped like testnet's (measured 2026-12-19/20 on the rehearsal
  * instance): a recording simulation declares `recordFee` 909,249 (it charges rent on the
  * recipient's nonce entry as if it lived to the maximum TTL), an enforcing one `enforceFee` 135,229,
- * so the transaction asks 135,229 + 223 padding + 100 = 135,552. Both can be changed in `st`;
- * `enforceFee` may be a function of how many enforcing simulations ran before (0, 1, ...) and of the
- * landed message (parseMessage: its sourceDomain, say), for a network whose cost rises between them or
+ * so the transaction asks 135,229 + 223 padding + 100 = 135,552. Both can be changed in `st`, and either
+ * may be a function: `recordFee` of the message being landed; `enforceFee` of how many enforcing
+ * simulations ran before (0, 1, ...) and of that message (parseMessage: its sourceDomain, say),
+ * for a network whose cost rises between them or
  * a source chain whose Circle entries cost more to read. A simulation with `{ peek: true }` (what a wallet's own
  * measurement through fakePublicRpc does) sees the same network but is not counted or recorded.
  */
@@ -71,6 +72,7 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
     drops: sendDrops,
     recordFee,
     enforceFee,
+    addressV2: false,
     enforced: 0,
     paced,
     landed: 0,
@@ -103,8 +105,10 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
     const contractId = Address.fromScAddress(call.contractAddress).toString();
     // the recipient's signature must still be valid in the ledger the transaction applies in (as on the
     // network): a landing sent too late fails, and only its fee is charged
-    const signedEntry = op.auth.find((e) => e.credentials.type === 'sorobanCredentialsAddress');
-    if (signedEntry && signedEntry.credentials.address.signatureExpirationLedger < st.latestLedger) {
+    const signedEntry = op.auth.find((e) => ['sorobanCredentialsAddress', 'sorobanCredentialsAddressV2'].includes(e.credentials.type));
+    const signer = signedEntry?.credentials;
+    const fields = signer?.type === 'sorobanCredentialsAddressV2' ? signer.addressV2 : signer?.address;
+    if (fields && fields.signatureExpirationLedger < st.latestLedger) {
       st.xlm.set(source, (st.xlm.get(source) ?? 0n) - BigInt(tx.fee));
       st.txs.set(hash, { ledger: st.latestLedger, failed: 'the recipient\'s signature expired before the transaction applied' });
       st.expiredOnApply++;
@@ -165,21 +169,24 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
         credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
         rootInvocation: invocation(contractId, 'land', args, [invocation(CIRCLE.xlm_sac, 'transfer', [addr(RELAYER), addr(recipient), args[3]])]),
       });
+      // The fixture models a new G account. As in the contract, the
+      // recipient authorizes no repayment transfer when the fee is zero.
+      const recipientCalls = [invocation(token(contractId), 'trust', [addr(recipient)])];
+      if (scValToNative(args[2]) > 0n) {
+        recipientCalls.push(invocation(token(contractId), 'transfer', [addr(recipient), addr(RELAYER), args[2]]));
+      }
+      const tree = invocation(contractId, 'land', args.slice(0, 4), recipientCalls);
       if (mode === 'record') {
-        const tree = invocation(contractId, 'land', args.slice(0, 4), [
-          invocation(token(contractId), 'trust', [addr(recipient)]),
-          invocation(token(contractId), 'transfer', [addr(recipient), addr(RELAYER), args[2]]),
-        ]);
+        const rf = typeof st.recordFee === 'function' ? st.recordFee(parsed) : st.recordFee;
+        const c = new xdr.SorobanAddressCredentials({ address: new Address(recipient).toScAddress(), nonce: 77n, signatureExpirationLedger: 0, signature: xdr.ScVal.scvVoid() });
         const recipientEntry = new xdr.SorobanAuthorizationEntry({
-          credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
-            new xdr.SorobanAddressCredentials({ address: new Address(recipient).toScAddress(), nonce: 77n, signatureExpirationLedger: 0, signature: xdr.ScVal.scvVoid() }),
-          ),
+          credentials: st.addressV2 ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(c) : xdr.SorobanCredentials.sorobanCredentialsAddress(c),
           rootInvocation: tree,
         });
         return {
           ...base,
-          transactionData: new SorobanDataBuilder().setResources(3_000_000, 400, 900).setResourceFee(st.recordFee),
-          minResourceFee: String(st.recordFee),
+          transactionData: new SorobanDataBuilder().setResources(3_000_000, 400, 900).setResourceFee(rf),
+          minResourceFee: String(rf),
           result: { auth: [relayerEntry, recipientEntry], retval: xdr.ScVal.scvVoid() },
         };
       }
@@ -190,20 +197,16 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
         return { ...base, error: 'HostError: Error(Auth, InvalidAction)\n\nthe source-account authorization does not match the invocation' };
       }
       // check the recipient's signature the way the host would
-      const entry = op.auth.find((e) => e.credentials.type === 'sorobanCredentialsAddress');
+      const entry = op.auth.find((e) => e.credentials.type === (st.addressV2 ? 'sorobanCredentialsAddressV2' : 'sorobanCredentialsAddress'));
       // the host matches the authorized invocation against the call it makes: the contract's
-      // require_auth_for_args((relayer, bind, fee, xlm)) with the token's trust and fee transfer under it, all
+      // require_auth_for_args((relayer, bind, fee, xlm)) with trust and any repayment transfer under it, all
       // from this transaction's arguments; a signature over any other tree is refused (testnet R1: 0.10
       // submitted, 0.05 signed), however valid the signature
-      const wanted = invocation(contractId, 'land', args.slice(0, 4), [
-        invocation(token(contractId), 'trust', [addr(recipient)]),
-        invocation(token(contractId), 'transfer', [addr(recipient), addr(RELAYER), args[2]]),
-      ]);
-      if (!entry || entry.rootInvocation.toXDR('base64') !== wanted.toXDR('base64')) {
+      if (!entry || entry.rootInvocation.toXDR('base64') !== tree.toXDR('base64')) {
         return { ...base, error: 'HostError: Error(Auth, InvalidAction)\n\nthe recipient authorized another invocation than the call require_auth_for_args checks' };
       }
-      const c = entry.credentials.address;
-      const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
+      const c = st.addressV2 ? entry.credentials.addressV2 : entry.credentials.address;
+      const preimage = st.addressV2 ? buildAuthorizationEntryPreimage(entry, c.signatureExpirationLedger, PASS) : xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
         new xdr.HashIdPreimageSorobanAuthorization({
           networkId: createHash('sha256').update(PASS).digest(),
           nonce: c.nonce,

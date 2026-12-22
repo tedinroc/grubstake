@@ -55,19 +55,28 @@ test('quoteFee: a new account at 0.12 USD/XLM, every line exact', () => {
     keep7: 7_556_000n,
     shortfall7: 0n,
   });
-  assert.equal(DEFAULT_MARGIN_BPS, 200n);
+  // the published service fee is a flat 0.05: no share of the arrival
+  assert.equal(DEFAULT_MARGIN_BPS, 0n);
   assert.equal(DEFAULT_MIN_FEE7, 500_000n);
 });
 
 test('quoteFee: 1, 10 and 100 arriving at the order-book midpoint 0.1184976 (cost lines round up)', () => {
-  const at = (arrival7) => quoteFee({ arrival7, xlmUsd: '0.1184976', ...NEW_ACCOUNT });
+  const at = (arrival7, policy = {}) => quoteFee({ arrival7, xlmUsd: '0.1184976', ...NEW_ACCOUNT, ...policy });
   // 16,000,000 * 1,184,976 / 10^7 = 1,895,961.6 -> 1,895,962; 200,000 * 1,184,976 / 10^7 = 23,699.52 -> 23,700
-  for (const [arrival7, margin7, fee7, keep7] of [
+  // flat: 1,895,962 + 23,700 + 500,000 = 2,419,662 whatever arrives
+  const flat = [
+    [10_000_000n, 500_000n, 2_419_662n, 7_580_338n],
+    [100_000_000n, 500_000n, 2_419_662n, 97_580_338n],
+    [1_000_000_000n, 500_000n, 2_419_662n, 997_580_338n],
+  ].map((row) => [{}, ...row]);
+  // the policy published until 2026-12-22, max(0.05, 2%), which the receipts landed before then record
+  const before = [
     [10_000_000n, 500_000n, 2_419_662n, 7_580_338n], // 2% is 0.02, below the 0.05 minimum
     [100_000_000n, 2_000_000n, 3_919_662n, 96_080_338n],
     [1_000_000_000n, 20_000_000n, 21_919_662n, 978_080_338n],
-  ]) {
-    const q = at(arrival7);
+  ].map((row) => [{ marginBps: 200n }, ...row]);
+  for (const [policy, arrival7, margin7, fee7, keep7] of [...flat, ...before]) {
+    const q = at(arrival7, policy);
     assert.deepEqual(q.breakdown, { advanceValue7: 1_895_962n, networkFee7: 23_700n, margin7 });
     assert.equal(q.fee7, fee7);
     assert.equal(q.keep7, keep7);
@@ -85,7 +94,7 @@ test('quoteFee: rounding edges (cost up, margin down, nothing else)', () => {
   assert.equal(cost(10_000_001n, '0.0000001'), 2n);
   assert.equal(cost(16_000_000n, '0.12'), 1_920_000n); // exact
   assert.equal(cost(16_000_000n, '0.1200001'), 1_920_002n); // 1,920,001.6 -> up
-  const margin = (arrival7) => quoteFee({ arrival7, xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n }).breakdown.margin7;
+  const margin = (arrival7) => quoteFee({ arrival7, xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n, marginBps: 200n }).breakdown.margin7;
   assert.equal(margin(24_999_999n), 500_000n); // 499,999.98 -> floor 499,999 -> minimum
   assert.equal(margin(25_000_049n), 500_000n); // 500,000.98 -> floor
   assert.equal(margin(25_000_050n), 500_001n); // 500,001 exact
@@ -93,8 +102,11 @@ test('quoteFee: rounding edges (cost up, margin down, nothing else)', () => {
   assert.equal(net, 1n); // one stroop of network fee still rounds up to one unit
 });
 
-test('quoteFee: with no advance and no network fee it is the earlier max(0.05, 2%) policy, but never capped', () => {
-  const plain = (arrival7) => quoteFee({ arrival7, xlmAdvance7: 0n, xlmUsd: '0.12', networkFeeStroops: 0n });
+test('quoteFee: with no advance and no network fee it is the flat 0.05, or the recorded policy max(0.05, 2%), never capped', () => {
+  for (const arrival7 of [500_000n, 10_000_000n, 250_000_000n, 1_000_000_000n, 2n ** 63n - 1n]) {
+    assert.equal(quoteFee({ arrival7, xlmAdvance7: 0n, xlmUsd: '0.12', networkFeeStroops: 0n }).fee7, 500_000n);
+  }
+  const plain = (arrival7) => quoteFee({ arrival7, xlmAdvance7: 0n, xlmUsd: '0.12', networkFeeStroops: 0n, marginBps: 200n });
   assert.equal(plain(10_000_000n).fee7, 500_000n); // 1.00 -> 0.05
   assert.equal(plain(250_000_000n).fee7, 5_000_000n); // 25.00 -> 0.50
   assert.equal(plain(1_000_000_000n).fee7, 20_000_000n); // 100.00 -> 2.00
@@ -118,7 +130,7 @@ test('quoteFee: refused, not capped, one unit past the fee; coversCost says whet
 
 test('quoteFee: bigints far past 2^53 and 2^64 stay exact', () => {
   // arrival = int64 max (the largest Stellar amount); advance * price7 needs 81 bits
-  const q = quoteFee({ arrival7: 2n ** 63n - 1n, xlmAdvance7: 2n ** 40n + 3n, xlmUsd: '123456.7890123', networkFeeStroops: 2n ** 33n });
+  const q = quoteFee({ arrival7: 2n ** 63n - 1n, xlmAdvance7: 2n ** 40n + 3n, xlmUsd: '123456.7890123', networkFeeStroops: 2n ** 33n, marginBps: 200n });
   assert.deepEqual(q.breakdown, { advanceValue7: 135_742_175_047_282_535n, networkFee7: 1_060_485_742_554_002n, margin7: 184_467_440_737_095_516n });
   assert.equal(q.fee7, 321_270_101_526_932_053n);
   assert.equal(q.keep7, 8_902_101_935_327_843_754n);
@@ -169,6 +181,7 @@ import {
   DISK_READ_FEE_PER_KB,
   DISK_READ_PAD_BYTES,
   MAX_REQUOTES,
+  MAX_TX_FEE_STROOPS,
   NETWORK_FEE_BUFFER_PERCENT,
   NETWORK_FEE_FLOOR_STROOPS,
   PAGE_CAP_PERCENT,
@@ -179,14 +192,17 @@ import {
   PAGE_MEASURE_PERCENT,
   RECENT_COST_PERCENT,
   RECENT_LANDINGS,
+  RECORDING_DIVISOR,
   diskReadPadFee,
   hintedNetworkFee,
   measuredNetworkFeeCap,
   minimumArrival7,
+  neededArrivalFor,
   networkFeeFloor,
   pageNetworkFeeCap,
   quoteNetworkFee,
 } from '../src/quote.mjs';
+import { netReceipt } from '../src/receipt.mjs';
 
 const FLOOR = 150_000n;
 const quote = (o) => quoteNetworkFee({ floor: FLOOR, ...o });
@@ -200,7 +216,7 @@ test('the published constants: floor 150,000 (testnet) / 500,000 (mainnet estima
   assert.deepEqual([DISK_READ_PAD_BYTES, DISK_READ_FEE_PER_KB], [1024, 223n]);
 });
 
-test('quoteNetworkFee: max(floor, ceil(recent cost x 1.25)), capped by the recording simulation x 1.2 + inclusion + padding', () => {
+test('quoteNetworkFee: max(floor, ceil(recent cost x 1.25), an eighth of the estimate), capped by the recording simulation x 1.2 + inclusion + padding', () => {
   // no recent cost: the floor (the recording simulation overstates far above it)
   let q = quote({ minResourceFee: RECORDED });
   assert.equal(q.networkFeeStroops, FLOOR);
@@ -217,6 +233,8 @@ test('quoteNetworkFee: max(floor, ceil(recent cost x 1.25)), capped by the recor
     recentSource: null,
     recentPercent: 125n,
     fromRecent: 0n,
+    recordingDivisor: 8n,
+    fromRecording: 136_428n, // ceil(1,091,422 / 8) = ceil(136,427.75)
     ceiling: null,
     basis: 'floor',
   });
@@ -252,6 +270,45 @@ test('quoteNetworkFee: max(floor, ceil(recent cost x 1.25)), capped by the recor
   assert.throws(() => quote({ minResourceFee: RECORDED, recentCost: 1n, recentSource: 'guess' }), RangeError);
 });
 
+test('quoteNetworkFee: an eighth of the recording estimate follows a network whose rent just jumped, where the recent cost cannot', () => {
+  assert.deepEqual([RECORDING_DIVISOR, MAX_TX_FEE_STROOPS], [8n, 2n ** 32n - 1n]);
+  // testnet, 2026-12-22 08:19 UTC, rent rate 9,885: the recording simulation 1,254,602, a landing declared 175,622
+  let q = quote({ minResourceFee: 1_254_602n, recentCost: 175_306n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [219_133n, 'recent']); // ceil(219,132.5) still decides
+  assert.equal(q.parts.fromRecording, 188_231n); // ceil((ceil(1,505,522.4) + 323) / 8) = ceil(188,230.75)
+  // ten times that rent within the hour, the same landings behind it: at 123.5 stroops per unit of the rate and 33,900
+  // that are not rent, the recording asks 12,241,875; the landing, at 14.3 per unit, 1,447,455. 1.25 x recent is far
+  // below that; an eighth of the estimate is 1.27 x it
+  const JUMPED = { minResourceFee: 12_241_875n };
+  q = quote({ ...JUMPED, recentCost: 175_306n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [1_836_322n, 'recording']); // ceil((14,690,250 + 323) / 8)
+  // it is a lower bound: recent landings that cost more decide again
+  q = quote({ ...JUMPED, recentCost: 1_600_000n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [2_000_000n, 'recent']);
+  // a ceiling from the relayer's old landings cannot pull it down again: it would not cover this landing
+  q = quote({ ...JUMPED, recentCost: 175_306n, ceiling: 262_959n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [1_836_322n, 'recording']);
+  // a measured landing (a hint, or what the network asked) is priced on the measurement alone
+  assert.deepEqual([quote({ ...JUMPED, hint: 1_000_000n }).parts.basis, quote({ ...JUMPED, asked: 1_000_000n }).parts.basis], ['hint', 'asked']);
+  // off (how a second simulation is compared with a quote already given)
+  q = quote({ ...JUMPED, recentCost: 175_306n, recordingDivisor: null });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis, q.parts.fromRecording], [219_133n, 'recent', 0n]);
+  assert.throws(() => quote({ minResourceFee: 10n, recordingDivisor: 0n }), RangeError);
+});
+
+test('quoteNetworkFee: never above what a transaction can declare (a uint32 of stroops)', () => {
+  // the recent cost at the limit x 1.25, or an eighth of a huge estimate: the limit, labelled so
+  let q = quote({ minResourceFee: 10n ** 12n, recentCost: 4_000_000_000n, recordingDivisor: null });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [4_294_967_295n, 'limit']);
+  q = quote({ minResourceFee: 40_000_000_000n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [4_294_967_295n, 'limit']);
+  q = quote({ minResourceFee: 10n ** 12n, asked: 3_600_000_000n });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [4_294_967_295n, 'limit']);
+  // one stroop below it changes nothing: 1.25 x 3,435,973,835 = 4,294,967,293.75
+  q = quote({ minResourceFee: 10n ** 12n, recentCost: 3_435_973_835n, recordingDivisor: null });
+  assert.deepEqual([q.networkFeeStroops, q.parts.basis], [4_294_967_294n, 'recent']);
+});
+
 test('quoteNetworkFee: the ceiling (what a page checking the same landings accepts) lowers the quote only while it covers the recent cost', () => {
   // the relayer measured 190,000 since its last landings (highest 140,000): 1.25 x 190,000 = 237,500,
   // but a page accepts at most 210,000 (1.5 x 140,000), which still covers 190,000: quoted at 210,000
@@ -280,7 +337,7 @@ test('pageNetworkFeeCap: max(floor, floor(highest x 1.5)); floor x 2 with nothin
   assert.equal(pageNetworkFeeCap({ floor: FLOOR, highest: 0n }).cap, FLOOR); // a history of zero is still a history
   // the quote of the same history always fits in the page's cap (1.25 < 1.5)
   for (const h of [4n, 99_999n, 120_000n, 136_039n, 161_831n, 1_000_003n]) {
-    assert.ok(quote({ minResourceFee: 10_000_000n, recentCost: h }).networkFeeStroops <= pageNetworkFeeCap({ floor: FLOOR, highest: h }).cap, String(h));
+    assert.ok(quote({ minResourceFee: 10_000_000n, recentCost: h, recordingDivisor: null }).networkFeeStroops <= pageNetworkFeeCap({ floor: FLOOR, highest: h }).cap, String(h));
   }
   assert.throws(() => pageNetworkFeeCap({ floor: -1n }), RangeError);
   assert.throws(() => pageNetworkFeeCap({ floor: FLOOR, highest: -1n }), RangeError);
@@ -318,7 +375,7 @@ test("measuredNetworkFeeCap: max(floor, ceil(the tab's own measured resource fee
   assert.deepEqual([cap(99_785n).cap, cap(99_785n).basis], [150_001n, 'measured']); // ceil(149,677.5) + 323
   // a relayer's 1.25 x re-quote of what the network asked always fits (1.25 x (m + 323) <= 1.5 x m + 323 for m >= 323)
   for (const m of [323n, 99_999n, 135_229n, 919_751n, 4_057_193n, 40_000_000n]) {
-    assert.ok(quote({ minResourceFee: 10n ** 12n, recentCost: m + 323n }).networkFeeStroops <= cap(m).cap, String(m));
+    assert.ok(quote({ minResourceFee: 10n ** 12n, recentCost: m + 323n, recordingDivisor: null }).networkFeeStroops <= cap(m).cap, String(m));
   }
   assert.throws(() => cap(-1n), RangeError);
   assert.throws(() => measuredNetworkFeeCap({ measuredResourceFee: 1n }), /floor .* is required/);
@@ -326,19 +383,37 @@ test("measuredNetworkFeeCap: max(floor, ceil(the tab's own measured resource fee
 
 test('minimumArrival7: the least arrival the published formula accepts at these costs, exact at every edge', () => {
   const at = (o) => minimumArrival7({ xlmAdvance7: 16_000_000n, xlmUsd: '0.1200000', networkFeeStroops: 150_000n, ...o });
-  // 0.192 + 0.0018 + the 0.05 minimum margin = 0.2438 (2% of it is below the minimum)
+  // 0.192 + 0.0018 + the flat 0.05 = 0.2438, and one more unit of cost is one more unit of arrival
   assert.equal(at(), 2_438_000n);
+  assert.equal(at({ networkFeeStroops: 3_000_000_000n }), 1_920_000n + 360_000_000n + 500_000n);
+  // the policy the receipts before 2026-12-22 record: max(0.05, 2%); 2% of 0.2438 is below the minimum
+  assert.equal(at({ marginBps: 200n }), 2_438_000n);
   const fits = (a, o = {}) => quoteFee({ arrival7: a, xlmAdvance7: 16_000_000n, xlmUsd: '0.1200000', networkFeeStroops: 150_000n, ...o }).ok;
   assert.equal(fits(at()), true);
   assert.equal(fits(at() - 1n), false);
   // costs where 2% of the arrival is above the minimum margin: about costs / 0.98
   for (const networkFeeStroops of [20_000_000n, 62_500_000n, 400_000_000n, 3_000_000_000n]) {
-    const a = at({ networkFeeStroops });
-    assert.equal(fits(a, { networkFeeStroops }), true, String(networkFeeStroops));
-    assert.equal(fits(a - 1n, { networkFeeStroops }), false, String(networkFeeStroops));
+    for (const marginBps of [0n, 200n]) {
+      const a = at({ networkFeeStroops, marginBps });
+      assert.equal(fits(a, { networkFeeStroops, marginBps }), true, String(networkFeeStroops));
+      assert.equal(fits(a - 1n, { networkFeeStroops, marginBps }), false, String(networkFeeStroops));
+    }
   }
   assert.equal(minimumArrival7({ xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n }), 500_000n); // only the minimum margin
   assert.throws(() => minimumArrival7({ xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n, marginBps: 10_000n }), RangeError);
+});
+
+test('neededArrivalFor: what a refusal says to send at least is 6-decimal, passes the wallet\'s own receipt check, and one unit less does not', () => {
+  for (const networkFeeStroops of [0n, 1n, 150_000n, 197_879n, 62_500_000n, 1_160_000_000n]) {
+    for (const marginBps of [0n, 1n, 200n, 9_999n]) {
+      const costs = { xlmAdvance7: 16_000_000n, xlmUsd: '0.1111375', networkFeeStroops, marginBps };
+      const need = neededArrivalFor(costs);
+      const net = (arrival7) => netReceipt({ arrival7, fee7: quoteFee({ ...costs, arrival7 }).fee7 });
+      assert.equal(need % 10n, 0n);
+      assert.equal(net(need).ok, true, `${networkFeeStroops} at ${marginBps}: ${need}`);
+      assert.equal(net(need - 10n).reason, 'NoNetReceipt', `${networkFeeStroops} at ${marginBps}`);
+    }
+  }
 });
 
 test('hintedNetworkFee: ceil(the measured resource fee x 1.25) + 100 inclusion + 223 padding, no floor; never above the tab\'s own cap', () => {

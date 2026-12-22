@@ -1,0 +1,39 @@
+{
+  "name": "grubstake-sdk",
+  "version": "0.1.0",
+  "description": "Land a first Circle CCTP deposit at a new Stellar address in one transaction: routes, exact amounts, the wallet's checks and the landing flow. Stellar testnet.",
+  "license": "MIT",
+  "author": "Ted Chen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tedinroc/grubstake.git",
+    "directory": "packages/sdk"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/deposit-wallet.mjs",
+    "./circle": "./src/circle.mjs",
+    "./deposit-wallet": "./src/deposit-wallet.mjs",
+    "./history": "./src/history.mjs",
+    "./iris": "./src/iris.mjs",
+    "./land": "./src/land.mjs",
+    "./measure": "./src/measure.mjs",
+    "./message": "./src/message.mjs",
+    "./page": "./src/page.mjs",
+    "./quote": "./src/quote.mjs",
+    "./receipt": "./src/receipt.mjs",
+    "./strkey": "./src/strkey.mjs",
+    "./wallet": "./src/wallet.mjs",
+    "./wallet-signer": "./src/wallet-signer.mjs"
+  },
+  "peerDependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

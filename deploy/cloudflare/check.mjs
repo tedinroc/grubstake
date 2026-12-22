@@ -156,6 +156,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   // 3. Static files and their caching
   const sdk = await get('/vendor/stellar-sdk.min.js', { method: 'HEAD' });
   check(sdk.status === 200 && /max-age=86400/.test(sdk.headers.get('cache-control') ?? ''), 'the SDK bundle is cached for a day', sdk.headers.get('cache-control'));
+  const varial = await get('/vendor/varial-sdk.min.js', { method: 'HEAD' });
+  check(varial.status === 200 && /max-age=86400/.test(varial.headers.get('cache-control') ?? ''), "the Varial wallet's client is cached for a day", varial.headers.get('cache-control'));
   const pageMjs = await (await get('/sdk/page.mjs')).text();
   check(pageMjs.includes("from './stellar-sdk.mjs'") && !pageMjs.includes("from '@stellar/stellar-sdk'"), '/sdk/page.mjs is served with its imports rewritten');
 

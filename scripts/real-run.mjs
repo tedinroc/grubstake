@@ -92,8 +92,8 @@ log('attested; nonce', parsed.nonce, 'arrival7', String(parsed.arrival7));
 
 // 4. B0, R1, then the landing, through Circle's forwarder.
 // The relayer service's published policy (apps/relayer/server.mjs): the XLM advance and the
-// network fee at the mainnet order-book price, plus the service margin; refused, never capped,
-// when the arrival cannot cover it. (The 2026-12-19 evidence runs used an older flat fee of
+// network fee at the mainnet order-book price, plus the flat service fee; refused, never capped,
+// when the arrival cannot cover it. (The 2026-12-19 evidence runs used an older service fee of
 // max(0.05, 2%); their evidence.json files record the fee actually used.)
 const XLM_ADVANCE7 = 16_000_000n;
 const book = await (await fetch(`${HORIZON_MAINNET}${ORDER_BOOK_PATH}`)).json();

@@ -11,14 +11,14 @@
 // relayer (/deployment.mjs): the published pin, or npm run demo's local pin, which it says.
 //
 //   npm run relayer &   (or npm run demo &)      # then
-//   node apps/relayer/e2e-rehearsal.mjs [http://127.0.0.1:8787] [amount, default 5]
+//   node apps/relayer/e2e-rehearsal.mjs [http://127.0.0.1:8787] [amount, default 100]
 //
 // The recipient secret lives only in memory. Each submission is sent once: a session is single-use,
 // and the relayer itself never resends without looking the hash up first.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Keypair } from '@stellar/stellar-sdk';
-import { landFlow, rehearsalAmount6, rehearsalMessageFor, relayerApi } from '../../packages/sdk/src/page.mjs';
+import { REHEARSAL_DEFAULT_AMOUNT, landFlow, rehearsalAmount6, rehearsalMessageFor, relayerApi } from '../../packages/sdk/src/page.mjs';
 
 const jsonOut = (v) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x), 2);
 const defaultLog = (...m) => console.error(new Date().toISOString().slice(11, 19), ...m);
@@ -28,7 +28,7 @@ const defaultLog = (...m) => console.error(new Date().toISOString().slice(11, 19
  * Returns a summary { ok, recipient, pin, signatures, requotes, hash, ledger, quotes, ... }; a refusal
  * comes back as { ok: false, refused } (nothing was sent for it).
  */
-export async function rehearsalLanding({ base = 'http://127.0.0.1:8787', amount = '5', log = defaultLog, fetchImpl = globalThis.fetch } = {}) {
+export async function rehearsalLanding({ base = 'http://127.0.0.1:8787', amount = REHEARSAL_DEFAULT_AMOUNT, log = defaultLog, fetchImpl = globalThis.fetch } = {}) {
   base = base.replace(/\/$/, '');
   const api = relayerApi({ base, fetchImpl });
   // the pin the page loads from this relayer (a module without imports), evaluated like the page's own import
@@ -129,7 +129,7 @@ export async function rehearsalLanding({ base = 'http://127.0.0.1:8787', amount 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const base = process.argv[2] ?? process.env.RELAYER_URL ?? 'http://127.0.0.1:8787';
-  const amount = process.argv[3] ?? process.env.REHEARSAL_AMOUNT ?? '5';
+  const amount = process.argv[3] ?? process.env.REHEARSAL_AMOUNT ?? REHEARSAL_DEFAULT_AMOUNT;
   const out = await rehearsalLanding({ base, amount });
   console.log(jsonOut(out));
   process.exit(out.ok ? 0 : 1);

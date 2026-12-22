@@ -11,8 +11,9 @@
 // Why: every landing advances 1.6 XLM to the new account and pays the network fee, and anyone can make
 // rehearsal landings with fresh keys at no cost to themselves, up to the relayer's limits. The relayer
 // service does the same top-up by itself (apps/relayer/server.mjs, testnet only: at most once every 10
-// minutes per account, when one falls under TOPUP_WARN_XLM); this script is the manual way.
-// node scripts/testnet-health.mjs WARNs under TOPUP_WARN_XLM and FAILs under TOPUP_FAIL_XLM, naming this script.
+// minutes per account, when one falls under topUpLevels: TOPUP_WARN_XLM, or 20 landings when that is more);
+// this script is the manual way.
+// node scripts/testnet-health.mjs WARNs and FAILs at the same two thresholds, naming this script.
 //
 // How: a fresh keypair made in this process (never printed or written anywhere), its account created by
 // Friendbot (10,000 testnet XLM), then one accountMerge from it into the relayer. The relayer's own key is
@@ -27,12 +28,26 @@ import { Keypair, Networks, Operation, StrKey, TransactionBuilder, rpc } from '@
 import { FRIENDBOT, HORIZON_TESTNET, RPC_TESTNET, ensureAccount } from './demo.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-/** Under this the daily health check WARNs and --send runs without --force. */
+/** Under this the daily health check WARNs and --send runs without --force. The least the thresholds ever are: topUpLevels. */
 export const TOPUP_WARN_XLM = 2_000;
-/** Under this the daily health check FAILs: about 120 landings left at 1.6 XLM and the network fee each. */
+/** Under this the daily health check FAILs: about 120 landings left at 1.6 XLM and a network fee of 0.02 each. */
 export const TOPUP_FAIL_XLM = 200;
+/** An account is topped up while it can still pay for this many landings, and stops under the second number of them. */
+export const TOPUP_WARN_LANDINGS = 20n;
+export const TOPUP_FAIL_LANDINGS = 2n;
+/**
+ * The two thresholds (stroops) for an account whose landings cost `perLanding` stroops each (advance and network
+ * fee): { warn, fail }. At today's cost they are TOPUP_WARN_XLM and TOPUP_FAIL_XLM. A landing can cost hundreds of
+ * XLM once testnet's state is well past its target, more than 200 XLM would cover: then they follow the cost. One
+ * Friendbot account (10,000 XLM) lifts an empty account over `warn` at any fee a transaction can declare.
+ */
+export function topUpLevels(perLanding = 0n) {
+  const n = BigInt(perLanding);
+  const most = (a, b) => (a > b ? a : b);
+  return { warn: most(BigInt(TOPUP_WARN_XLM) * 10_000_000n, n * TOPUP_WARN_LANDINGS), fail: most(BigInt(TOPUP_FAIL_XLM) * 10_000_000n, n * TOPUP_FAIL_LANDINGS) };
+}
 /** What the health check prints as the fix (the relayer service also does it by itself, at most every 10 minutes per account). */
-export const TOPUP_FIX = 'node scripts/topup.mjs (dry run: each relayer account\'s balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; testnet only)';
+export const TOPUP_FIX = 'node scripts/topup.mjs (dry run: each relayer account\'s balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; with --force at 2000 XLM or more; testnet only)';
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (g) => `${g.slice(0, 6)}…${g.slice(-4)}`;

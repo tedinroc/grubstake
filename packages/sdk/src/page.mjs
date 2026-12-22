@@ -21,6 +21,7 @@ import {
   HORIZON_MAINNET,
   MAX_DOWN_REQUOTES,
   MAX_REQUOTES,
+  MAX_TX_FEE_STROOPS,
   ORDER_BOOK_PATH,
   PAGE_CAP_PERCENT,
   PAGE_FALLBACK_FLOORS,
@@ -29,13 +30,15 @@ import {
   measuredNetworkFeeCap,
   midpointPrice7,
   minimumArrival7,
+  neededArrivalFor,
   networkFeeFloor,
   pageNetworkFeeCap,
   parsePrice7,
   priceAboveMarket,
   quoteAdvance,
+  quoteFee,
 } from './quote.mjs';
-import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, instanceRelayer, walletExpect } from './wallet.mjs';
+import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, instanceRelayer, requireNetReceipt, walletExpect, walletLimits } from './wallet.mjs';
 
 // ---------------------------------------------------------------- formatting
 
@@ -88,17 +91,21 @@ export function trustConfig(config, pinned) {
 
 // ---------------------------------------------------------------- messages
 
-/** What the page asks for when the visitor leaves the rehearsal amount empty (the field's own default). */
-export const REHEARSAL_DEFAULT_AMOUNT = '5';
+/**
+ * What the page asks for when the visitor leaves the rehearsal amount empty (the field's own default): 100 TESTUSD,
+ * free test tokens. It covers a landing up to a network fee of several hundred XLM, so it does not have to follow
+ * testnet's costs by the hour.
+ */
+export const REHEARSAL_DEFAULT_AMOUNT = '100';
 
 /**
- * The rehearsal amount as the visitor typed it ("5", "12.5", at most 6 decimals; empty: the default)
+ * The rehearsal amount as the visitor typed it ("100", "12.5", at most 6 decimals; empty: the default)
  * -> 6-decimal bigint. The tab compares the relayer's message against it (rehearsalMessageFor); the
  * relayer enforces its own bounds.
  */
 export function rehearsalAmount6(text) {
   const t = String(text ?? '').trim() || REHEARSAL_DEFAULT_AMOUNT;
-  if (!/^\d{1,10}(\.\d{1,6})?$/.test(t)) throw new Error('the rehearsal amount must be a decimal number with at most 6 decimals, e.g. 5 or 12.5');
+  if (!/^\d{1,10}(\.\d{1,6})?$/.test(t)) throw new Error('the rehearsal amount must be a decimal number with at most 6 decimals, e.g. 100 or 12.5');
   const [whole, frac = ''] = t.split('.');
   return BigInt(whole) * 1_000_000n + BigInt(frac.padEnd(6, '0'));
 }
@@ -110,7 +117,7 @@ export const REHEARSAL_DEFAULT_STEP7 = 50_000_000n;
 /** ...and covers at least this many times what a landing needs by the recent landings: testnet costs rise by the hour past its state target. */
 export const REHEARSAL_DEFAULT_MARGIN = 2n;
 
-/** The field's own default (5), when the page has nothing to go by; `why` says what was missing. */
+/** The field's own default (100), when the page has nothing to go by; `why` says what was missing. */
 function fieldDefault(why) {
   return { amount: REHEARSAL_DEFAULT_AMOUNT, amount7: rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT) * 10n, basis: 'none', need7: null, networkFeeStroops: null, highest: null, why };
 }
@@ -127,15 +134,16 @@ function wholeOrNull(v) {
  *
  *   networkFee = max(floor, ceil(highest x recentCostPercent / 100))   highest: the highest fee (Horizon max_fee) among
  *                the relayer's last landings on the rehearsal contract; the relayer quotes 1.25 x its recent cost
- *                (recentCostPercent: the published one, never below this page's own 125)
+ *                (recentCostPercent: the published one, never below this page's own 125); never more than a
+ *                transaction can declare (quote.mjs MAX_TX_FEE_STROOPS), as in the relayer's quote
  *   need       = minimumArrival7(advance = 1.6 XLM (an address with no account: the costliest landing), price.xlmUsd,
  *                networkFee, feePolicy.bps, feePolicy.min7)                  the least that must arrive now
- *   amount     = ceil(2 x need / 5) x 5 TESTUSD, at least 5 (the field's own default), at most maxAmount6
+ *   amount     = ceil(2 x need / 5) x 5 TESTUSD, at least 100 (the field's own default), at most maxAmount6
  *
  * Twice the need, because each landing on testnet costs more by the hour once its state passes the target, and the
  * landings the estimate rests on can be hours old. When something it needs is missing or not a number (no
- * landing, no price, no fee policy, no maximum) it is the field's own default, 5 (basis 'none'). Never throws.
- * Returns { amount (what the field shows: "5", "10", ...), amount7, basis: 'cost' | 'none', need7, networkFeeStroops,
+ * landing, no price, no fee policy, no maximum) it is the field's own default, 100 (basis 'none'). Never throws.
+ * Returns { amount (what the field shows: "100", "105", ...), amount7, basis: 'cost' | 'none', need7, networkFeeStroops,
  * highest, why (null, or what was missing) }.
  */
 export function rehearsalDefaultAmount({ highest = null, feePolicy = null, price = null, maxAmount6 = null, floor = 0n, xlmAdvance7 = quoteAdvance(null) } = {}) {
@@ -151,7 +159,8 @@ export function rehearsalDefaultAmount({ highest = null, feePolicy = null, price
   const pct = published !== null && published > RECENT_COST_PERCENT ? published : RECENT_COST_PERCENT;
   const f = wholeOrNull(floor) ?? 0n;
   const fromRecent = (h * pct + 99n) / 100n;
-  const networkFeeStroops = fromRecent > f ? fromRecent : f;
+  let networkFeeStroops = fromRecent > f ? fromRecent : f;
+  if (networkFeeStroops > MAX_TX_FEE_STROOPS) networkFeeStroops = MAX_TX_FEE_STROOPS;
   let need7;
   try {
     need7 = minimumArrival7({ xlmAdvance7: BigInt(xlmAdvance7), xlmUsd: price.xlmUsd, networkFeeStroops, marginBps: bps, minFee7: min7 });
@@ -182,7 +191,7 @@ export async function readRehearsalLandings({ pinned, fetchImpl = globalThis.fet
  * rehearsal contract, from the pinned network's public Horizon (readRehearsalLandings, as networkFeeCheck reads them;
  * `landings`: that read already started, a promise of its answer), with the fee policy, XLM price and maximum amount of
  * the relayer's config, only when that config names the pinned deployment and is current (trustConfig). Otherwise, or
- * when Horizon cannot be read or shows no landing, the field's own default (5, basis 'none') and `why`. Never throws.
+ * when Horizon cannot be read or shows no landing, the field's own default (100, basis 'none') and `why`. Never throws.
  * Returns rehearsalDefaultAmount's answer with `landings` (how many it used). The estimate is only as fresh as the
  * newest of those landings (scripts/testnet-health.mjs says when that leaves the default short).
  */
@@ -343,7 +352,7 @@ async function measureSigned({ m, expect, signedEntry, recipient, pinned, rpc })
  * latestLedger, latestFrom ('public-rpc' | 'horizon'), note }.
  * Throws WalletRefusal (or AuthMismatchError) instead of releasing a signature.
  */
-export async function signForLanding({ m, prep, config, kp, pinned, fetchImpl = globalThis.fetch, rpcFetch = fetchImpl, rpcUrl = rpcFor(pinned.network), rpcTimeoutMs, earlierResourceFee = null }) {
+export async function signForLanding({ m, prep, config, kp, pinned, fetchImpl = globalThis.fetch, rpcFetch = fetchImpl, rpcUrl = rpcFor(pinned.network), rpcTimeoutMs, earlierResourceFee = null, limits }) {
   assertConfigPinned(config, pinned);
   const rpc = { rpcUrl, fetchImpl: rpcFetch, timeoutMs: rpcTimeoutMs };
   let rpcDown = null;
@@ -375,6 +384,7 @@ export async function signForLanding({ m, prep, config, kp, pinned, fetchImpl = 
     recipient: kp.publicKey(),
     relayer: instanceRelayer(pinned, m.instance),
     policy: config.feePolicy,
+    limits,
     networkFeeCap: CAP_AFTER_SIGNING, // checked below, on this tab's own measurement of the signed landing
     latestLedger: latest,
   });
@@ -672,11 +682,11 @@ export function requoteQuestion(mount) {
  *   ask(decision, e)             -> true to sign the new terms; anything else stops
  *   requoteDown(prep, measuredResourceFee, round) -> the relayer's fresh, lower prepare answer (POST
  *                                   /api/land/requote), or throws
- *   lowered(decision, fresh)     -> shows decision.text (one line) and the new terms; nothing to answer
+ *   lowered(decision, fresh)     -> runs before signing the new terms, can require approval or throw
  * Quoted too high: when signing refuses because the quote is above the cap of this tab's own measurement
  * (lowerWanted), the signature was never released: it is dropped, the relayer is asked to re-quote on that
  * measurement, and the new terms (checked by lowerDecision: a lower network fee, a fee no higher) are
- * signed and measured again without asking, at most maxDown times per landing.
+ * signed and measured again after lowered(), at most maxDown times per landing.
  * Quoted too low: on a Requote, the tab measures the released entry again (measure), then requoteDecision
  * decides: past maxRequotes or above the cap of that measurement it throws WalletRefusal without asking;
  * otherwise it asks, and signs again only after a yes. A re-measure that gives nothing leaves the cap of the
@@ -684,7 +694,7 @@ export function requoteQuestion(mount) {
  * Measured lower than the relayer's node: when the re-quote is above the cap of the fresh measurement and
  * this landing has not been re-quoted lower yet, the relayer is asked to re-quote the 409's terms on that
  * measurement instead of the tab refusing (requoteOnMeasurement): terms costing no more than those signed
- * before are signed again without asking (one line via `lowered`), dearer ones are asked about like any
+ * before go through `lowered`, dearer ones are asked about like any
  * upward re-quote. Either way that counts as one upward and one downward re-quote, with one new signature.
  * Returns { landed, requotes, down, rounds } or { stopped: true, text, requotes, down, rounds }
  * (`requotes`: upward re-quotes; `down`: downward ones; `rounds`: one per signature made, with `remeasured`
@@ -788,15 +798,22 @@ export function relayerApi({ fetchImpl = globalThis.fetch, base = '' } = {}) {
  * The page's whole landing of message `m` (rehearsalMessageFor / circleMessageFor), without the DOM:
  *   1. the relayer's config again (trustConfig): one naming another relayer or other contracts, or one
  *      too old for these checks (no price, floor or lower re-quote), is refused before anything is asked;
- *   2. prepare (POST /api/land/prepare): the terms;
+ *   2. prepare (POST /api/land/prepare), then check the receipt and the wallet's limits (walletLimits). The
+ *      limits hold for every quote, the first one included, which comes before this tab has measured the
+ *      landing: a first quote over a limit is refused even when a measurement would have brought it under.
+ *      When given, reviewFirst must approve the first terms, and a downward revision that is not at least as
+ *      good for the recipient (a lower one with nothing else changed goes on without asking again). Upward
+ *      revisions still need confirm. Every round uses the same limits and independent checks.
  *   3. landWithRequotes: for each round the price check (priceCheck, checkMarketPrice) and signing with the
  *      tab's own measurement (sign, signForLanding); a quote above that measurement is dropped and re-quoted
  *      lower (POST /api/land/requote, at most maxDown); submit (POST /api/land/submit); on a 409 Requote the
  *      released entry is measured again (measure, remeasureLanding) and the visitor is asked (confirm) only
  *      for terms within that measurement's cap, at most maxRequotes times; a re-quote above a fresh
  *      measurement's cap is re-quoted lower on it instead, while the landing has not been re-quoted lower.
+ * `kp` is the recipient's signer: a Keypair, or a connected wallet (wallet-signer.mjs walletSigner).
  * The open-destination-caller warning (ui.exposed) comes from the message bytes (openDestinationCaller) or
- * the relayer's flag, either. Each round's signing gets the latest resource fee this tab measured for this
+ * the relayer's flag, either, before the quote is checked; any refusal of such a message, prepare's own
+ * included, carries `exposed: true`. Each round's signing gets the latest resource fee this tab measured for this
  * landing (`earlierResourceFee`), the cap signForLanding falls back to when the public RPC cannot be reached.
  * Injected: `api` (relayerApi), `confirm(decision, e)` (true signs re-quoted terms; the page draws
  * requoteQuestion's buttons), `ui` callbacks for what the page shows, each optional and awaited:
@@ -808,12 +825,50 @@ export function relayerApi({ fetchImpl = globalThis.fetch, base = '' } = {}) {
  * `fetchImpl` reads public Horizon (the fallback cap and ledger) and the mainnet order book; `rpcFetch` the
  * pinned public RPC. `sign`, `measure` and `priceCheck` default to the page's own and are injectable for tests.
  * Returns landWithRequotes' answer ({ landed (the relayer's answer), requotes, down, rounds } or
- * { stopped: true, ... }); throws WalletRefusal (nothing released for it; `released`: how many signed entries
- * earlier rounds sent to the relayer, which refusalNote words) or the relayer's error (ArrivalTooSmall with
- * its terms, RateLimited, a refused submission, ...).
+ * { stopped: true, ... }); throws WalletRefusal (nothing released for it) or the relayer's error (ArrivalTooSmall
+ * with its terms, RateLimited, a refused submission, ...). Every error after prepare carries `released`: how many
+ * signed entries earlier rounds sent to the relayer (refusalNote words it).
  */
 /** landFlow asks for a landing again once after a 503 Busy at prepare when the relayer says to wait at most this long. */
 export const BUSY_RETRY_MAX_SEC = 30;
+
+// Build the review from the local message, never from the relayer's reported
+// net value. Before showing a price, reconcile the values shown in the receipt.
+// walletExpect independently recalculates the published price before signing.
+export function reviewReceipt(m, prep, instance, limits, policy) {
+  const t = prep?.terms;
+  const b = t?.breakdown;
+  const mismatch = () => { throw new WalletRefusal('ReceiptMismatch', 'The quote does not match the receipt.'); };
+  const units = (x) => {
+    if ((typeof x !== 'bigint' && typeof x !== 'string') || !/^(0|[1-9]\d{0,18})$/.test(String(x))) mismatch();
+    return BigInt(x);
+  };
+  if (!b || t.asset !== instance.asset || prep.recipient !== m.parsed.recipient ||
+      prep.contract !== instance.contract || (prep.bind !== undefined && prep.bind !== m.parsed.nonce) ||
+      !Number.isSafeInteger(prep.validUntilLedger) || prep.validUntilLedger < 1 ||
+      units(t.arrival7) !== m.parsed.arrival7 || units(t.xlmAdvance) !== units(b.xlmAdvance7) ||
+      units(b.advanceValue7) + units(b.networkFee7) + units(b.margin7) !== units(t.fee7)) mismatch();
+  const net = requireNetReceipt(m.parsed.arrival7, units(t.fee7), limits);
+  if (units(t.net7) !== net.net7 || (b.keep7 !== undefined && units(b.keep7) !== net.net7)) mismatch();
+  // A correct total can conceal the wrong breakdown. Price all components
+  // with the policy again, including the direction in which each is rounded.
+  const network = units(b.networkFeeStroops);
+  const advance = units(t.xlmAdvance);
+  if (advance > quoteAdvance(null) || network === 0n || typeof b.price?.xlmUsd !== 'string' ||
+      b.price.xlmUsd.length > 24) mismatch();
+  const bps = units(policy?.bps);
+  const min = units(policy?.min7);
+  if (units(b.marginBps) !== bps || units(b.minFee7) !== min) mismatch();
+  let q;
+  try {
+    q = quoteFee({ arrival7: net.arrival7, xlmAdvance7: advance, xlmUsd: b.price.xlmUsd,
+      networkFeeStroops: network, marginBps: bps, minFee7: min });
+  } catch { mismatch(); }
+  if (Object.entries(q.breakdown).some(([k, v]) => units(b[k]) !== v)) mismatch();
+  return Object.freeze({ ...net, asset: instance.asset, recipient: m.parsed.recipient,
+    nonce: m.parsed.nonce, xlmAdvance7: advance, relayer: instance.relayer, contract: instance.contract,
+    validUntilLedger: prep.validUntilLedger, networkFeeStroops: network, xlmUsd: b.price.xlmUsd, ...q.breakdown });
+}
 
 export async function landFlow({
   m,
@@ -822,6 +877,8 @@ export async function landFlow({
   pinned,
   api,
   confirm,
+  reviewFirst,
+  limits = {},
   ui = {},
   fetchImpl = globalThis.fetch,
   rpcFetch = fetchImpl,
@@ -845,6 +902,18 @@ export async function landFlow({
   const inst = pinned.instances[m.instance];
   if (!inst) throw new WalletRefusal('AnotherContract', `no pinned instance '${m.instance}'`);
   const asset = assetCode(inst.asset);
+  // No form edits or server responses may relax these limits in a later round.
+  const budget = walletLimits(limits);
+  const identity = { ...inst, relayer: instanceRelayer(pinned, m.instance) };
+  const policy = { ...config.feePolicy };
+  const review = (p) => reviewReceipt(m, p, identity, budget, policy);
+  let approved;
+  const requireSame = (p) => {
+    const now = review(p);
+    if (Object.keys(now).some((key) => now[key] !== approved[key])) {
+      throw new WalletRefusal('ReceiptMismatch', 'The reviewed terms changed.');
+    }
+  };
   const on = async (name, ...args) => {
     if (typeof ui[name] === 'function') await ui[name](...args);
   };
@@ -856,6 +925,8 @@ export async function landFlow({
     if (c?.source === 'public-rpc' && typeof c.resourceFee === 'bigint') own = c.resourceFee;
   };
   let released = 0; // signed entries sent to the relayer
+  // The warning comes from the message bytes this tab holds. The relayer's flag can only add it.
+  let exposed = openDestinationCaller(m);
   await on('quoting');
   let prep;
   for (let attempt = 0; ; attempt++) {
@@ -866,26 +937,36 @@ export async function landFlow({
       // 503 Busy at prepare: the relayer's queue would not send a landing signed now in time; nothing was
       // signed. Asked again once, after the wait it gives, when that is short.
       const wait = Number(e?.retryAfterSec);
+      if (e?.code === 'ArrivalTooSmall') e.released = 0; // this was prepare, even if the response says otherwise
+      if (exposed && e && typeof e === 'object') e.exposed = true;
       if (attempt > 0 || e?.status !== 503 || e?.code !== 'Busy' || !(wait > 0 && wait <= busyRetryMaxSec)) throw e;
       await on('busy', e, wait);
       await sleep(wait * 1000);
     }
   }
-  await on('quoted', prep);
-  // the warning comes from the message bytes this tab holds; the relayer's flag can only add it
-  if (prep.exposed || openDestinationCaller(m)) await on('exposed', prep);
+  // The warning is given before the quote is judged: whoever refuses this quote must still know that the message
+  // should not wait for another.
+  exposed ||= !!prep.exposed;
   try {
+    if (exposed) await on('exposed', prep);
+    approved = review(prep);
+    await on('quoted', prep);
+    if (reviewFirst !== undefined && (await reviewFirst(approved, exposed)) !== true) {
+      throw new WalletRefusal('ReviewCancelled', 'Review stopped before signing.');
+    }
     return await landWithRequotes({
       prep,
       asset,
       maxRequotes,
       maxDown,
       sign: async (p, round) => {
+        requireSame(p);
         await on('signing', p, round);
         const price = await priceCheck({ xlmUsd: p.terms.breakdown.price.xlmUsd, fetchImpl });
+        requireSame(p);
         let signed;
         try {
-          signed = await sign({ m, prep: p, config, kp, pinned, fetchImpl, ...rpc, earlierResourceFee: own });
+          signed = await sign({ m, prep: p, config, kp, pinned, fetchImpl, ...rpc, earlierResourceFee: own, limits: budget });
         } catch (e) {
           measuredHere(e); // a refusal on a measurement in this tab carries what it measured
           throw e;
@@ -910,14 +991,30 @@ export async function landFlow({
         measuredHere(again);
         return again;
       },
-      ask: (d, e) => confirm(d, e),
+      ask: (d, e) => {
+        approved = review(e);
+        return confirm(d, e, approved);
+      },
       // quoted above what this tab measured (when signing, or on a 409 when it measured the released entry
       // again): the relayer re-quotes on the measurement and the new terms are signed and measured again
       requoteDown: (p, measuredResourceFee) => api(LAND_PATHS.requote, { session: p.session, measuredResourceFee: String(measuredResourceFee) }),
-      lowered: (d, fresh) => on('lowered', d, fresh),
+      lowered: async (d, fresh) => {
+        const before = approved;
+        approved = review(fresh);
+        await on('lowered', d, fresh);
+        // the same landing for less was approved already: asking again could only lose it
+        const better = approved.fee7 <= before.fee7 && approved.xlmAdvance7 <= before.xlmAdvance7 &&
+          ['asset', 'recipient', 'nonce', 'relayer', 'contract', 'arrival7'].every((k) => approved[k] === before[k]);
+        if (!better && reviewFirst !== undefined && (await reviewFirst(approved, exposed, 'lower')) !== true) {
+          throw new WalletRefusal('ReviewCancelled', 'Revised receipt declined.');
+        }
+      },
     });
   } catch (e) {
-    if (e instanceof WalletRefusal || e?.afterRelease) e.released = released; // what refusalNote says was left behind
+    if (e && typeof e === 'object') {
+      e.released = released; // whatever stopped it (a wallet's own error included), and after a rejected re-quote too
+      if (exposed) e.exposed = true;
+    }
     throw e;
   }
 }
@@ -1010,6 +1107,10 @@ export function networkFeeBasisText(parts, floor) {
   switch (parts?.basis) {
     case 'recent':
       return `1.25 x ${recentWords(parts)}`;
+    case 'recording':
+      return `an eighth of this landing's own simulated cost before signing (${fmt7(parts.simulationEstimate, 0)} XLM), which follows the network's rent faster than the relayer's recent landings do`;
+    case 'limit':
+      return 'the most a Stellar transaction can declare';
     case 'ceiling':
       return `the most a wallet checking the relayer's public landings accepts (${fmt7(parts.ceiling, 0)} XLM), which still covers ${parts.asked !== undefined && parts.asked !== null ? askedWords(parts) : recentWords(parts)}`;
     case 'simulation':
@@ -1024,14 +1125,14 @@ export function networkFeeBasisText(parts, floor) {
 }
 
 /**
- * The smallest arrival (7 decimals) the published formula accepts at the terms' own prices (the XLM
+ * The smallest arrival (7 decimals) that leaves the recipient something at the terms' own prices (the XLM
  * advance, the quoted network fee, the XLM price and the margin), computed in the tab; null when the
  * terms do not carry what it needs.
  */
 export function neededArrival7(t) {
   const b = t?.breakdown;
   try {
-    return minimumArrival7({ xlmAdvance7: BigInt(t.xlmAdvance), xlmUsd: b.price.xlmUsd, networkFeeStroops: BigInt(b.networkFeeStroops), marginBps: BigInt(b.marginBps), minFee7: BigInt(b.minFee7) });
+    return neededArrivalFor({ xlmAdvance7: BigInt(t.xlmAdvance), xlmUsd: b.price.xlmUsd, networkFeeStroops: BigInt(b.networkFeeStroops), marginBps: BigInt(b.marginBps), minFee7: BigInt(b.minFee7) });
   } catch {
     return null;
   }
@@ -1052,8 +1153,8 @@ export function termsLines(t, asset, { floor }) {
       ? ['XLM advance', `${fmt7(xlm, 0)} XLM from the relayer, worth ${usd(b.advanceValue7)} at ${fmt7(parsePrice7(b.price.xlmUsd))} USD per XLM`]
       : ['XLM advance', 'none needed: the account already holds enough XLM'],
     ['Network fee', `${fmt7(b.networkFeeStroops, 0)} XLM paid by the relayer, worth ${usd(b.networkFee7)}; ${basis}`],
-    ['Service margin', `${usd(b.margin7)} (${Number(b.marginBps) / 100}% of the arrival, at least ${fmt7(b.minFee7)})`],
-    ['Fee', `${usd(t.fee7)} = advance + network fee + margin`],
+    ['Service fee', `${usd(b.margin7)} (${BigInt(b.marginBps) === 0n ? 'flat' : `${Number(b.marginBps) / 100}% of the arrival, at least ${fmt7(b.minFee7)}`})`],
+    ['Fee', `${usd(t.fee7)} = advance + network fee + service fee`],
   ];
   if (BigInt(t.fee7) <= BigInt(t.arrival7)) rows.push(['You keep', `${usd(t.net7)}${xlm > 0n ? ` and the ${fmt7(xlm, 0)} XLM` : ''}`]);
   else {

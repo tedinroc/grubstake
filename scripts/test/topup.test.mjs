@@ -80,7 +80,7 @@ function fakeNet({ relayers = { [CIRCLE_RELAYER]: 9_000_0000000n, [REHEARSAL_REL
 
 test('the thresholds and the fix the health check prints', () => {
   assert.deepEqual([TOPUP_WARN_XLM, TOPUP_FAIL_XLM], [2000, 200]);
-  assert.equal(TOPUP_FIX, "node scripts/topup.mjs (dry run: each relayer account's balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; testnet only)");
+  assert.equal(TOPUP_FIX, "node scripts/topup.mjs (dry run: each relayer account's balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; with --force at 2000 XLM or more; testnet only)");
   assert.equal(nativeStroops({ balances: [{ asset_type: 'credit_alphanum4', balance: '5.0' }, { asset_type: 'native', balance: '9840.1234567' }] }), 98_401_234_567n);
   assert.throws(() => nativeStroops({ balances: [] }), /no native balance/);
   // every relayer account of the deployment, once each, Circle-bound first

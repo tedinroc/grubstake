@@ -19,7 +19,7 @@ FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-# @stellar/stellar-sdk and its dependencies are plain JavaScript: no install scripts are needed.
+# @stellar/stellar-sdk, @stellar/varial-sdk and their dependencies are plain JavaScript: no install scripts are needed.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
 # What apps/relayer/server.mjs imports, reads and serves; nothing else.

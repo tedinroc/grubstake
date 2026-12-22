@@ -979,6 +979,8 @@ test('prepareLanding with a fee function: quote simulation, the fee priced on it
     recentSource: 'landing', // prepareLanding's default label for a recent cost it is given
     recentPercent: 125n,
     fromRecent: 170_049n,
+    recordingDivisor: 8n,
+    fromRecording: 18_791n, // ceil(150,323 / 8)
     ceiling: null,
     basis: 'simulation',
   });
@@ -1030,8 +1032,11 @@ test('prepareLanding: the floor comes from the network, or is given; the recent 
   const mainnet = fakeServer();
   const m = await prepareLanding(prepArgs(mainnet, { networkPassphrase: Networks.PUBLIC }));
   assert.equal(m.networkFeeStroops, 500_000n); // the mainnet floor estimate (the recording figure is 1,091,422)
-  const given = await prepareLanding(prepArgs(fakeServer(), { networkFeeFloorStroops: 120_000n }));
-  assert.deepEqual([given.networkFeeStroops, given.networkFeeParts.floor], [120_000n, 120_000n]);
+  const given = await prepareLanding(prepArgs(fakeServer(), { networkFeeFloorStroops: 140_000n }));
+  assert.deepEqual([given.networkFeeStroops, given.networkFeeParts.floor], [140_000n, 140_000n]);
+  // a floor below an eighth of the recording estimate, ceil(1,091,422 / 8): that decides
+  const under = await prepareLanding(prepArgs(fakeServer(), { networkFeeFloorStroops: 120_000n }));
+  assert.deepEqual([under.networkFeeStroops, under.networkFeeParts.basis], [136_428n, 'recording']);
   const recent = await prepareLanding(prepArgs(fakeServer(), { recentCostStroops: 136_039n }));
   assert.deepEqual([recent.networkFeeStroops, recent.networkFeeParts.basis, recent.session.networkFeeStroops], [170_049n, 'recent', 170_049n]);
   const capped = await prepareLanding(prepArgs(fakeServer(), { recentCostStroops: 190_000n, ceilingStroops: 210_000n }));
@@ -1113,7 +1118,7 @@ test('submitLanding: a real cost above the quote (rent charged inside the landin
       e.asked === 150_001n &&
       e.quoted === 150_000n &&
       e.latestLedger === 1000 &&
-      /nothing was signed or sent/.test(e.message) &&
+      /the relayer did not sign or submit a transaction/.test(e.message) &&
       /prepare the landing again to re-quote it/.test(e.message) &&
       /stellar contract extend/.test(e.message),
   );
@@ -1124,6 +1129,35 @@ test('submitLanding: a real cost above the quote (rent charged inside the landin
   const r = await submitLanding({ server: ok, relayerKeypair: relayerKp, session: q.session, signedEntryXdr: await browserSign(q.recipientEntryXdr), maxFeeStroops: q.session.networkFeeStroops, sleep: async () => {} });
   assert.equal(r.hash, HASH);
   assert.equal(ok.calls.send[0].fee, '150000');
+});
+
+test('a rent rate that jumped since the last landings: quoted from this landing\'s own recording simulation, and it lands under that quote without a re-quote', async () => {
+  // testnet's cost model of 2026-12-22 at a rent rate r: recording 123.5 r + 33,900, landing 14.3 r + 33,900
+  for (const rate of [9_885, 20_000, 98_850, 1_000_000, 10_000_000, 80_000_000]) {
+    const server = fakeServer({ notFoundPolls: 1, recordFee: Math.ceil(123.5 * rate) + 33_900, enforceFee: Math.ceil(14.3 * rate) + 33_900 });
+    // the relayer's landings of the last hours, from before the jump
+    const p = await prepareLanding(prepArgs(server, { recentCostStroops: 175_622n, ceilingStroops: 263_433n, fee: () => FEE }));
+    const r = await submitLanding({ server, relayerKeypair: relayerKp, session: p.session, signedEntryXdr: await browserSign(p.recipientEntryXdr), maxFeeStroops: p.session.networkFeeStroops, sleep: async () => {} });
+    assert.equal(r.hash, HASH, String(rate));
+    assert.ok(p.networkFeeStroops * 100n <= BigInt(server.calls.send[0].fee) * 135n, `${rate}: quoted ${p.networkFeeStroops}, declared ${server.calls.send[0].fee}`);
+  }
+});
+
+test('submitLanding: a landing that costs more than a transaction can declare is refused as NetworkFeeTooHigh, before anything is signed', async () => {
+  const at = async (enforceFee) => {
+    const server = fakeServer({ notFoundPolls: 1, recordFee: 40_000_000_000, enforceFee });
+    const p = await prepareLanding(prepArgs(server, { fee: () => FEE }));
+    assert.deepEqual([p.networkFeeStroops, p.networkFeeParts.basis], [4_294_967_295n, 'limit']);
+    const sent = submitLanding({ server, relayerKeypair: relayerKp, session: p.session, signedEntryXdr: await browserSign(p.recipientEntryXdr), maxFeeStroops: p.networkFeeStroops, sleep: async () => {} });
+    return { server, sent };
+  };
+  // the fee field is a uint32: 4,294,967,295 = the resource fee + 223 padding + 100
+  const most = await at(4_294_966_972);
+  assert.equal((await most.sent).hash, HASH);
+  assert.equal(most.server.calls.send[0].fee, '4294967295');
+  const over = await at(4_294_966_973);
+  await assert.rejects(over.sent, (e) => e instanceof LandError && e.stage === 'simulate-enforce' && e.code === 'NetworkFeeTooHigh' && e.asked === 4_294_967_296n);
+  assert.equal(over.server.calls.send.length, 0);
 });
 
 // ---------------------------------------------------------------- land(): guarded and re-quoted like the relayer path
@@ -1180,7 +1214,8 @@ test('land(): the floor and recent cost it is given reach the quote (scripts kee
   assert.equal(recent.ctxs[0].networkFeeStroops, 170_049n);
   // a floor below the landing's cost: re-quoted from what it asked, then lands
   const low = recordingSigner();
-  const r = await land(landArgs(fakeServer(), { recipientSign: low.fn, networkFeeFloorStroops: 100_000n }));
+  // (a recording simulation of 600,000: an eighth of its estimate, 90,041, is below the floor)
+  const r = await land(landArgs(fakeServer({ recordFee: 600_000 }), { recipientSign: low.fn, networkFeeFloorStroops: 100_000n }));
   assert.deepEqual([low.ctxs.map((c) => c.networkFeeStroops), r.requotes], [[100_000n, 169_360n], 1]); // ceil(1.25 x 135,229) + 323
   // an unknown network without a floor: refused before any call
   const local = fakeServer();
@@ -1285,7 +1320,7 @@ test('submitLanding beforeSend: called once, after the enforcing simulation fits
   const r = await submitLanding({ server, relayerKeypair: relayerKp, session: p.session, signedEntryXdr: await browserSign(p.recipientEntryXdr), sleep: async () => {}, beforeSend: async () => (calls++, order.push(`beforeSend (sent ${server.calls.send.length})`)) });
   assert.equal(r.hash, HASH);
   assert.deepEqual([calls, order], [1, ['simulate enforce', 'beforeSend (sent 0)']]);
-  // a throw from the hook is thrown as it is; nothing signed or sent
+  // a throw from the hook is thrown as it is; no relayer transaction signed or submitted
   const s2 = watched();
   const p2 = await prepareLanding(prepArgs(s2));
   const stop = Object.assign(new Error('at the limit'), { status: 429 });

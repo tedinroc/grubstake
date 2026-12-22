@@ -40,8 +40,13 @@ export function quoteAdvance(account, { baseReserve = BASE_RESERVE, spendable = 
 
 /** One XLM in stroops, and one unit of a 7-decimal Stellar token (USDC on Stellar). */
 export const UNIT7 = 10_000_000n;
-export const DEFAULT_MARGIN_BPS = 200n; // 2% of the arrival
-export const DEFAULT_MIN_FEE7 = 500_000n; // 0.05: the smallest margin per landing
+/**
+ * The published service fee: a flat 0.05 per landing, no share of the arrival. quoteFee keeps `marginBps` as a
+ * parameter because receipts landed before 2026-12-22 were priced at max(0.05, 2% of the arrival) and record
+ * 200 bps: they are recomputed with what they record, never with today's default.
+ */
+export const DEFAULT_MARGIN_BPS = 0n;
+export const DEFAULT_MIN_FEE7 = 500_000n; // 0.05: the service fee per landing
 
 const ceilDiv = (a, b) => (a + b - 1n) / b; // a >= 0, b > 0
 
@@ -86,9 +91,9 @@ function nonNegative(name, v) {
  *   fee7          = advanceValue7 + networkFee7 + margin7
  *
  * Rounding happens in exactly two directions: the two cost lines round up, so the relayer
- * never recovers less than it spends; the margin rounds down, so its percentage never
- * takes more than stated. With no advance and no network fee this is the earlier policy,
- * max(0.05, 2% of the arrival).
+ * never recovers less than it spends; a margin given as a percentage rounds down, so it never
+ * takes more than stated. With the published policy (marginBps 0) the margin is the flat
+ * minFee7, whatever arrives.
  *
  * The fee is never capped. When it is more than what arrives the quote is refused:
  * ok = false, reason 'ArrivalTooSmall', keep7 = 0n and shortfall7 = how much is missing.
@@ -158,21 +163,41 @@ export function minimumArrival7({ xlmAdvance7, xlmUsd, networkFeeStroops, margin
   }
 }
 
+/**
+ * What a refusal tells the sender to send at least: the smallest arrival that leaves the recipient something,
+ * in the 6 decimals a CCTP message carries. minimumArrival7 itself would leave exactly 0, which the wallet's
+ * own check refuses (receipt.mjs netReceipt, NoNetReceipt).
+ */
+export function neededArrivalFor(costs) {
+  let arrival7 = (minimumArrival7(costs) / 10n + 1n) * 10n;
+  while (quoteFee({ ...costs, arrival7 }).keep7 === 0n) arrival7 += 10n;
+  return arrival7;
+}
+
 // ---------------------------------------------------------------- the network fee of one landing
-// Testnet costs drift: rent is about 60% of a landing's cost, and testnet's rent fee per KB rose from
-// 2,572 to 7,077 in the week to 2026-12-19 as the live state grew toward its target size (rent goes up
-// steeply past it). A fixed per-network quote stops fitting within days, so the quote follows what
-// recent landings actually declared:
+// Testnet costs drift. The rent rate rose from 2,572 to 7,077 in the week
+// to 2026-12-19. The relayer uses recent declared fees and this landing's own simulation, never a forecast:
 //
-//   recentCost  = the highest declared fee (Horizon max_fee) of the relayer's last 10 successful
-//                 landings on that contract, together with its own enforcing simulations as they happen
-//   networkFee  = min(max(floor, ceil(recentCost x 1.25)), recording-simulation estimate)
+//   recentCost    = the upper median of recent declared fees. makeCostHistory
+//                   selects by contract, source domain, recency and sample size.
+//   estimate      = recording-simulation resource fee x 1.2, plus the inclusion fee and padding
+//   networkFee    = min(max(floor, ceil(recentCost x 1.25), ceil(estimate / 8)), estimate)
 //
 // The recording simulation is an upper bound (it charges rent on the recipient's nonce entry as if it
 // lived to the maximum TTL: ~909,000 stroops on testnet against ~135,000 in the enforcing simulation of
-// the signed landing); it caps the quote on a network where landings are cheap. At submit the enforcing
-// simulation decides: a landing that asks for more than its quote is never signed (land.mjs
-// NetworkFeeAboveQuote); the relayer re-quotes it instead (at most MAX_REQUOTES times).
+// the signed landing); it caps the quote on a network where landings are cheap.
+//
+// It is also the only figure in a quote that follows the network's rent rate at once. Past its state
+// target the network's rent rate multiplies within minutes, and a median of landings from the hours
+// before then says nothing about the next one. Both figures are a constant plus rent, and the rent in
+// them has a fixed ratio (the same entries, two lifetimes): on testnet, 2026-12-22, a landing declared
+// about 14.3 (rehearsal) to 15.8 (Circle) stroops per unit of the rent rate and the recording simulation
+// about 109 more. So an eighth of the estimate is 1.28 x (rehearsal) to 1.19 x (Circle) what the landing
+// declares when rent dominates, inside the 1.5 x a wallet accepts, and less than the other two terms
+// when rent is low. A landing that needs less than that is re-quoted lower on the wallet's measurement.
+//
+// At submit the enforcing simulation decides: a landing that asks for more than its quote is never signed
+// (land.mjs NetworkFeeAboveQuote); the relayer re-quotes it instead (at most MAX_REQUOTES times).
 //
 // The wallet page does not take the relayer's word for any of this. After the visitor signs, and before
 // the signed entry leaves the tab, the page builds the same landing transaction and runs the enforcing
@@ -181,13 +206,22 @@ export function minimumArrival7({ xlmAdvance7, xlmUsd, networkFeeStroops, margin
 // (measuredNetworkFeeCap). Only when that RPC cannot be reached does it fall back to the relayer's
 // public landing record on Horizon:
 //   pageCap = max(floor, floor(highest max_fee x 1.5)), or floor x 2 when Horizon cannot be read
-// (pageNetworkFeeCap). The relayer never quotes above that history cap when it still covers its own
-// observed cost (the `ceiling` of quoteNetworkFee), so a re-quote a page in fallback can verify is landable.
+// (pageNetworkFeeCap). The relayer never quotes above that history cap while it still covers the recent
+// cost and an eighth of the estimate (the `ceiling` of quoteNetworkFee), so a re-quote a page in fallback can
+// verify is landable. While costs climb faster than that history, a page that cannot reach the RPC refuses
+// the quote: it has nothing of its own that says the higher price is real.
 
 /** Recording simulation -> estimate: the resource fee times 1.2, rounded up. */
 export const NETWORK_FEE_BUFFER_PERCENT = 120n;
 /** The relayer's quote: the recent cost times 1.25, rounded up (and never below the floor). */
 export const RECENT_COST_PERCENT = 125n;
+/** The quote is never below the recording-simulation estimate divided by this (rounded up). */
+export const RECORDING_DIVISOR = 8n;
+/**
+ * The most a Stellar transaction can declare as its fee (a uint32 of stroops, 429.4967295 XLM). No quote is
+ * above it, and a landing the network asks more for cannot be sent at all (land.mjs NetworkFeeTooHigh).
+ */
+export const MAX_TX_FEE_STROOPS = 4_294_967_295n;
 /** How many of the relayer's last successful landings (per contract) the recent cost looks at. */
 export const RECENT_LANDINGS = 10;
 /** The wallet page's cap: the highest recent max_fee times 1.5, rounded down (never below the floor). */
@@ -318,8 +352,9 @@ export function hintedNetworkFee({ hint, inclusionFee = INCLUSION_FEE_STROOPS, p
  * The network fee to quote for one landing, in stroops:
  *   simulationEstimate = ceil(minResourceFee * bufferPercent / 100) + inclusionFee + diskReadPadFee(padBytes)
  *   fromRecent         = ceil(recentCost * recentPercent / 100)
- *   networkFeeStroops  = min(max(floor, fromRecent), simulationEstimate)
- * and, when `ceiling` (the page's cap, pageNetworkFeeCap) is given, covers recentCost and is lower:
+ *   fromRecording      = ceil(simulationEstimate / recordingDivisor)
+ *   networkFeeStroops  = min(max(floor, fromRecent, fromRecording), simulationEstimate)
+ * and, when `ceiling` (the page's cap, pageNetworkFeeCap) is given, covers recentCost and fromRecording and is lower:
  *   networkFeeStroops  = ceiling
  * A downward re-quote gives `hint`, the resource fee the visitor's tab measured for the signed landing;
  * then neither the floor nor the ceiling applies:
@@ -331,13 +366,15 @@ export function hintedNetworkFee({ hint, inclusionFee = INCLUSION_FEE_STROOPS, p
  *   fromAsked          = ceil(asked * recentPercent / 100) + inclusionFee + diskReadPadFee(padBytes) (hintedNetworkFee)
  *   networkFeeStroops  = min(fromAsked, simulationEstimate)                                        (basis 'asked')
  * lowered to `ceiling` when that is lower and still covers what was asked (asked + inclusionFee + padding).
+ * Whatever decided, never more than MAX_TX_FEE_STROOPS.
  * minResourceFee comes from the prepare-time recording simulation (RPC string or bigint); `floor`
  * (required) is the network's floor (networkFeeFloor); recentCost is the relayer's recent cost
  * (0 when it has none). bufferPercent is 120 for a quote; 100 measures a simulation against a quote
- * already given. Returns { networkFeeStroops, parts } with each term, so a wallet can recompute it;
- * parts.basis says which term decided: 'floor', 'recent', 'simulation', 'ceiling', 'hint' or 'asked'
- * (parts.hint and parts.fromHint are there only for a hinted quote, parts.asked and parts.fromAsked only for
- * an asked one; a quote is never both).
+ * already given (with recordingDivisor null: that term predicts a cost, it is not one).
+ * Returns { networkFeeStroops, parts } with each term, so a wallet can recompute it; parts.basis says which
+ * decided: 'floor', 'recent', 'recording' (fromRecording), 'simulation', 'ceiling', 'hint', 'asked' or 'limit'
+ * (MAX_TX_FEE_STROOPS). parts.hint and parts.fromHint are there only for a hinted quote, parts.asked and
+ * parts.fromAsked only for an asked one; a quote is never both.
  * `recentSource` labels where recentCost came from and does not change the number: 'landing' (the fee a
  * landing declared); null when there is no recent cost.
  */
@@ -351,6 +388,7 @@ export function quoteNetworkFee({
   ceiling = null,
   bufferPercent = NETWORK_FEE_BUFFER_PERCENT,
   recentPercent = RECENT_COST_PERCENT,
+  recordingDivisor = RECORDING_DIVISOR,
   recentSource = null,
   hint = null,
   asked = null,
@@ -364,14 +402,20 @@ export function quoteNetworkFee({
   const ceil_ = ceiling === null || ceiling === undefined ? null : stroops('ceiling', ceiling);
   const buf = nonNegative('bufferPercent', BigInt(bufferPercent));
   const pct = nonNegative('recentPercent', BigInt(recentPercent));
+  const div = recordingDivisor === null ? null : BigInt(recordingDivisor);
+  if (div !== null && div <= 0n) throw new RangeError('recordingDivisor must be above zero');
   const buffered = ceilDiv(m * buf, 100n);
   const pad = diskReadPadFee(padBytes, feePerKb);
   const estimate = buffered + inc + pad;
   const fromRecent = ceilDiv(recent * pct, 100n);
-  const target = fromRecent > f ? fromRecent : f;
-  let n = target <= estimate ? target : estimate;
-  let basis = target <= estimate ? (fromRecent > f ? 'recent' : 'floor') : 'simulation';
-  if (ceil_ !== null && recent <= ceil_ && ceil_ < n) {
+  const fromRecording = div === null ? 0n : ceilDiv(estimate, div);
+  let target = f;
+  let basis = 'floor';
+  if (fromRecent > target) [target, basis] = [fromRecent, 'recent'];
+  if (fromRecording > target) [target, basis] = [fromRecording, 'recording'];
+  let n = target;
+  if (target > estimate) [n, basis] = [estimate, 'simulation'];
+  if (ceil_ !== null && recent <= ceil_ && fromRecording <= ceil_ && ceil_ < n) {
     n = ceil_;
     basis = 'ceiling';
   }
@@ -395,6 +439,7 @@ export function quoteNetworkFee({
       basis = 'ceiling';
     }
   }
+  if (n > MAX_TX_FEE_STROOPS) [n, basis] = [MAX_TX_FEE_STROOPS, 'limit'];
   return {
     networkFeeStroops: n,
     parts: {
@@ -410,6 +455,8 @@ export function quoteNetworkFee({
       recentSource: recent > 0n ? recentSource : null,
       recentPercent: pct,
       fromRecent,
+      recordingDivisor: div,
+      fromRecording,
       ceiling: ceil_,
       ...(h !== null ? { hint: h, fromHint } : {}),
       ...(a !== null ? { asked: a, fromAsked } : {}),

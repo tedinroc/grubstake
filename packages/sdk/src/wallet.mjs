@@ -5,6 +5,7 @@
 // pinned in the static bundle (apps/web/deployment.mjs, generated from deployments/testnet.json).
 // Everything the relayer says (its /api/config, its quote) is checked against those.
 import { expiresBy } from './message.mjs';
+import { netReceipt } from './receipt.mjs';
 import { CIRCLE_HINTS } from './circle.mjs';
 import { DEFAULT_MARGIN_BPS, DEFAULT_MIN_FEE7, networkFeeFloor, quoteAdvance, quoteFee, quoteNetworkFee } from './quote.mjs';
 
@@ -31,6 +32,18 @@ const big = (v, what) => {
     throw new WalletRefusal('BadQuote', `${what} is not an integer`);
   }
 };
+
+const LIMITS = Object.freeze(['minNet7', 'maxFee7', 'maxFeeBps']);
+/**
+ * A wallet's limits on what a landing may cost, as a frozen copy: minNet7 (the least that must be left), maxFee7 (the
+ * most the fee may be) and maxFeeBps (the most it may be of the arrival), each optional. Any other key is refused
+ * (Integration): a misspelt limit would otherwise be no limit at all.
+ */
+export function walletLimits(limits = {}) {
+  const odd = limits !== null && typeof limits === 'object' && !Array.isArray(limits) ? Object.keys(limits).filter((k) => !LIMITS.includes(k)) : ['not an object'];
+  if (odd.length) throw new WalletRefusal('Integration', `limits takes only ${LIMITS.join(', ')} (got: ${odd.join(', ')})`);
+  return Object.freeze({ minNet7: limits.minNet7, maxFee7: limits.maxFee7, maxFeeBps: limits.maxFeeBps });
+}
 
 /**
  * The relayer account that sends `instance`'s landings: each instance has its own (its own send queue and
@@ -109,7 +122,7 @@ export function assertConfigPinned(config, pinned) {
  * the network (the public RPC's latest ledger, or public Horizon's); prep.latestLedger is never read.
  * Returns { contractId, relayer, bindHex, fee, xlm, usdc } for signRecipientEntries.
  */
-export function walletExpect({ parsed, prep, pinned, instance, recipient, relayer, policy, networkFeeCap, latestLedger, maxValidity = 200, minWindow = 6 }) {
+export function walletExpect({ parsed, prep, pinned, instance, recipient, relayer, policy, networkFeeCap, latestLedger, maxValidity = 200, minWindow = 6, limits }) {
   const inst = pinned.instances[instance];
   if (!inst) throw new WalletRefusal('AnotherContract', `no pinned instance '${instance}'`);
   const t = prep.terms ?? {};
@@ -177,6 +190,9 @@ export function walletExpect({ parsed, prep, pinned, instance, recipient, relaye
   if (!q.ok || q.fee7 !== fee) {
     throw new WalletRefusal('FeeNotPublished', `the fee ${fee} does not follow the published policy (${q.ok ? q.fee7 : 'refused'})`);
   }
+  // Even a valid on-chain fee can leave the recipient with nothing. Check the
+  // wallet's budget on the locally parsed amount again, just before signing.
+  requireNetReceipt(parsed.arrival7, fee, limits);
   if (!Number.isSafeInteger(latestLedger) || latestLedger <= 0) {
     throw new WalletRefusal('LedgerUnknown', `this wallet has no latest ledger of its own (${String(latestLedger)}) to check the signature window against; nothing was signed`);
   }
@@ -185,6 +201,19 @@ export function walletExpect({ parsed, prep, pinned, instance, recipient, relaye
   if (until - latest > maxValidity) throw new WalletRefusal('ValidTooLong', `the signature would stay valid for too long (to ledger ${until}, the network is at ${latest})`);
   if (until - latest < minWindow) throw new WalletRefusal('WindowTooShort', `the signature would expire at ledger ${until}, and the network is already at ${latest}: prepare the landing again`);
   return { contractId: inst.contract, relayer, bindHex: parsed.nonce, fee, xlm, usdc: inst.token };
+}
+
+/** The caller can set limits but cannot replace the amount or fee being checked. */
+export function requireNetReceipt(arrival7, fee7, limits = {}) {
+  const { minNet7, maxFee7, maxFeeBps } = walletLimits(limits);
+  let r;
+  try {
+    r = netReceipt({ arrival7, fee7, minNet7, maxFee7, maxFeeBps });
+  } catch {
+    throw new WalletRefusal('BadQuote', 'Invalid receipt amount or wallet limit.');
+  }
+  if (!r.ok) throw new WalletRefusal(r.reason, 'The proposed net receipt is outside the wallet limits.', { receipt: r });
+  return r;
 }
 
 /**

@@ -11,7 +11,7 @@ import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeW
 const ME = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(4)).publicKey();
 const RELAYER = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(5)).publicKey();
 const NONCE = '5a'.repeat(32);
-const POLICY = { min7: '500000', bps: '200' };
+const POLICY = { min7: '500000', bps: '0' };
 const FLOOR = NETWORK_FEE_FLOOR_STROOPS.testnet; // 150,000: the pinned network is testnet
 /** The wallet's own cap on the network fee in these tests: what a page reading no history allows (floor x 2). */
 const CAP = 300_000n;
@@ -36,7 +36,7 @@ function message({ expiration = 0n, amount6 = 1_000_000n } = {}) {
 /** A prepare answer that follows the published policy, at a network fee quoted from a recording simulation of minResourceFee, the floor and a recent cost. */
 function prepFor(parsed, { minResourceFee = 909_249n, floor = FLOOR, recentCost = 0n, ceiling = null, hint = null, xlm = 16_000_000n, xlmUsd = '0.1200000', instance = 'rehearsal', latestLedger = 5000 } = {}) {
   const nf = quoteNetworkFee({ minResourceFee, floor, recentCost, ceiling, hint });
-  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd, networkFeeStroops: nf.networkFeeStroops, marginBps: 200n, minFee7: 500_000n });
+  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd, networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n });
   const s = (o) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
   return s({
     contract: PINNED.instances[instance].contract,
@@ -114,7 +114,7 @@ test('walletExpect: an honest quote gives the expectation, with the pinned contr
       contractId: PINNED.instances[instance].contract,
       relayer: RELAYER,
       bindHex: NONCE,
-      fee: 1_920_000n + 18_000n + 500_000n, // 1.6 XLM, the 150,000-stroop floor at 0.12, margin 0.05
+      fee: 1_920_000n + 18_000n + 500_000n, // 1.6 XLM, the 150,000-stroop floor at 0.12, the flat 0.05
       xlm: 16_000_000n,
       usdc: PINNED.instances[instance].token,
     });
@@ -177,6 +177,16 @@ test("walletExpect: the network fee is checked against the wallet's own cap, nev
     b.networkFeeParts.recentPercent = '200';
   });
   refused(() => walletExpect(args(parsed, x2)), 'NetworkFeeImplausible');
+  // an eighth of the recording estimate: the wallet divides by its own 8, whatever the parts say
+  const jumped = { minResourceFee: 12_241_875n, recentCost: 136_039n };
+  const eighth = prepFor(parsed, jumped);
+  assert.deepEqual([eighth.terms.breakdown.networkFeeStroops, eighth.terms.breakdown.networkFeeParts.basis], ['1836322', 'recording']);
+  assert.ok(walletExpect(args(parsed, eighth, { networkFeeCap: 1_836_322n })).fee > 0n);
+  refused(() => walletExpect(args(parsed, eighth, { networkFeeCap: 1_836_321n })), 'NetworkFeeAboveCheck'); // the wallet's own cap still decides
+  const quarter = prepFor(parsed, jumped);
+  Object.assign(quarter.terms.breakdown, { networkFeeStroops: '3672644' });
+  Object.assign(quarter.terms.breakdown.networkFeeParts, { recordingDivisor: '4', fromRecording: '3672644' });
+  refused(() => walletExpect(args(parsed, quarter, { networkFeeCap: 10n ** 9n })), 'NetworkFeeImplausible');
   // a relayer floor above the published one is refused even when it adds up and fits the cap
   const highFloor = prepFor(parsed, { floor: 250_000n });
   assert.equal(highFloor.terms.breakdown.networkFeeStroops, '250000');
@@ -225,8 +235,9 @@ test('walletExpect: fee not on the published formula, policy above it, wrong tar
   // the fee priced on a bigger network fee than the one quoted
   const bigger = prepFor(parsed, { recentCost: 200_000n });
   refused(() => walletExpect(args(parsed, { ...p(), terms: { ...p().terms, fee7: bigger.terms.fee7 } })), 'FeeNotPublished');
-  refused(() => walletExpect(args(parsed, p(), { policy: { min7: '500000', bps: '300' } })), 'PolicyAbovePublished');
-  refused(() => walletExpect(args(parsed, p(), { policy: { min7: '600000', bps: '200' } })), 'PolicyAbovePublished');
+  // the published service fee is flat: any share of the arrival is above it, the one published until 2026-12-22 included
+  for (const bps of ['1', '200', '300']) refused(() => walletExpect(args(parsed, p(), { policy: { min7: '500000', bps } })), 'PolicyAbovePublished');
+  refused(() => walletExpect(args(parsed, p(), { policy: { min7: '600000', bps: '0' } })), 'PolicyAbovePublished');
   refused(() => walletExpect(args(parsed, { ...p(), contract: PINNED.instances.circle.contract })), 'AnotherContract');
   refused(() => walletExpect(args(parsed, p(), { instance: 'mainnet' })), 'AnotherContract');
   refused(() => walletExpect(args(parsed, { ...p(), recipient: RELAYER })), 'AnotherAddress');
@@ -255,10 +266,10 @@ test('walletExpect: fee not on the published formula, policy above it, wrong tar
   refused(() => walletExpect(args(parsed, { ...p(), terms: { ...p().terms, xlmAdvance: '16000001' } })), 'AdvanceTooLarge');
   refused(() => walletExpect(args(parsed, { ...p(), terms: { ...p().terms, fee7: '10000001' } })), 'FeeAboveArrival');
   refused(() => walletExpect(args(parsed, { ...p(), terms: { ...p().terms, breakdown: {} } })), 'NoBreakdown');
-  // a lower margin than published only costs the relayer: accepted when the fee follows it
-  const low = { min7: '400000', bps: '100' };
+  // a lower service fee than published only costs the relayer: accepted when the fee follows it
+  const low = { min7: '400000', bps: '0' };
   const nf = quoteNetworkFee({ minResourceFee: 909_249n, floor: FLOOR });
-  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: 16_000_000n, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 100n, minFee7: 400_000n });
+  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: 16_000_000n, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 400_000n });
   assert.equal(walletExpect(args(parsed, { ...p(), terms: { ...p().terms, fee7: String(q.fee7) } }, { policy: low })).fee, q.fee7);
 });
 

@@ -19,20 +19,20 @@
 // back only the signed entry.
 //
 // SIGTERM or SIGINT: the relayer drains. Prepares, re-quotes, rehearsal messages and submissions not yet taken
-// in answer 503 Busy (limit 'restarting', nothing signed or sent); landings already taken in finish (at most
+// in answer 503 Busy (limit 'restarting', no relayer transaction signed or submitted); landings already taken in finish (at most
 // DRAIN_MS); then it exits. A second signal exits at once.
 //
 // JSON API
 //   GET  /api/config                 relayer, both contract instances, network, fee policy, XLM price
 //   GET  /api/account/:G             Horizon account state, trustlines, landingNeeded, quoteAdvance
 //   POST /api/rehearsal/message      {recipient, amount?} -> a CCTP V2-shaped message for the rehearsal
-//                                    instance (amount: TESTUSD as a decimal string, default 5)
+//                                    instance (amount: TESTUSD as a decimal string, default 100)
 //   POST /api/land/prepare           {instance, messageHex, attestationHex} -> entry to sign + terms
 //                                    (with the fee breakdown), or 422 ArrivalTooSmall with the same breakdown
-//                                    and neededArrival7 (the least that must arrive at current prices);
+//                                    and neededArrival7 (the least that must arrive to leave something, at current prices);
 //                                    `exposed: true` when the message's destinationCaller is open (zero)
 //   POST /api/land/submit            {session, signedEntryXdr} -> hash, ledger, Landed; or 409 Requote
-//                                    (network costs rose past the quote: nothing signed or sent, a new
+//                                    (network costs rose past the quote: no relayer transaction signed or submitted, a new
 //                                    prepare answer to sign, at most 2 per landing)
 //   POST /api/land/requote           {session, measuredResourceFee} -> a new prepare answer quoted lower, on
 //                                    the resource fee the wallet measured for the signed landing (the wallet
@@ -52,8 +52,8 @@
 // before anything is signed. Limits (DEFAULT_LIMITS, per hour): landings, prepares, refused and malformed
 // submissions per visitor and per /48, landings per instance (a safety valve at the queue's own
 // throughput), reads; open sessions per visitor, per /48 and per instance (MAX_SESSIONS*, fair eviction).
-// Each relayer account is topped up on testnet when it falls under TOPUP_WARN_XLM, and its landings stop
-// (503) under TOPUP_FAIL_XLM. Memory is bounded: the counters keep at most a limit's count of times per key
+// Each relayer account is topped up on testnet when it falls under 2,000 XLM or 20 landings at their current
+// cost, whichever is more, and its landings stop (503) under 200 XLM or 2 landings (topUpLevels). Memory is bounded: the counters keep at most a limit's count of times per key
 // and LIMITER_MAX_KEYS keys, the session tables MAX_SESSIONS each; the request log is rate-limited.
 //
 // XLM price for the fee: env XLM_USD when set; otherwise the midpoint of the Stellar
@@ -82,7 +82,7 @@ import {
 } from '../../packages/sdk/src/message.mjs';
 import { HORIZON_BY_NETWORK, highestMaxFee, readRecentLandings } from '../../packages/sdk/src/history.mjs';
 import { LandError, checkSignedEntries, enforceLanding, prepareLanding } from '../../packages/sdk/src/land.mjs';
-import { TOPUP_FAIL_XLM, TOPUP_WARN_XLM, topUp } from '../../scripts/topup.mjs';
+import { TOPUP_FAIL_XLM, TOPUP_WARN_XLM, topUp, topUpLevels } from '../../scripts/topup.mjs';
 import { HttpError } from './errors.mjs';
 import { KEEPER_CLIENT, KEEPER_HEADER, keeperOffStatus, keeperSettings, startKeeper } from './keeper.mjs';
 import { FairScheduler, LIMITER_MAX_KEYS, RateLimiter, SessionTable, SlotGate, groupOf } from './fair.mjs';
@@ -121,6 +121,8 @@ import {
   statusOf,
 } from './upstream.mjs';
 import {
+  DEFAULT_MARGIN_BPS,
+  DEFAULT_MIN_FEE7,
   HORIZON_MAINNET,
   MAX_DOWN_REQUOTES,
   MAX_REQUOTES,
@@ -131,13 +133,15 @@ import {
   PAGE_MEASURE_PERCENT,
   RECENT_COST_PERCENT,
   RECENT_LANDINGS,
+  RECORDING_DIVISOR,
   hintedNetworkFee,
   midpointPrice7,
-  minimumArrival7,
+  neededArrivalFor,
   pageNetworkFeeCap,
   recentCostPoint,
 } from '../../packages/sdk/src/quote.mjs';
 import { RPC_BY_NETWORK } from '../../packages/sdk/src/measure.mjs';
+import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
 import { formatPrice7, landingNeeded, parsePrice7, quoteAdvance, quoteFee } from '../../packages/sdk/src/quote.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -148,13 +152,15 @@ export const STELLAR_DOMAIN = 27; // CCTP domain id of Stellar
 
 /**
  * Relayer fee policy (quoteFee in packages/sdk/src/quote.mjs): the XLM advance and the
- * network fee valued at the XLM/USD price, plus a margin of max(0.05, 2% of the arrival).
+ * network fee valued at the XLM/USD price, plus a flat service fee of 0.05.
  * A landing whose fee would be more than what arrives is refused, never capped.
  *
- * The network fee is quoted per landing (quoteNetworkFee): max(floor, ceil(1.25 x recent cost)),
- * capped by the prepare-time recording simulation's estimate (the resource fee x 1.2 rounded up, plus
- * the inclusion fee, plus the cost of padding the declared disk reads by 1 KB), and lowered to what a
- * wallet page checking the public record accepts when that still covers the recent cost. The recent
+ * The network fee is quoted per landing (quoteNetworkFee): max(floor, ceil(1.25 x recent cost), an eighth
+ * of the estimate), capped by the estimate of the prepare-time recording simulation (the resource fee x 1.2
+ * rounded up, plus the inclusion fee, plus the cost of padding the declared disk reads by 1 KB), and lowered
+ * to what a wallet page checking the public record accepts when that still covers the recent cost and the
+ * eighth. The eighth follows the network's rent rate at once, where the recent cost takes hours: past its
+ * state target testnet's rent rate multiplies within minutes (quote.mjs says why an eighth). The recent
  * cost is the upper median of the fees declared by the relayer's successful landings of the last 6 hours
  * on that contract from the same CCTP source domain (at most the newest 10; read from Horizon at start
  * and every few minutes, plus its own confirmed landings since; with fewer than 3 from that domain the
@@ -173,8 +179,8 @@ export const STELLAR_DOMAIN = 27; // CCTP domain id of Stellar
  * plus the inclusion fee and the padding, no floor), once per landing (MAX_DOWN_REQUOTES), at the same
  * XLM price; a measurement given too low only brings an upward re-quote at submit.
  */
-export const FEE_MIN7 = 500_000n;
-export const FEE_BPS = 200n;
+export const FEE_MIN7 = DEFAULT_MIN_FEE7;
+export const FEE_BPS = DEFAULT_MARGIN_BPS;
 /** The testnet network-fee floor (stroops). */
 export const NETWORK_FEE_FLOOR = NETWORK_FEE_FLOOR_STROOPS.testnet;
 /**
@@ -183,7 +189,7 @@ export const NETWORK_FEE_FLOOR = NETWORK_FEE_FLOOR_STROOPS.testnet;
  */
 export const NETWORK_FEE_STROOPS = 200_000n;
 export const FEE_POLICY_TEXT =
-  "the XLM advance and the network fee (quoted per landing at 1.25 x the median cost of the relayer's recent landings from the same source chain, at least the published floor of 0.015 XLM; re-quoted at 1.25 x what the network asks for the signed landing if that is more, and re-quoted lower, at 1.25 x what the wallet measured, if the wallet measures less) at the XLM/USD price, plus max(0.05, 2% of the arrival); refused, never capped, when that is more than arrives";
+  "the XLM advance and the network fee (quoted per landing at 1.25 x the median cost of the relayer's recent landings from the same source chain, at least an eighth of what this landing's own recording simulation estimates and at least the published floor of 0.015 XLM; re-quoted at 1.25 x what the network asks for the signed landing if that is more, and re-quoted lower, at 1.25 x what the wallet measured, if the wallet measures less) at the XLM/USD price, plus a flat 0.05; refused, never capped, when that is more than arrives";
 /** How often the relayer's landing costs are read again from Horizon. */
 export const COST_REFRESH_MS = 5 * 60_000;
 
@@ -478,19 +484,19 @@ export function makeCostHistory({
 }
 
 /**
- * Amount the rehearsal sends (6 decimals, like CCTP): 5.00 TESTUSD unless the visitor chooses another
+ * Amount the rehearsal sends (6 decimals, like CCTP): 100 TESTUSD unless the visitor chooses another
  * amount between the bounds. Network costs on testnet rise as its live state grows, so a small amount
  * can come back ArrivalTooSmall; the refusal says how much is needed.
  */
-export const REHEARSAL_AMOUNT6 = 5_000_000n;
+export const REHEARSAL_AMOUNT6 = rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT);
 export const REHEARSAL_MIN_AMOUNT6 = 100_000n; // 0.10
 export const REHEARSAL_MAX_AMOUNT6 = 1_000_000_000n; // 1,000
 
-/** A rehearsal amount as the visitor typed it ("5", "12.5", at most 6 decimals) -> 6-decimal bigint, within the bounds. */
+/** A rehearsal amount as the visitor typed it ("100", "12.5", at most 6 decimals) -> 6-decimal bigint, within the bounds. */
 export function parseRehearsalAmount6(v) {
   if (v === undefined || v === null || v === '') return REHEARSAL_AMOUNT6;
   if (typeof v !== 'string' || !/^\d{1,10}(\.\d{1,6})?$/.test(v.trim())) {
-    throw new HttpError(400, 'BadAmount', 'amount must be a decimal string with at most 6 decimals, e.g. "5" or "12.5"');
+    throw new HttpError(400, 'BadAmount', 'amount must be a decimal string with at most 6 decimals, e.g. "100" or "12.5"');
   }
   const [whole, frac = ''] = v.trim().split('.');
   const a6 = BigInt(whole) * 1_000_000n + BigInt(frac.padEnd(6, '0'));
@@ -623,7 +629,7 @@ export const VERIFY_CONCURRENCY = 6;
 export const VALID_FOR_LEDGERS = 180;
 /** At prepare, the longest wait to be sent must fit in the signature window less the session lifetime and this margin. */
 export const ADMISSION_MARGIN_MS = 60_000;
-/** Each relayer account: WARN and top-up under TOPUP_WARN_XLM, landings stop (503) under TOPUP_FAIL_XLM. */
+/** Each relayer account: top-up under TOPUP_WARN_XLM, landings stop (503) under TOPUP_FAIL_XLM; both follow the cost of a landing once it is high (topUpLevels). */
 export { TOPUP_WARN_XLM, TOPUP_FAIL_XLM };
 /** At most one automatic top-up per relayer account in this long. */
 export const TOPUP_EVERY_MS = 10 * 60_000;
@@ -866,8 +872,8 @@ const CSP =
   "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 /**
- * The only files this server will ever send: apps/web/* (one level), the SDK
- * browser bundle, and the dependency-free SDK modules the page signs with.
+ * The only files this server will ever send: apps/web/* (one level), the SDK and
+ * wallet browser bundles, and the dependency-free SDK modules the page signs with.
  * Anything else is a 404, whatever the path says. `pinFile` (npm run demo: a local pin for a relayer key
  * made on this machine, marked local) is served as /deployment.mjs instead of apps/web/deployment.mjs.
  */
@@ -884,7 +890,9 @@ export function staticTable(root = ROOT, { pinFile = null } = {}) {
   // The UMD bundle defines globalThis.StellarSdk; the shim re-exports it as a module.
   table.set('/vendor/stellar-sdk.min.js', { file: join(root, 'node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js'), immutable: true });
   table.set('/sdk/stellar-sdk.mjs', { file: join(web, 'stellar-sdk-shim.mjs') });
-  for (const m of ['circle.mjs', 'history.mjs', 'land.mjs', 'measure.mjs', 'message.mjs', 'page.mjs', 'quote.mjs', 'strkey.mjs', 'wallet.mjs']) {
+  // The Varial wallet's own client, also UMD: defines globalThis.freighterApi (packages/sdk/src/wallet-signer.mjs).
+  table.set('/vendor/varial-sdk.min.js', { file: join(root, 'node_modules/@stellar/varial-sdk/build/index.min.js'), immutable: true });
+  for (const m of ['circle.mjs', 'deposit-wallet.mjs', 'history.mjs', 'land.mjs', 'measure.mjs', 'message.mjs', 'page.mjs', 'quote.mjs', 'receipt.mjs', 'strkey.mjs', 'wallet-signer.mjs', 'wallet.mjs']) {
     table.set(`/sdk/${m}`, { file: join(root, 'packages/sdk/src', m), rewriteImports: true });
   }
   return table;
@@ -1136,7 +1144,7 @@ export function createRelayer({
   let landingsInProgress = 0; // submissions past the drain check, until answered
   const drainWaiters = [];
   const restarting = () =>
-    Object.assign(new HttpError(503, 'Busy', `the relayer is restarting: nothing was signed or sent; try again in ${RESTARTING_RETRY_SEC}s`, { limit: 'restarting', retryAfterSec: RESTARTING_RETRY_SEC }), { nothingSent: true });
+    Object.assign(new HttpError(503, 'Busy', `the relayer is restarting and did not sign or submit a transaction. Try again in ${RESTARTING_RETRY_SEC}s`, { limit: 'restarting', retryAfterSec: RESTARTING_RETRY_SEC }), { nothingSent: true });
   /** Stops taking in new work. Resolves once no landing taken in is left (at once when there is none). */
   function drain() {
     draining = true;
@@ -1155,8 +1163,12 @@ export function createRelayer({
   const landings = new Map(); // hash -> { recipient, instance }: lets /api/tx summarise without query params
   const pacing = new Map(); // group -> its prepares and lower re-quotes in progress (pace)
   const topUpOpts = autoTopUp === false ? null : { everyMs: TOPUP_EVERY_MS, friendbot: undefined, makeKey: undefined, ...autoTopUp };
-  const warnStroops = BigInt(TOPUP_WARN_XLM) * 10_000_000n;
-  const failStroops = BigInt(TOPUP_FAIL_XLM) * 10_000_000n;
+  /** The top-up and stop thresholds of a relayer account (stroops), at the newest cost of its landings (landingCosts). */
+  const levelsOf = (sender) => topUpLevels(sender.balance.perLanding ?? 0n);
+  /** What a landing now takes from `sender`'s account: the network fee quoted or declared, and the advance. */
+  const landingCosts = (sender, networkFee, advance) => {
+    sender.balance.perLanding = BigInt(networkFee) + BigInt(advance);
+  };
 
   // one Sender per relayer account (two instances on one account share its sequence number)
   const senders = new Map();
@@ -1256,12 +1268,13 @@ export function createRelayer({
       min7: FEE_MIN7,
       bps: FEE_BPS,
       networkFee:
-        "quoted per landing: max(floor, 1.25 x the upper median of the fees declared by the relayer's last 10 landings on that contract from the same CCTP source domain within 6 hours (with fewer than 3, the lower of that and the contract-wide median; with none, the contract-wide median); only landings count, never a refused ask), capped by the recording simulation's resource fee x 1.2 plus the inclusion fee and 1 KB of disk-read padding, and never above what a wallet checking those landings accepts while that covers the cost; re-quoted, at most twice, when the signed landing asks more, at ceil(1.25 x the resource fee it asked) plus the inclusion fee and padding (never the recent cost; lowered to what a wallet checking those landings accepts while that covers the ask). A wallet measures the signed landing itself on the public RPC and accepts up to 1.5 x its resource fee plus the inclusion fee and padding; when the quote is above that, the wallet drops its signature and the landing is re-quoted once at ceil(1.25 x the measured resource fee) plus the inclusion fee and padding (no floor), 3 re-quotes in all",
+        "quoted per landing: max(floor, an eighth of the estimate, 1.25 x the upper median of the fees declared by the relayer's last 10 landings on that contract from the same CCTP source domain within 6 hours (with fewer than 3, the lower of that and the contract-wide median; with none, the contract-wide median); only landings count, never a refused ask), capped by the estimate, the recording simulation's resource fee x 1.2 plus the inclusion fee and 1 KB of disk-read padding, and never above what a wallet checking those landings accepts while that covers the cost and the eighth; never more than a transaction can declare (429.4967295 XLM); re-quoted, at most twice, when the signed landing asks more, at ceil(1.25 x the resource fee it asked) plus the inclusion fee and padding (never the recent cost; lowered to what a wallet checking those landings accepts while that covers the ask). A wallet measures the signed landing itself on the public RPC and accepts up to 1.5 x its resource fee plus the inclusion fee and padding; when the quote is above that, the wallet drops its signature and the landing is re-quoted once at ceil(1.25 x the measured resource fee) plus the inclusion fee and padding (no floor), 3 re-quotes in all",
       networkFeeFloorStroops: NETWORK_FEE_FLOOR,
       recentLandings: RECENT_LANDINGS,
       recentWindowSec: COST_WINDOW_MS / 1000,
       minDomainLandings: MIN_DOMAIN_LANDINGS,
       recentCostPercent: RECENT_COST_PERCENT,
+      recordingDivisor: RECORDING_DIVISOR,
       pageCapPercent: PAGE_CAP_PERCENT,
       pageMeasurePercent: PAGE_MEASURE_PERCENT,
       maxRequotes: MAX_REQUOTES,
@@ -1437,14 +1450,21 @@ export function createRelayer({
     return e;
   };
 
-  /** The relayer account's XLM as known (stroops, or null), and whether its landings are paused (under TOPUP_FAIL_XLM). */
-  function assertFunded(lane, after) {
+  /**
+   * 503 RelayerLow when the relayer account's XLM, as known, is under its stop threshold (levelsOf), or, for a landing
+   * about to be sent (`needs`, stroops), would not pay for it and for the landings already queued ahead of it.
+   */
+  function assertFunded(lane, after, needs = null) {
     const b = lane.sender.balance;
-    if (b.stroops !== null && b.stroops < failStroops) {
+    const { fail } = levelsOf(lane.sender);
+    const ahead = BigInt(lane.sender.queue.size + lane.sender.queue.running);
+    const least = needs !== null && needs * (ahead + 1n) > fail ? needs * (ahead + 1n) : fail;
+    if (b.stroops !== null && b.stroops < least) {
+      maybeTopUp(lane.sender);
       throw new HttpError(
         503,
         'RelayerLow',
-        `the ${lane.name} relayer account holds ${format7(b.stroops)} XLM, under ${TOPUP_FAIL_XLM} XLM: its landings are paused until it is topped up (on testnet the relayer does that itself with Friendbot); ${after}; try again in 600s`,
+        `the ${lane.name} relayer account holds ${format7(b.stroops)} XLM, under ${format7(least).replace(/\.?0+$/, '')} XLM: its landings are paused until it is topped up (on testnet the relayer does that itself with Friendbot); ${after}; try again in 600s`,
         { retryAfterSec: 600, limit: 'balance' },
       );
     }
@@ -1627,9 +1647,9 @@ export function createRelayer({
   // ------------------------------------------------------------ the relayer accounts' XLM
 
   /**
-   * Reads every relayer account's XLM from Horizon; under TOPUP_WARN_XLM on testnet, tops it up (a fresh
-   * Friendbot account merged in: scripts/topup.mjs topUp), at most once every topUpOpts.everyMs per account.
-   * Under TOPUP_FAIL_XLM its instances refuse landings (503 RelayerLow) until the balance is read above it.
+   * Reads every relayer account's XLM from Horizon; under its top-up threshold (levelsOf) on testnet, tops it up (a
+   * fresh Friendbot account merged in: scripts/topup.mjs topUp), at most once every topUpOpts.everyMs per account.
+   * Under its stop threshold its instances refuse landings (503 RelayerLow) until the balance is read above it.
    */
   async function readBalance(sender) {
     try {
@@ -1646,10 +1666,11 @@ export function createRelayer({
   }
   function maybeTopUp(sender) {
     const b = sender.balance;
-    if (!topUpOpts || b.stroops === null || b.stroops >= warnStroops || b.topping) return;
+    const { warn } = levelsOf(sender);
+    if (!topUpOpts || b.stroops === null || b.stroops >= warn || b.topping) return;
     if (b.topUpAt !== null && now() - b.topUpAt < topUpOpts.everyMs) return;
     b.topUpAt = now();
-    log(`relayer ${sender.relayer} holds ${format7(b.stroops)} XLM, under ${TOPUP_WARN_XLM}: topping up with a fresh Friendbot account (testnet)`);
+    log(`relayer ${sender.relayer} holds ${format7(b.stroops)} XLM, under ${format7(warn).replace(/\.?0+$/, '')}: topping up with a fresh Friendbot account (testnet)`);
     b.topping = topUp({
       relayer: sender.relayer,
       horizonUrl,
@@ -1680,7 +1701,7 @@ export function createRelayer({
       Object.fromEntries(
         [...senders.values()].map((s) => [
           s.relayer,
-          { stroops: s.balance.stroops, readAt: s.balance.readAt, error: s.balance.error ?? null, topping: Boolean(s.balance.topping), topUps: s.balance.topUps ?? 0, paused: s.balance.stroops !== null && s.balance.stroops < failStroops },
+          { stroops: s.balance.stroops, readAt: s.balance.readAt, error: s.balance.error ?? null, topping: Boolean(s.balance.topping), topUps: s.balance.topUps ?? 0, paused: s.balance.stroops !== null && s.balance.stroops < levelsOf(s).fail },
         ]),
       ),
     /** Resolves when no top-up is running (tests). */
@@ -1723,7 +1744,7 @@ export function createRelayer({
    *         not yet confirmed, sends and enforcing checks queued or running, submissions being taken in, other API
    *         requests in progress; `total`;
    *   near: nearLimit();
-   *   balance: the rehearsal relayer's XLM { stroops (null: not read, or no account), warnStroops (TOPUP_WARN_XLM),
+   *   balance: the rehearsal relayer's XLM { stroops (null: not read, or no account), warnStroops (its top-up threshold),
    *            topping, error (why the last read gave no balance, or null) };
    *   newest: the newest landing on the rehearsal contract (makeCostHistory newest), null when unknown.
    */
@@ -1746,7 +1767,7 @@ export function createRelayer({
       draining,
       work,
       near: nearLimit(),
-      balance: { stroops: b?.stroops ?? null, warnStroops, topping: Boolean(b?.topping), error: b?.error ?? null },
+      balance: { stroops: b?.stroops ?? null, warnStroops: lane ? levelsOf(lane.sender).warn : null, topping: Boolean(b?.topping), error: b?.error ?? null },
       newest,
     };
   }
@@ -1988,7 +2009,7 @@ export function createRelayer({
       priced = quoteLanding({ arrival7: parsed.arrival7, xlmAdvance7: xlm, price, networkFeeStroops, networkFeeParts: parts });
       if (!priced.q.ok) {
         // refused before anything is signed or sent; say how much would land at these prices
-        const needed7 = minimumArrival7({ xlmAdvance7: xlm, xlmUsd: price.xlmUsd, networkFeeStroops, marginBps: FEE_BPS, minFee7: FEE_MIN7 });
+        const needed7 = neededArrivalFor({ xlmAdvance7: xlm, xlmUsd: price.xlmUsd, networkFeeStroops, marginBps: FEE_BPS, minFee7: FEE_MIN7 });
         throw new HttpError(
           422,
           'ArrivalTooSmall',
@@ -2024,6 +2045,8 @@ export function createRelayer({
     }
     if (!prep.recipientEntryXdr) throw new HttpError(502, 'UnexpectedAuth', 'the simulation asked the recipient for more than one authorization');
     lane.sender.observeLedger(prep.latestLedger);
+    // what a landing takes from the account now, for its thresholds (a wallet's own measurement does not set them)
+    if (hint === null) landingCosts(lane.sender, prep.networkFeeStroops, xlm);
     // SIGTERM came while this was being simulated: a session now could never be submitted (submissions are
     // refused while draining), so the visitor would sign for nothing
     if (draining) throw restarting();
@@ -2204,7 +2227,7 @@ export function createRelayer({
       lane.sender.observeLedger(enforced.latestLedger);
       // every check passed and the network asks no more than the quote: only now does this landing take its
       // landing tokens (all or none), when it joins the send queue
-      assertFunded(lane, 'the signed entry passed every check but was not sent');
+      assertFunded(lane, 'the signed entry passed every check but was not sent', enforced.fee + BigInt(s.prep.xlm));
       try {
         tokens = landBuckets(lane.name, client, group);
         limiter.takeAll(tokens);
@@ -2230,6 +2253,7 @@ export function createRelayer({
       const b = lane.sender.balance;
       if (b.stroops !== null) {
         b.stroops -= sent.fee + BigInt(s.prep.xlm);
+        landingCosts(lane.sender, sent.fee, s.prep.xlm);
         maybeTopUp(lane.sender);
       }
       let r;
@@ -2271,7 +2295,7 @@ export function createRelayer({
   }
 
   /**
-   * The signed landing asks for more network fee than its quote: nothing was signed or sent. The
+   * The signed landing asks for more network fee than its quote: the relayer did not sign or submit a transaction. The
    * relayer answers 409 Requote with a fresh prepare answer (new session, new terms, new entry to sign)
    * priced on what the network asked for this very landing (ceil(1.25 x the asked resource fee) + inclusion
    * fee + padding; never the recent cost, never an earlier hint) at the session's XLM price, at most
@@ -2295,7 +2319,7 @@ export function createRelayer({
       throw new HttpError(
         503,
         'NetworkFeeAboveQuote',
-        `network costs kept rising: after ${MAX_REQUOTES} re-quotes the network asks ${e.asked} stroops, above the quoted ${e.quoted}; nothing was signed or sent. Try again in a few minutes`,
+        `network costs kept rising: after ${MAX_REQUOTES} re-quotes the network asks ${e.asked} stroops, above the quoted ${e.quoted}. The relayer did not sign or submit a transaction. Try again in a few minutes`,
         { stage: 'sign', asked: e.asked, quoted: e.quoted, requotes: s.requotes },
       );
     }
@@ -2321,7 +2345,7 @@ export function createRelayer({
     throw new HttpError(
       409,
       'Requote',
-      `network costs rose: the network asks ${e.asked} stroops for this landing, above the quoted ${e.quoted}; the network fee is now ${now7.breakdown.networkFeeStroops} stroops (was ${was.networkFeeStroops}) and the fee ${format7(now7.fee7)} (was ${format7(was.fee7)}). Nothing was signed or sent: sign the new terms to land`,
+      `network costs rose: the network asks ${e.asked} stroops for this landing, above the quoted ${e.quoted}; the network fee is now ${now7.breakdown.networkFeeStroops} stroops (was ${was.networkFeeStroops}) and the fee ${format7(now7.fee7)} (was ${format7(was.fee7)}). The relayer did not sign or submit a transaction. Review the new terms before signing again.`,
       { ...fresh.body, stage: 'sign', requote: { attempt: s.requotes + 1, max: MAX_REQUOTES, asked: e.asked, askedResourceFee: e.askedResourceFee, was } },
     );
   }
@@ -2515,7 +2539,7 @@ export function createRelayer({
     if (e instanceof HttpError) return [e.status, { error: e.message, code: e.code, ...e.extra }];
     if (e instanceof LandError) {
       const status =
-        e.code === 'NetworkFeeAboveQuote' || e.code === 'ExpiredInQueue' || e.code === 'NotApplied'
+        e.code === 'NetworkFeeAboveQuote' || e.code === 'NetworkFeeTooHigh' || e.code === 'ExpiredInQueue' || e.code === 'NotApplied'
           ? 503
           : e.code === 'LedgerUnknown'
             ? 502
@@ -3155,7 +3179,7 @@ export async function startRelayer({ env = process.env, root = ROOT, log = conso
       httpServer.closeAllConnections?.();
     });
   /**
-   * SIGTERM: stop taking in new work (createRelayer drain: 503 Busy 'restarting', nothing signed or sent), let the
+   * SIGTERM: stop taking in new work (createRelayer drain: 503 Busy 'restarting', no relayer transaction signed or submitted), let the
    * landings already taken in finish (at most `drainMs`), let answers being written finish (at most `graceMs`),
    * then close. One log line at the start and one at the end, with counts only.
    */

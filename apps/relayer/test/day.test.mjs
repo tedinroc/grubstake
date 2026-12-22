@@ -162,7 +162,7 @@ test('a day at the budget: every hour the attacker uses everything it has (16 IP
   assert.ok(!submits.some((x) => /ExpiredInQueue|Busy|RelayerLow|SendUncertain|Timeout/.test(x)), JSON.stringify(hist));
   assert.deepEqual([s.rpc.st.expiredOnApply, s.rpc.st.droppedByBounds], [0, 0]);
   // upstream requests (the relayer's; the page's own go from the visitor's browser): every one counted on the
-  // budgets, and in no hour more than they allow (README Known limits: Upstream requests)
+  // budgets, and in no hour more than they allow (docs/limits.md, Upstream requests)
   const { horizon, rpc } = s.app.budgets;
   assert.equal(s.horizon.calls.filter((u) => String(u).startsWith(HORIZON_TESTNET)).length, horizon.stats.own + horizon.stats.visitor);
   assert.equal(rpcCalls, rpc.stats.own + rpc.stats.visitor + rpc.stats.landing);

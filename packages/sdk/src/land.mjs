@@ -24,9 +24,9 @@
 // land() runs both around a local signer.
 //
 // The network fee is quoted per landing (quoteNetworkFee in quote.mjs): max(floor, 1.25 x the recent
-// cost the caller observed), capped by an estimate from the recording simulation (which overstates
-// the cost: it charges rent on the recipient's nonce entry as if it lived to the maximum TTL,
-// ~909,000 stroops against ~135,000 on testnet). The enforcing simulation at submit decides: a
+// cost the caller observed, an eighth of an estimate from the recording simulation), capped by that
+// estimate (which overstates the cost: it charges rent on the recipient's nonce entry as if it lived to
+// the maximum TTL, ~909,000 stroops against ~135,000 on testnet). The enforcing simulation at submit decides: a
 // transaction that asks for more than the quote is never signed (NetworkFeeAboveQuote, carrying what
 // was asked, so the caller can re-quote on that ask, `askedResourceFee`; land() does, at most
 // MAX_REQUOTES times).
@@ -53,7 +53,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { MessageError, contractRecipientError, expiresBy, parseMessage, hex } from './message.mjs';
 import { CIRCLE_ERRORS, CIRCLE_HINTS } from './circle.mjs';
-import { DISK_READ_PAD_BYTES, MAX_REQUOTES, diskReadPadFee, networkFeeFloor, quoteNetworkFee } from './quote.mjs';
+import { DISK_READ_PAD_BYTES, MAX_REQUOTES, MAX_TX_FEE_STROOPS, diskReadPadFee, networkFeeFloor, quoteNetworkFee } from './quote.mjs';
 
 export { CIRCLE_ERRORS } from './circle.mjs';
 
@@ -526,9 +526,9 @@ const QUOTE_PLACEHOLDER_FEE = 1n;
  * `fee` is either the fee (an integer) or a function `({ networkFeeStroops, parts }) => fee`
  * that prices the landing from its network fee. With a function, a first recording simulation
  * (with a placeholder fee) quotes the network fee (quoteNetworkFee: max(floor, 1.25 x
- * `recentCostStroops`), capped by the resource fee x 1.2, rounded up, plus the inclusion fee and the
- * cost of the disk-read padding, and lowered to `ceilingStroops` when that still covers the recent
- * cost; the floor is `networkFeeFloorStroops`, by default networkFeeFloor(networkPassphrase); a downward
+ * `recentCostStroops`, an eighth of the estimate), capped by the estimate (the resource fee x 1.2, rounded
+ * up, plus the inclusion fee and the cost of the disk-read padding), and lowered to `ceilingStroops` when
+ * that still covers the recent cost and the eighth; the floor is `networkFeeFloorStroops`, by default networkFeeFloor(networkPassphrase); a downward
  * re-quote passes `hintResourceFeeStroops`, the resource fee the wallet measured, and is quoted at
  * ceil(1.25 x that) + the inclusion fee + the padding instead, with no floor and no ceiling; an upward
  * re-quote passes `askedResourceFeeStroops`, the resource fee a NetworkFeeAboveQuote asked for this very
@@ -597,8 +597,8 @@ export async function prepareLanding({
   const asked = askedResourceFeeStroops === null || askedResourceFeeStroops === undefined ? null : toBigInt(askedResourceFeeStroops, 'askedResourceFeeStroops');
   if (asked !== null && asked <= 0n) throw new TypeError('askedResourceFeeStroops must be above zero');
   if (hint !== null && asked !== null) throw new TypeError('pass hintResourceFeeStroops or askedResourceFeeStroops, not both');
-  const quoteOf = (minResourceFee, bufferPercent) =>
-    quoteNetworkFee({ minResourceFee, inclusionFee: BigInt(inclusionFee), padBytes: diskReadPad, floor, recentCost, recentSource: recentCostSource, ceiling, hint, asked, ...(bufferPercent ? { bufferPercent } : {}) });
+  const quoteOf = (minResourceFee, how = {}) =>
+    quoteNetworkFee({ minResourceFee, inclusionFee: BigInt(inclusionFee), padBytes: diskReadPad, floor, recentCost, recentSource: recentCostSource, ceiling, hint, asked, ...how });
   let parsed;
   try {
     parsed = parseMessage(messageHex); // MessageError with the contract's error name
@@ -671,8 +671,9 @@ export async function prepareLanding({
     buildLandOperation({ ...callArgs, fee: finalFee });
     rec = await record(finalFee, '');
     // The second run must fit in the quote the fee was priced on: quoted again from it without the
-    // buffer, on the same inputs (the recording figure overstates; submit enforces).
-    const second = quoteOf(rec.sim.minResourceFee, 100n);
+    // buffer, on the same inputs (the recording figure overstates; submit enforces). A rent rate that rose
+    // between the two runs is not refused here: submit measures it and re-quotes.
+    const second = quoteOf(rec.sim.minResourceFee, { bufferPercent: 100n, recordingDivisor: null });
     if (second.networkFeeStroops > quote.networkFeeStroops) {
       throw new LandError(
         'simulate-record',
@@ -866,7 +867,8 @@ function landingTx(session, signed, sequence, maxLedger = null) {
  * and the quote check, without signing or sending anything. The simulation ignores the sequence number,
  * so `sequence` may be any (the relayer service runs this before the entry waits for its turn to send).
  * Throws LandError: simulate-enforce errors (the contract's or Circle's refusal, decoded), RestoreNeeded,
- * Expired (the network passed a signature's expiry), and NetworkFeeAboveQuote when the assembled, padded
+ * Expired (the network passed a signature's expiry), NetworkFeeTooHigh when the network asks more than any
+ * transaction can declare (MAX_TX_FEE_STROOPS), and NetworkFeeAboveQuote when the assembled, padded
  * transaction asks for more than `maxFeeStroops` (with `asked`, `askedResourceFee`, `quoted`, `latestLedger`).
  * `maxLedger`: the ledger bound the sent transaction will carry (landingTx), so the simulation measures the
  * transaction as it will be sent; assembleLanding must be given the same.
@@ -885,6 +887,16 @@ export async function enforceLanding({ server, session, signed, expirations = []
     throw new LandError('sign', 'Expired', `the recipient signature expired before submission (ledger ${sim2.latestLedger})`);
   }
   const padded = padDiskRead(sim2, session.diskReadPad ?? DISK_READ_PAD_BYTES);
+  // The fee field of a transaction is a uint32: past it there is no transaction to build at any price.
+  const total = BigInt(padded.minResourceFee) + BigInt(session.inclusionFee);
+  if (total > MAX_TX_FEE_STROOPS) {
+    throw new LandError(
+      'simulate-enforce',
+      'NetworkFeeTooHigh',
+      `the network asks ${total} stroops for this landing, more than a Stellar transaction can declare (${MAX_TX_FEE_STROOPS}, 429.4967295 XLM): no one can land it until the network's rent falls. The relayer did not sign or submit a transaction`,
+      { asked: total, latestLedger: sim2.latestLedger },
+    );
+  }
   const tx = rpc.assembleTransaction(tx2, padded).build();
   // The relayer quoted a network fee into the USDC fee it charges (prepareLanding's
   // networkFeeStroops). If the enforced transaction asks for more (network costs rose since the
@@ -894,7 +906,7 @@ export async function enforceLanding({ server, session, signed, expirations = []
     throw new LandError(
       'sign',
       'NetworkFeeAboveQuote',
-      `the network asks for ${tx.fee} stroops, above the quoted ${maxFeeStroops}; nothing was signed or sent. ` +
+      `the network asks for ${tx.fee} stroops, above the quoted ${maxFeeStroops}; the relayer did not sign or submit a transaction. ` +
         'Network costs rose since the quote (prepare the landing again to re-quote it), or an entry this landing touches ' +
         'is close to expiry and the network is charging rent to extend it (extend the landing contract instances and their Wasm: stellar contract extend)',
       { asked: BigInt(tx.fee), askedResourceFee: BigInt(sim2.minResourceFee), quoted: BigInt(maxFeeStroops), latestLedger: sim2.latestLedger },

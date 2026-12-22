@@ -25,6 +25,8 @@ import {
   keeperAge,
   quoteBasis,
   quoteCheck,
+  projectStateWindow,
+  rehearsalStressFee,
   rentFeePer1Kb,
   ttlChecks,
   ttlEntries,
@@ -35,6 +37,44 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** Testnet's rent configuration on 2026-12-19 (configSettingContractLedgerCostV0). */
 const TESTNET = { target: 7_000_000_000n, low: -17_000n, high: 10_000n, growth: 5000n };
 const cfg = (target, low, high, growth) => ({ target: BigInt(target), low: BigInt(low), high: BigInt(high), growth: BigInt(growth) });
+
+test('the ledger metadata already contains the window average. No second time lag', () => {
+  const t = Date.parse('2026-12-22T06:00:00Z');
+  const back = { ledger: 700, size: 6_980_000_000n, closeMs: t - 3_600_000 };
+  const now = { ledger: 1420, size: 6_990_000_000n, closeMs: t };
+  const s = projectStateWindow({ now, back, rent: TESTNET, average: now.size }, [t, t + 3_600_000, t + 3_960_000]);
+  assert.deepEqual([s.hours, s.perHour, s.secPerLedger, s.left], [1, 10_000_000, 5, 10_000_000]);
+  assert.equal(s.crossMs, t + 3_600_000);
+  assert.equal(s.projected[0].size, now.size);
+  assert.equal(s.projected[1].fee, 10_000n);
+  assert.equal(s.projected[2].fee, 29_286n);
+  const current = projectStateWindow({ now, back, rent: TESTNET, average: now.size + 5_000_000n });
+  assert.equal(current.crossMs, t + 1_800_000);
+  assert.deepEqual(current.projected.map((r) => r.at), ['2026-12-29T20:00:00.000Z', '2027-01-05T20:00:00.000Z']);
+});
+
+test('flat, shrinking and already over target windows have no future upward crossing', () => {
+  const now = { ledger: 721, size: 6_990_000_000n, closeMs: 3_600_000 };
+  const back = { ledger: 1, size: now.size, closeMs: 0 };
+  const data = { now, back, rent: TESTNET, average: now.size };
+  assert.equal(projectStateWindow(data).crossMs, null);
+  const shrinking = projectStateWindow({ ...data, back: { ...back, size: 7_000_000_000n } });
+  assert.equal(shrinking.crossMs, null);
+  assert.equal(shrinking.projected[0].size, 0n);
+  for (const average of [TESTNET.target, TESTNET.target + 1n]) {
+    assert.equal(projectStateWindow({ ...data, average, back: { ...back, size: 6_980_000_000n } }).crossMs, null);
+  }
+  assert.throws(() => projectStateWindow({ ...data, now: back }), /ascending/);
+});
+
+test('rehearsal cost changes from the measured baseline. No speculative discounts', () => {
+  assert.equal(rehearsalStressFee(148_211n, 7973n, 7973n), 148_211n);
+  assert.equal(rehearsalStressFee(148_211n, 7973n, 7974n), 148_226n);
+  assert.equal(rehearsalStressFee(148_211n, 7973n, 8073n), 149_645n);
+  assert.equal(rehearsalStressFee(148_211n, 7973n, 7218n), 148_211n);
+  assert.equal(rehearsalStressFee(3_000_000_000n, 10_000n, 100_010_000n), 4_434_000_000n);
+  assert.throws(() => rehearsalStressFee(0n, 1n, 1n), /positive/);
+});
 
 test('rentFeePer1Kb: hand-computed for testnet (soroban-env-host fees.rs compute_rent_write_fee_per_1kb)', () => {
   // below the target: ceil(27,000 x size / 7e9) - 17,000
@@ -213,42 +253,46 @@ test('balanceLevel, amountCheck, forwarderCheck: the levels that stop a landing 
   assert.equal(balanceDetail('GBQEH76FXXX', '9800.0000000', x(9800), per, 'OK'), 'GBQEH7… holds 9800.0000000 XLM, about 6080 landings at 1.6117415 XLM each (1.6 XLM advance + network fee)');
   assert.equal(
     balanceDetail('GBQEH76FXXX', '1500.0000000', x(1500), per, 'WARN'),
-    "GBQEH7… holds 1500.0000000 XLM, about 930 landings at 1.6117415 XLM each (1.6 XLM advance + network fee); under 2000 XLM: top it up with node scripts/topup.mjs (dry run: each relayer account's balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; testnet only)",
+    "GBQEH7… holds 1500.0000000 XLM, about 930 landings at 1.6117415 XLM each (1.6 XLM advance + network fee); under 2000 XLM: top it up with node scripts/topup.mjs (dry run: each relayer account's balance), then node scripts/topup.mjs --send (a fresh Friendbot account merged into each relayer account under 2000 XLM; with --force at 2000 XLM or more; testnet only)",
   );
   assert.match(balanceDetail('GBQEH76FXXX', '150.0000000', x(150), per, 'FAIL'), /about 93 landings .*; under 200 XLM: top it up with node scripts\/topup\.mjs/);
-  // the rehearsal amount the page offers (its own 5 when not given): needing more FAILs (it would be refused), more than half WARNs
+  // a landing that costs more than 100 XLM moves both: under two landings FAIL, under 20 WARN
+  const dear = 2_266_000_000n; // 226.6 XLM: 453.2 and 4,532
+  assert.deepEqual([453.1, 453.2, 4531.9, 4532].map((v) => balanceLevel('relayer', x(v), dear)), ['FAIL', 'WARN', 'WARN', 'OK']);
+  assert.match(balanceDetail('GBQEH76FXXX', '4000.0000000', x(4000), dear, 'WARN'), /about 17 landings at 226\.6 XLM each .*; under 4532 XLM: top it up with node scripts\/topup\.mjs/);
+  // the rehearsal amount the page offers (its own 100 when not given): needing more FAILs (it would be refused), more than half WARNs
   const lvl = (n) => amountCheck({ needed: n }).level;
-  assert.deepEqual([10_000_000n, 25_000_000n, 25_000_001n, 50_000_000n, 50_000_001n].map(lvl), ['OK', 'OK', 'WARN', 'WARN', 'FAIL']);
-  const fail = amountCheck({ needed: 60_000_000n, xlmUsd: '0.2500000', source: 'mainnet order book' });
+  assert.deepEqual([10_000_000n, 500_000_000n, 500_000_001n, 1_000_000_000n, 1_000_000_001n].map(lvl), ['OK', 'OK', 'WARN', 'WARN', 'FAIL']);
+  const fail = amountCheck({ needed: 1_100_000_000n, xlmUsd: '0.2500000', source: 'mainnet order book' });
   assert.equal(fail.item, 'rehearsal amount');
-  assert.equal(fail.detail, 'at 0.2500000 USD/XLM (mainnet order book) a landing needs at least 6.0000 TESTUSD to arrive; the page\'s default is 5.0000; the first rehearsal would be refused before anything is sent (ArrivalTooSmall), with a one-click larger amount; one landing at that amount brings the default up to date');
-  // the page's default from the rehearsal relayer's landings: 10 for the forecast's 3.76 needed is OK; landings older than a rise can leave it short
-  const raised = amountCheck({ needed: 37_616_653n, pageDefault7: 100_000_000n, basis: 'cost', xlmUsd: '0.1144343', source: 'mainnet order book' });
+  assert.equal(fail.detail, 'at 0.2500000 USD/XLM (mainnet order book) a landing needs at least 110.0000 TESTUSD to arrive; the page\'s default is 100.0000; the first rehearsal would be refused before anything is sent (ArrivalTooSmall), with a one-click larger amount; one landing at that amount brings the default up to date');
+  // the page's default from the rehearsal relayer's landings: twice what they need, when that is over 100; landings older than a rise can leave it short
+  const raised = amountCheck({ needed: 516_166_530n, pageDefault7: 1_050_000_000n, basis: 'cost', xlmUsd: '0.1144343', source: 'mainnet order book' });
   assert.equal(raised.level, 'OK');
-  assert.equal(raised.detail, "at 0.1144343 USD/XLM (mainnet order book) a landing needs at least 3.7617 TESTUSD to arrive; the page's default is 10.0000 (from the rehearsal relayer's recent landings: twice what they say a landing needs, a multiple of 5, at least 5)");
-  assert.deepEqual([60_000_000n, 100_000_001n].map((n) => amountCheck({ needed: n, pageDefault7: 100_000_000n, basis: 'cost' }).level), ['WARN', 'FAIL']);
+  assert.equal(raised.detail, "at 0.1144343 USD/XLM (mainnet order book) a landing needs at least 51.6167 TESTUSD to arrive; the page's default is 105.0000 (from the rehearsal relayer's recent landings: twice what they say a landing needs, a multiple of 5, at least 100)");
+  assert.deepEqual([600_000_000n, 1_000_000_001n].map((n) => amountCheck({ needed: n, pageDefault7: 1_000_000_000n, basis: 'cost' }).level), ['WARN', 'FAIL']);
   // the estimate is only as fresh as the newest landing: the line says how old it is against the rehearsal keeper
   // (it keeps it under about 2.5 h), and on WARN what refreshes it
   const newestAt = Date.parse('2026-12-20T23:51:00Z');
   const now = Date.parse('2026-12-29T03:00:00Z');
-  const stale = amountCheck({ needed: 30_000_000n, pageDefault7: 50_000_000n, basis: 'cost', xlmUsd: '0.1150535', source: 'mainnet order book', newestAt, now });
+  const stale = amountCheck({ needed: 600_000_000n, pageDefault7: 1_000_000_000n, basis: 'cost', xlmUsd: '0.1150535', source: 'mainnet order book', newestAt, now });
   assert.equal(stale.level, 'WARN');
-  assert.equal(stale.detail, "at 0.1150535 USD/XLM (mainnet order book) a landing needs at least 3.0000 TESTUSD to arrive; the page's default is 5.0000 (from the rehearsal relayer's recent landings: twice what they say a landing needs, a multiple of 5, at least 5); the newest rehearsal landing is from 2026-12-20 23:51 UTC (195.2 h ago): older than 4 h, so the relayer's rehearsal keeper is not running or not landing (it lands one test-token rehearsal of its own after 2.5 h without a landing, unless it is failing, waiting after a failure, or held back by visitors' work, the relayer's limits or a low balance; deploy/cloudflare/check.mjs --ops shows which); less than twice what a landing needs now; one rehearsal landing (the keeper's next, or one through the page) brings the default up to date before it falls short");
+  assert.equal(stale.detail, "at 0.1150535 USD/XLM (mainnet order book) a landing needs at least 60.0000 TESTUSD to arrive; the page's default is 100.0000 (from the rehearsal relayer's recent landings: twice what they say a landing needs, a multiple of 5, at least 100); the newest rehearsal landing is from 2026-12-20 23:51 UTC (195.2 h ago): older than 4 h, so the relayer's rehearsal keeper is not running or not landing (it lands one test-token rehearsal of its own after 2.5 h without a landing, unless it is failing, waiting after a failure, or held back by visitors' work, the relayer's limits or a low balance; deploy/cloudflare/check.mjs --ops shows which); less than twice what a landing needs now; one rehearsal landing (the keeper's next, or one through the page) brings the default up to date before it falls short");
   // older than 4 h is WARN even when the default still covers twice the need: the keeper is not running or not landing
-  const old = amountCheck({ needed: 1n, pageDefault7: 50_000_000n, basis: 'cost', newestAt, now });
+  const old = amountCheck({ needed: 1n, pageDefault7: 1_000_000_000n, basis: 'cost', newestAt, now });
   assert.equal(old.level, 'WARN');
-  assert.match(old.detail, /at least 5\); the newest rehearsal landing is from 2026-12-20 23:51 UTC \(195\.2 h ago\): older than 4 h, so the relayer's rehearsal keeper is not running or not landing \(.*\)$/);
+  assert.match(old.detail, /at least 100\); the newest rehearsal landing is from 2026-12-20 23:51 UTC \(195\.2 h ago\): older than 4 h, so the relayer's rehearsal keeper is not running or not landing \(.*\)$/);
   // while the keeper runs: under 4 h is OK, and the line says the keeper keeps it under about 2.5 h
   for (const [h, level] of [[0.2, 'OK'], [2.4, 'OK'], [4, 'OK'], [4.01, 'WARN']]) {
-    const c = amountCheck({ needed: 1n, pageDefault7: 50_000_000n, basis: 'cost', newestAt: now - h * 3_600_000, now });
+    const c = amountCheck({ needed: 1n, pageDefault7: 1_000_000_000n, basis: 'cost', newestAt: now - h * 3_600_000, now });
     assert.equal(c.level, level, String(h));
   }
-  assert.match(amountCheck({ needed: 1n, pageDefault7: 50_000_000n, basis: 'cost', newestAt: now - 2.4 * 3_600_000, now }).detail, /; the newest rehearsal landing is from 2026-12-29 00:36 UTC \(2\.4 h ago\); while the relayer's rehearsal keeper runs, that stays under about 2\.5 h \(it lands one test-token rehearsal of its own after 2\.5 h without a landing\)$/);
-  assert.equal(amountCheck({ needed: 60_000_000n, pageDefault7: 50_000_000n, basis: 'cost', newestAt, now }).level, 'FAIL', 'a FAIL stays a FAIL');
+  assert.match(amountCheck({ needed: 1n, pageDefault7: 1_000_000_000n, basis: 'cost', newestAt: now - 2.4 * 3_600_000, now }).detail, /; the newest rehearsal landing is from 2026-12-29 00:36 UTC \(2\.4 h ago\); while the relayer's rehearsal keeper runs, that stays under about 2\.5 h \(it lands one test-token rehearsal of its own after 2\.5 h without a landing\)$/);
+  assert.equal(amountCheck({ needed: 1_100_000_000n, pageDefault7: 1_000_000_000n, basis: 'cost', newestAt, now }).level, 'FAIL', 'a FAIL stays a FAIL');
   assert.deepEqual([KEEPER_IDLE_H, KEEPER_STALE_H], [2.5, 4]);
   assert.equal(keeperAge(null, now), null);
   assert.doesNotMatch(amountCheck({ needed: 1n, basis: 'none', newestAt, now }).detail, /newest/, 'no landing it rests on: no age');
-  assert.match(amountCheck({ needed: 1n, basis: 'none' }).detail, /the page's default is 5\.0000 \(its own 5: no landing to go by\)$/);
+  assert.match(amountCheck({ needed: 1n, basis: 'none' }).detail, /the page's default is 100\.0000 \(its own 100: no landing to go by\)$/);
   // the quote: WARN when it is below what the network asks (one more signature) or rests on landings older than 4 h
   const qOk = quoteCheck({ quoted: 200_000n, declared: 150_000n, lands: 200_000n, pageCap: 300_000n, newestAt: now - 0.5 * 3_600_000, now });
   assert.deepEqual([qOk.level, qOk.item], ['OK', 'rehearsal quote']);

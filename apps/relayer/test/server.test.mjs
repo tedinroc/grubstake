@@ -102,6 +102,8 @@ const QUOTED_PARTS = {
   recentSource: null,
   recentPercent: '125',
   fromRecent: '0',
+  recordingDivisor: '8',
+  fromRecording: '136428',
   ceiling: '300000',
   basis: 'floor',
 };
@@ -333,14 +335,14 @@ after(async () => {
 
 // ---------------------------------------------------------------- pure helpers
 
-test('fee policy: XLM advance + network fee at the price, plus max(0.05, 2%); refused above the arrival', () => {
+test('fee policy: XLM advance + network fee at the price, plus a flat 0.05; refused above the arrival', () => {
   assert.equal(FEE_MIN7, 500_000n);
-  assert.equal(FEE_BPS, 200n);
+  assert.equal(FEE_BPS, 0n); // no share of the arrival
   assert.equal(NETWORK_FEE_STROOPS, 200_000n); // the legacy estimate scripts/real-run.mjs still uses
   const price = { xlmUsd: TEST_PRICE, source: 'env', fetchedAt: null, label: 'x' };
   // priced here on a network fee of 200,000 stroops; a landing is priced on its own quote
   const at = (arrival7, xlmAdvance7 = 16_000_000n) => quoteLanding({ arrival7, xlmAdvance7, price, networkFeeStroops: 200_000n });
-  // a new account at 0.12: 1.6 XLM = 0.192, 0.02 XLM network fee = 0.0024, margin 0.05 -> 0.2444
+  // a new account at 0.12: 1.6 XLM = 0.192, 0.02 XLM network fee = 0.0024, service fee 0.05 -> 0.2444
   let r = at(10_000_000n);
   assert.deepEqual([r.q.ok, r.q.fee7, r.q.keep7], [true, 2_444_000n, 7_556_000n]);
   assert.deepEqual(
@@ -348,9 +350,9 @@ test('fee policy: XLM advance + network fee at the price, plus max(0.05, 2%); re
     [1_920_000n, 24_000n, 500_000n, 200_000n, 16_000_000n, 7_556_000n],
   );
   assert.equal(r.breakdown.price.xlmUsd, TEST_PRICE);
-  assert.equal(at(1_000_000_000n).q.fee7, 21_944_000n); // 100: 0.1944 + 2.00
-  // no advance (an account with spare XLM, only the trustline missing): network fee + margin
-  assert.equal(at(250_000_000n, 0n).q.fee7, 5_024_000n);
+  assert.equal(at(1_000_000_000n).q.fee7, 2_444_000n); // 100 costs the same as 1: 0.1944 + 0.05
+  // no advance (an account with spare XLM, only the trustline missing): network fee + service fee
+  assert.equal(at(250_000_000n, 0n).q.fee7, 524_000n);
   // too small: refused with the shortfall, never capped
   r = at(2_000_000n);
   assert.deepEqual([r.q.ok, r.q.reason, r.breakdown.shortfall7, r.breakdown.keep7, r.breakdown.coversCost], [false, 'ArrivalTooSmall', 444_000n, 0n, true]);
@@ -606,16 +608,18 @@ test('GET /api/config: relayer, both instances, network; nothing secret', async 
   assert.equal(r.json.instances.rehearsal.token, REHEARSAL.test_token_sac);
   assert.match(r.json.instances.rehearsal.label, /Not Circle/);
   assert.deepEqual(r.json.feePolicy.min7, '500000');
-  assert.equal(r.json.feePolicy.bps, '200');
+  assert.equal(r.json.feePolicy.bps, '0');
   assert.equal(r.json.feePolicy.networkFeeFloorStroops, '150000'); // the testnet floor
   assert.deepEqual(
     [r.json.feePolicy.recentLandings, r.json.feePolicy.recentCostPercent, r.json.feePolicy.pageCapPercent, r.json.feePolicy.pageMeasurePercent, r.json.feePolicy.maxRequotes],
     [10, '125', '150', '150', 2],
   );
-  assert.deepEqual(r.json.rehearsal, { defaultAmount6: '5000000', minAmount6: '100000', maxAmount6: '1000000000' });
+  assert.equal(r.json.feePolicy.recordingDivisor, '8');
+  assert.match(r.json.feePolicy.text, /plus a flat 0\.05; refused, never capped/);
+  assert.deepEqual(r.json.rehearsal, { defaultAmount6: '100000000', minAmount6: '100000', maxAmount6: '1000000000' });
   assert.equal(r.json.feePolicy.publishedNetworkFeeStroops, undefined); // the fixed 200,000 quote is gone
   assert.equal(r.json.feePolicy.networkFeeStroops, undefined);
-  assert.match(r.json.feePolicy.networkFee, /^quoted per landing: max\(floor, 1\.25 x the upper median of the fees declared by the relayer's last 10 landings/);
+  assert.match(r.json.feePolicy.networkFee, /^quoted per landing: max\(floor, an eighth of the estimate, 1\.25 x the upper median of the fees declared by the relayer's last 10 landings/);
   // what the page checks before it signs anything: the config names the pinned deployment
   assert.doesNotThrow(() => assertConfigPinned(r.json, PINNED));
   assert.deepEqual(r.json.price, { xlmUsd: TEST_PRICE, source: 'env', fetchedAt: null, label: 'set by the relayer operator (XLM_USD)' });
@@ -696,13 +700,13 @@ test('POST /api/rehearsal/message: a CCTP V2-shaped message to that G, attestati
   assert.equal(p.recipient, kp.publicKey());
   assert.equal(p.nonce, r.json.nonce);
   assert.equal(p.destinationDomain, 27);
-  assert.equal(p.arrival7, 50_000_000n); // 5 TESTUSD unless the visitor chooses
-  assert.equal(REHEARSAL_AMOUNT6, 5_000_000n);
+  assert.equal(p.arrival7, 1_000_000_000n); // 100 TESTUSD unless the visitor chooses
+  assert.equal(REHEARSAL_AMOUNT6, 100_000_000n);
   assert.equal(r.json.attestationHex, sha256hex(Buffer.from(r.json.messageHex, 'hex')));
   const again = await h.call('/api/rehearsal/message', { body: { recipient: kp.publicKey() } });
   assert.notEqual(again.json.nonce, r.json.nonce);
   // the visitor's amount, as a decimal string, within 0.10 .. 1,000
-  for (const [amount, arrival7] of [['12.5', 125_000_000n], ['0.1', 1_000_000n], ['1000', 10_000_000_000n], [' 7 ', 70_000_000n], ['', 50_000_000n]]) {
+  for (const [amount, arrival7] of [['12.5', 125_000_000n], ['0.1', 1_000_000n], ['1000', 10_000_000_000n], [' 7 ', 70_000_000n], ['', 1_000_000_000n]]) {
     const c = await h.call('/api/rehearsal/message', { body: { recipient: kp.publicKey(), amount } });
     assert.equal(c.status, 200, amount);
     assert.equal(parseMessage(c.json.messageHex).arrival7, arrival7, amount);
@@ -711,7 +715,7 @@ test('POST /api/rehearsal/message: a CCTP V2-shaped message to that G, attestati
     const c = await h.call('/api/rehearsal/message', { body: { recipient: kp.publicKey(), amount } });
     assert.deepEqual([c.status, c.json.code], [400, 'BadAmount'], String(amount));
   }
-  assert.deepEqual([parseRehearsalAmount6(undefined), REHEARSAL_MIN_AMOUNT6, REHEARSAL_MAX_AMOUNT6], [5_000_000n, 100_000n, 1_000_000_000n]);
+  assert.deepEqual([parseRehearsalAmount6(undefined), REHEARSAL_MIN_AMOUNT6, REHEARSAL_MAX_AMOUNT6], [100_000_000n, 100_000n, 1_000_000_000n]);
   assert.equal((await h.call('/api/rehearsal/message', { body: { recipient: 'GBAD' } })).status, 400);
   assert.equal((await h.call('/api/rehearsal/message', { body: { recipient: REHEARSAL.contract } })).status, 400);
 });
@@ -726,10 +730,10 @@ test('rehearsal landing end to end: prepare -> sign like the browser -> submit -
   assert.equal(p.contract, REHEARSAL.contract);
   assert.equal(p.recipient, kp.publicKey());
   assert.equal(p.bind, message.nonce);
-  // 1.6 XLM at 0.12 = 0.192, quoted network fee 0.015 XLM (the floor: no landings yet) = 0.0018, margin 2% of 5.00 = 0.10
-  assert.equal(p.terms.fee7, '2938000');
+  // 1.6 XLM at 0.12 = 0.192, quoted network fee 0.015 XLM (the floor: no landings yet) = 0.0018, and the flat 0.05
+  assert.equal(p.terms.fee7, '2438000');
   assert.equal(p.terms.xlmAdvance, '16000000');
-  assert.equal(p.terms.net7, '47062000');
+  assert.equal(p.terms.net7, '997562000');
   assert.equal(p.exposed, false); // rehearsal: no Circle routing
   assert.equal(p.terms.accountExists, false);
   assert.deepEqual(p.terms.breakdown, {
@@ -739,11 +743,11 @@ test('rehearsal landing end to end: prepare -> sign like the browser -> submit -
     networkFeeStroops: String(QUOTED),
     networkFeeParts: QUOTED_PARTS,
     networkFee7: '18000',
-    margin7: '1000000',
-    marginBps: '200',
+    margin7: '500000',
+    marginBps: '0',
     minFee7: '500000',
     coversCost: true,
-    keep7: '47062000',
+    keep7: '997562000',
     shortfall7: '0',
   });
   assert.equal(p.expect.usdc, REHEARSAL.test_token_sac);
@@ -756,7 +760,7 @@ test('rehearsal landing end to end: prepare -> sign like the browser -> submit -
   const r = sub.json;
   assert.match(r.hash, /^[0-9a-f]{64}$/);
   assert.equal(r.explorer, `https://stellar.expert/explorer/testnet/tx/${r.hash}`);
-  assert.deepEqual(r.landed, { account_created: true, fee: '2938000', minted: '50000000', recipient: kp.publicKey(), xlm: '16000000' });
+  assert.deepEqual(r.landed, { account_created: true, fee: '2438000', minted: '1000000000', recipient: kp.publicKey(), xlm: '16000000' });
   assert.equal(r.instance, 'rehearsal');
 
   // the quote simulation, the recording with the final fee, then the enforcing one; one transaction sent:
@@ -784,12 +788,12 @@ test('rehearsal landing end to end: prepare -> sign like the browser -> submit -
   assert.equal(fx.status, 404);
   h.horizon.effects.set(
     r.hash,
-    landingEffects({ recipient: kp.publicKey(), relayer: RELAYER_R, asset: REHEARSAL.test_token_asset, xlm: 16_000_000n, minted: 50_000_000n, fee: 2_938_000n }),
+    landingEffects({ recipient: kp.publicKey(), relayer: RELAYER_R, asset: REHEARSAL.test_token_asset, xlm: 16_000_000n, minted: 1_000_000_000n, fee: 2_438_000n }),
   );
   fx = await h.call(`/api/tx/${r.hash}`); // recipient and instance remembered from the submission
   assert.equal(fx.status, 200);
   assert.deepEqual(fx.json.steps.map((s) => s.done), [true, true, true, true]);
-  assert.equal(fx.json.steps[3].amount, '0.2938000');
+  assert.equal(fx.json.steps[3].amount, '0.2438000');
   assert.equal((await h.call('/api/tx/xyz')).status, 400);
   assert.equal((await h.call(`/api/tx/${'0'.repeat(64)}`)).status, 400); // unknown hash and no recipient given
 });
@@ -866,7 +870,7 @@ test('Circle-bound instance: a forwarder-routed message prepares against Circle 
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.contract, CIRCLE.contract);
   assert.equal(r.json.expect.usdc, CIRCLE.usdc_sac);
-  assert.equal(r.json.terms.fee7, '6938000'); // 0.192 + 0.0018 at 0.12, plus 2% of 25.00
+  assert.equal(r.json.terms.fee7, '2438000'); // 0.192 + 0.0018 at 0.12, plus the flat 0.05
   assert.equal(r.json.exposed, false);
   assert.equal(r.json.warning, undefined);
   assert.equal(h.rpcServer.calls.send.length, 0);
@@ -958,7 +962,7 @@ test('network costs rose: never signed above the quote; 409 Requote with fresh t
   assert.deepEqual([rq.status, rq.json.code, rq.json.stage], [409, 'Requote', 'sign']);
   assert.deepEqual(rq.json.requote, { attempt: 1, max: 2, asked: '190000', askedResourceFee: '189677', was: { networkFeeStroops: '175000', fee7: prep.json.terms.fee7 } });
   assert.match(rq.json.error, /^network costs rose: the network asks 190000 stroops for this landing, above the quoted 175000; the network fee is now 210000 stroops \(was 175000\)/);
-  assert.match(rq.json.error, /Nothing was signed or sent: sign the new terms to land$/);
+  assert.match(rq.json.error, /The relayer did not sign or submit a transaction\. Review the new terms before signing again\.$/);
   // the fresh terms, priced on this landing's own ask (resource fee 189,677), never on the recent cost:
   // ceil(1.25 x 189,677) + 323 = 237,420 would be above what a page checking the history accepts
   // (1.5 x 140,000 = 210,000), which still covers what the network asked: quoted at 210,000
@@ -1009,7 +1013,7 @@ test('network costs kept rising: at most 2 re-quotes, then 503 NetworkFeeAboveQu
   assert.deepEqual(rounds.map((r) => [r.sub.status, r.sub.json.code]), [[409, 'Requote'], [409, 'Requote'], [503, 'NetworkFeeAboveQuote']]);
   assert.deepEqual(rounds.map((r) => [r.feeCheck.basis, r.feeCheck.cap]), [['measured', 239_839n], ['measured', 314_839n], ['measured', 404_839n]]);
   assert.deepEqual([sub.json.asked, sub.json.quoted, sub.json.requotes, sub.json.stage], ['270000', '262420', 2, 'sign']);
-  assert.match(sub.json.error, /^network costs kept rising: after 2 re-quotes the network asks 270000 stroops, above the quoted 262420; nothing was signed or sent/);
+  assert.match(sub.json.error, /^network costs kept rising: after 2 re-quotes the network asks 270000 stroops, above the quoted 262420\. The relayer did not sign or submit a transaction\. Try again in a few minutes$/);
   assert.equal(h.rpcServer.calls.send.length, 0);
   assert.equal(h.app.sessions.size, 0);
 });
@@ -1045,9 +1049,23 @@ test('network costs rose more than half above the last landing: the tab measures
   assert.equal(h3.rpcServer.calls.send.length, 0);
 });
 
-test('a network whose cost rises 30x between landings: the relayer quotes from history, the tab measures it, one re-quote, landed', async () => {
+test('a network whose cost rose 30x since the last landings: quoted from this landing\'s own recording simulation, landed on the first signature', async () => {
   // the relayer's real landings declared up to 136,039; testnet past its state target now asks 30 x that
   const h = harness({ history: { rehearsal: REAL_REHEARSAL }, rpcOpts: { recordFee: 909_249 * 30, enforceFee: 135_229 * 30 }, limits: { landPerIp: [100, 3_600_000] } });
+  const r = await browserLanding(h, Keypair.random(), { requotes: 0 });
+  const b = r.prep.json.terms.breakdown;
+  // 1.25 x the median of the history is 166,402; an eighth of (1.2 x 27,277,470 + 323) is 4,091,661: above the 4,057,193 asked,
+  // and under the 6,085,628 the tab accepts on its own measurement
+  assert.deepEqual([b.networkFeeStroops, b.networkFeeParts.basis, b.networkFeeParts.fromRecent, b.networkFeeParts.fromRecording], ['4091661', 'recording', '166402', '4091661']);
+  assert.deepEqual([r.rounds.length, r.rounds[0].feeCheck.measured, r.rounds[0].feeCheck.cap], [1, 4_057_193n, 6_085_628n]);
+  assert.deepEqual([r.sub.status, r.asked], [200, []]);
+  assert.deepEqual(h.rpcServer.calls.send.map((t) => t.fee), ['4057193']);
+});
+
+test('a network whose cost rises 30x between the quote and the signature: the tab measures it, one re-quote, landed', async () => {
+  // both recording simulations of the first prepare still see the old rent; everything after them the new one
+  let recorded = 0;
+  const h = harness({ history: { rehearsal: REAL_REHEARSAL }, rpcOpts: { recordFee: () => (++recorded <= 2 ? 909_249 : 909_249 * 30), enforceFee: 135_229 * 30 }, limits: { landPerIp: [100, 3_600_000] } });
   const r = await browserLanding(h, Keypair.random(), { requotes: 2 });
   assert.equal(r.prep.json.terms.breakdown.networkFeeStroops, '166402'); // what the history says (its median)
   // the tab measured 4,056,870 + 323 before releasing the first signature: it accepts up to 6,085,628
@@ -1059,17 +1077,17 @@ test('a network whose cost rises 30x between landings: the relayer quotes from h
   assert.deepEqual([r.rounds[1].prep.terms.breakdown.networkFeeParts.basis, r.rounds[1].prep.terms.breakdown.networkFeeParts.asked], ['asked', '4056870']);
   assert.deepEqual(r.asked.map((d) => [d.quoted, d.cap]), [[5_071_411n, 6_085_628n]]);
   assert.deepEqual(h.rpcServer.calls.send.map((t) => t.fee), ['4057193']);
-  // the 5 TESTUSD rehearsal still covers it at 0.12 USD/XLM: 0.192 + 0.0608570 + 0.10
-  assert.equal(r.sub.json.landed.fee, '3528570');
+  // the rehearsal covers it at 0.12 USD/XLM: 0.192 + 0.0608570 + 0.05
+  assert.equal(r.sub.json.landed.fee, '3028570');
   // only landings enter the history (the refused ask never does) and the recent cost is their upper
-  // median: the costly landings join the seven cheap ones one by one, so each of the next four is
-  // re-quoted once too; once they are half of the newest 10 (after the fifth) the quote follows
+  // median: the costly landings join the seven cheap ones one by one, and until they are half of the
+  // newest 10 (after the fifth) the recording simulation carries the quote; no other landing is re-quoted
   const after = [];
   for (let i = 0; i < 5; i++) {
     const x = await browserLanding(h, Keypair.random(), { requotes: 2 });
     after.push([x.prep.json.terms.breakdown.networkFeeStroops, x.rounds.length, x.sub.status]);
   }
-  assert.deepEqual(after, [['168158', 2, 200], ['168158', 2, 200], ['168158', 2, 200], ['170049', 2, 200], ['5071492', 1, 200]]);
+  assert.deepEqual(after, [...Array(4).fill(['4091661', 1, 200]), ['5071492', 1, 200]]);
 });
 
 test('a far signature expiry (rent on the nonce until then) is refused at submit, before any enforcing simulation, and never moves the recent cost', async () => {
@@ -1615,12 +1633,13 @@ test('prepare: an arrival smaller than the fee is refused with the breakdown, af
   );
   assert.ok(!('session' in r.json) && !('entryXdr' in r.json));
   // how much would land at these prices, in the refusal and as a number the page re-derives itself
-  assert.match(r.json.error, /it is not landed\. At current prices at least 0\.2438000 TESTUSD must arrive$/);
-  assert.equal(r.json.neededArrival7, '2438000');
-  assert.equal(neededArrival7(r.json.terms), 2_438_000n);
+  assert.match(r.json.error, /it is not landed\. At current prices at least 0\.2438010 TESTUSD must arrive$/);
+  assert.equal(r.json.neededArrival7, '2438010');
+  assert.equal(neededArrival7(r.json.terms), 2_438_010n);
   assert.deepEqual(h.rpcServer.calls.simulate, ['record']); // the quote, nothing recorded to sign
   assert.equal(h.app.sessions.size, 0);
-  // just enough arrives: prepared
+  // exactly the fee arrives: the relayer prepares it, with nothing left (the wallet's own check refuses that, so the
+  // refusal above names the next amount)
   const enough = (await h.call('/api/rehearsal/message', { body: { recipient: kp.publicKey(), amount: '0.2438' } })).json;
   const ok = await h.call('/api/land/prepare', { body: { instance: 'rehearsal', messageHex: enough.messageHex, attestationHex: enough.attestationHex } });
   assert.equal(ok.status, 200, ok.text);
@@ -1637,7 +1656,7 @@ test('the live price path: /api/config and prepare quote the mainnet midpoint, o
   const m = (await h.call('/api/rehearsal/message', { body: { recipient: kp.publicKey() } })).json;
   const p = await h.call('/api/land/prepare', { body: { instance: 'rehearsal', messageHex: m.messageHex, attestationHex: m.attestationHex } });
   assert.equal(p.status, 200, p.text);
-  assert.equal(p.json.terms.fee7, '2913737'); // 1.6 XLM at 0.1184976 = 0.1895962 (up), 0.0017775 network (150,000 stroops, up), 0.10 margin (2% of 5)
+  assert.equal(p.json.terms.fee7, '2413737'); // 1.6 XLM at 0.1184976 = 0.1895962 (up), 0.0017775 network (150,000 stroops, up), and 0.05
   assert.equal(p.json.terms.breakdown.price.source, 'horizon-mainnet');
   assert.equal(net.calls.length, 1); // config and prepare shared one read
   assert.ok(net.calls.every((x) => x.method === 'GET' && x.body === undefined && x.url.startsWith('https://horizon.stellar.org/order_book?')));
@@ -1651,7 +1670,7 @@ test('the live price path: /api/config and prepare quote the mainnet midpoint, o
   const p2 = await h.call('/api/land/prepare', { body: { instance: 'rehearsal', messageHex: m2.messageHex, attestationHex: m2.attestationHex } });
   assert.equal(p2.status, 200, p2.text);
   assert.equal(p2.json.terms.breakdown.price.source, 'fallback');
-  assert.equal(p2.json.terms.fee7, '5037500'); // 1.6 XLM at 0.25 = 0.40, 0.015 XLM network = 0.00375, margin 0.10 (2% of 5)
+  assert.equal(p2.json.terms.fee7, '4537500'); // 1.6 XLM at 0.25 = 0.40, 0.015 XLM network = 0.00375, and 0.05
 });
 
 test('body limits: size, media type, JSON', async () => {
@@ -1687,6 +1706,13 @@ test('static files: page, app, SDK bundle (compressed), shared SDK modules; noth
   assert.match(r.headers.get('content-type'), /javascript/);
   assert.match(r.headers.get('cache-control'), /max-age/);
 
+  // the connected wallet's client, as published on npm (the content security policy allows no other origin)
+  r = await h.call('/vendor/varial-sdk.min.js');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /javascript/);
+  assert.match(r.headers.get('cache-control'), /max-age/);
+  assert.equal(createHash('sha256').update(r.text).digest('hex'), '13b83ece9af439c4cd8eef69e6a0ce41ca3ec386ef588312aa433a897a2dc73c');
+
   r = await h.call('/sdk/land.mjs');
   assert.equal(r.status, 200);
   assert.ok(!r.text.includes("'@stellar/stellar-sdk'"));
@@ -1697,6 +1723,9 @@ test('static files: page, app, SDK bundle (compressed), shared SDK modules; noth
   // the page's own checks and the deployment pinned with it
   for (const [p, text] of [
     ['/sdk/circle.mjs', /export const CIRCLE_ERRORS/],
+    ['/sdk/deposit-wallet.mjs', /export async function receiveWithWallet/],
+    ['/sdk/wallet-signer.mjs', /export function walletSigner/],
+    ['/sdk/receipt.mjs', /export function receiptRoute/],
     ['/sdk/wallet.mjs', /export function walletExpect/],
     ['/sdk/page.mjs', /export async function signForLanding/],
     ['/sdk/history.mjs', /export async function readRecentLandings/],
@@ -1721,6 +1750,7 @@ test('static files: page, app, SDK bundle (compressed), shared SDK modules; noth
     '/sdk/../../.testnet/gw-relayer.secret',
     '/sdk/iris.mjs',
     '/vendor/stellar-sdk.js.map',
+    '/vendor/index.min.js.map',
   ]) {
     const x = await h.call(p);
     assert.equal(x.status, 404, p);

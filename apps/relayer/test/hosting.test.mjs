@@ -377,7 +377,7 @@ test('SIGTERM drains: a landing already in the send queue still gets its Landed 
   const restarting = (x) => x.status === 503 && x.body.code === 'Busy' && x.body.limit === 'restarting' && x.body.sent === false && x.body.retryAfterSec === 30;
   const refusedPrepare = await post('/api/land/prepare', { instance: 'rehearsal', messageHex: m2.body.messageHex, attestationHex: m2.body.attestationHex });
   assert.ok(restarting(refusedPrepare), JSON.stringify(refusedPrepare));
-  assert.match(refusedPrepare.body.error, /^the relayer is restarting: nothing was signed or sent; try again in 30s$/);
+  assert.match(refusedPrepare.body.error, /^the relayer is restarting and did not sign or submit a transaction\. Try again in 30s$/);
   assert.ok(restarting(await post('/api/rehearsal/message', { recipient: Keypair.random().publicKey() })));
   // a submission not yet taken in: refused before its entry is looked at (nothing sent)
   assert.ok(restarting(await post('/api/land/submit', { session: p2.body.session, signedEntryXdr: await sign(p2.body, other) })));

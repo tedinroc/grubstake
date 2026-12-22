@@ -1,5 +1,5 @@
 {
-  "name": "cctp-landing",
+  "name": "grubstake",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,13 @@
   "scripts": {
     "test": "node --test packages/sdk/test/*.test.mjs apps/relayer/test/*.test.mjs scripts/test/*.test.mjs",
     "test:ui": "node scripts/ui/ui.browser.mjs",
+    "test:receipt": "node scripts/ui/receipt.browser.mjs",
     "test:stress": "node --test --test-concurrency=1 apps/relayer/test/stress/*.stress.mjs",
+    "wallet": "node examples/wallet-first-receipt/index.mjs",
+    "wallet:signer": "node examples/wallet-first-receipt/wallet-demo.mjs",
+    "study": "node scripts/probe/sponsored-openings.mjs",
+    "study:setup": "node examples/deferred-setup/replay.mjs",
+    "proof": "node scripts/probe/receipt-proof.mjs",
     "fixtures": "node packages/sdk/scripts/make-fixtures.mjs",
     "differential": "node packages/sdk/scripts/make-differential.mjs",
     "relayer": "node apps/relayer/server.mjs",
@@ -16,6 +22,7 @@
     "verify": "bash scripts/verify.sh"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellar/varial-sdk": "7.0.0"
   }
 }

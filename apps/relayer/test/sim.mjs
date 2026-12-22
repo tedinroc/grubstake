@@ -11,7 +11,7 @@ import { signRecipientEntries } from '../../../packages/sdk/src/land.mjs';
 import { circleMessageFor, landFlow, rehearsalAmount6, rehearsalMessageFor, relayerApi } from '../../../packages/sdk/src/page.mjs';
 import { PINNED as REAL_PINNED } from '../../web/deployment.mjs';
 import { ROOT, createRelayer, makePriceSource } from '../server.mjs';
-import { fakeHorizon, fakePublicRpc, fakeRpc, horizonTxRecord } from './fakes.mjs';
+import { fakeHorizon, fakePublicRpc, fakeRpc, horizonTxRecord, landingEffects } from './fakes.mjs';
 
 export const PASS = Networks.TESTNET;
 export const circleKp = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(21));
@@ -40,8 +40,8 @@ const xlm7 = (s) => `${s / XLM}.${(s % XLM).toString().padStart(7, '0')}`;
 
 let nonces = 0;
 /** A Circle message to `recipient` routed through Circle's forwarder (Base Sepolia, a fresh nonce). */
-export function circleMessageHex(recipient) {
-  const msg = buildMessage({ nonce: (++nonces).toString(16).padStart(64, 'c'), recipient, amount6: 25_000_000n, sourceDomain: 6 });
+export function circleMessageHex(recipient, amount6 = 25_000_000n) {
+  const msg = buildMessage({ nonce: (++nonces).toString(16).padStart(64, 'c'), recipient, amount6, sourceDomain: 6 });
   msg.set(Buffer.from(FWD_HEX, 'hex'), DESTINATION_CALLER_OFF);
   msg.set(Buffer.from(FWD_HEX, 'hex'), MINT_RECIPIENT_OFF);
   return hex(msg);
@@ -108,7 +108,7 @@ export function virtualClock(start = 1_766_000_000_000, { quiet = 2, turns = 2 }
  * minute, as startRelayer does; Friendbot (mocked) creates a 10,000 XLM account that the auto top-up merges
  * in (`st.friendbotDown` makes it unreachable). `xlm`: { circle, rehearsal } starting balances (stroops).
  */
-export function simRelayer({ clock = virtualClock(), xlm = {}, limits, ledgerMs, paced = true, friendbotDown = false, horizonGate = null, ...opts } = {}) {
+export function simRelayer({ clock = virtualClock(), xlm = {}, limits, ledgerMs, paced = true, friendbotDown = false, horizonGate = null, indexEffects = false, ...opts } = {}) {
   const st = { friendbot: [], friendbotDown, topUpAt: [], lowest: new Map(), closed: 0 };
   // eslint-disable-next-line prefer-const
   let rpc;
@@ -126,7 +126,18 @@ export function simRelayer({ clock = virtualClock(), xlm = {}, limits, ledgerMs,
     },
   });
   const iso = () => new Date(clock.now()).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  rpc = fakeRpc({ deployments: DEPLOYMENTS, paced, onLanded: (hash, landing, tx, at) => horizon.addTx(horizonTxRecord(tx, { ledger: at, createdAt: iso() })) });
+  rpc = fakeRpc({
+    deployments: DEPLOYMENTS, paced,
+    onLanded: (hash, landing, tx, at) => {
+      horizon.addTx(horizonTxRecord(tx, { ledger: at, createdAt: iso() }));
+      // The browser needs indexed effects. Some capacity tests deliberately
+      // model reads while Horizon still says 404, so leave indexing opt-in.
+      if (indexEffects) {
+        const instance = Object.values(PINNED.instances).find((v) => v.contract === landing.contractId);
+        horizon.effects.set(hash, landingEffects({ ...landing, relayer: instance.relayer, asset: instance.asset }));
+      }
+    },
+  });
   rpc.st.xlm.set(circleKp.publicKey(), xlm.circle ?? 10_000n * XLM);
   rpc.st.xlm.set(rehearsalKp.publicKey(), xlm.rehearsal ?? 10_000n * XLM);
   const logs = [];
@@ -182,38 +193,41 @@ export function simRelayer({ clock = virtualClock(), xlm = {}, limits, ledgerMs,
 
   /**
    * An honest visitor with the page's own flow (landFlow): a fresh key, a rehearsal message (or a Circle
-   * message), then Land. Returns { ok, ms (pressing Land to the answer), busy (Retry-After waits shown), out, err }.
+   * message), then Land. `signer` is what the flow signs with (default: the key itself; a wallet's signer for
+   * the same address, say), `limits` the visitor's own, `amount6` a Circle message's amount. Returns { ok, ms (pressing Land to the answer), busy
+   * (Retry-After waits shown), asked (the re-quotes the visitor was asked to accept), out, err }.
    */
-  async function pageLanding(ip, { instance = 'rehearsal' } = {}) {
-    const kp = Keypair.random();
+  async function pageLanding(ip, { instance = 'rehearsal', kp = Keypair.random(), signer = kp, limits: own = {}, amount6 } = {}) {
     let m;
     if (instance === 'rehearsal') {
       const raw = await req('/api/rehearsal/message', { body: { recipient: kp.publicKey() }, ip });
       if (raw.status !== 200) return { ok: false, stage: 'message', err: raw.body };
       m = rehearsalMessageFor(raw.body, kp.publicKey(), { amount6: rehearsalAmount6() });
     } else {
-      m = circleMessageFor({ messageHex: circleMessageHex(kp.publicKey()), attestationHex: CIRCLE_ATT, recipient: kp.publicKey(), pinned: PINNED });
+      m = circleMessageFor({ messageHex: circleMessageHex(kp.publicKey(), amount6), attestationHex: CIRCLE_ATT, recipient: kp.publicKey(), pinned: PINNED });
     }
     const config = (await req('/api/config', { ip })).body;
     const t0 = clock.now();
     const busy = [];
+    const asked = [];
     try {
       const out = await landFlow({
         m,
         config,
-        kp,
+        kp: signer,
+        limits: own,
         pinned: PINNED,
         api: apiFor(ip),
         fetchImpl: horizon.fetchImpl,
         rpcFetch: publicRpc.fetchImpl,
         priceCheck: async () => ({ checked: false, market7: null, note: '' }),
-        confirm: async () => true,
+        confirm: async (d) => (asked.push(d), true),
         sleep: clock.sleep,
         ui: { busy: (e, wait) => busy.push(wait) },
       });
-      return { ok: Boolean(out.landed?.hash), ms: clock.now() - t0, busy, out };
+      return { ok: Boolean(out.landed?.hash), ms: clock.now() - t0, busy, asked, out };
     } catch (err) {
-      return { ok: false, ms: clock.now() - t0, busy, err };
+      return { ok: false, ms: clock.now() - t0, busy, asked, err };
     }
   }
 

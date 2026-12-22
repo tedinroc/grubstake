@@ -15,8 +15,8 @@
 // - the recipient's account from Horizon (describeAccount: landingNeeded, quoteAdvance);
 // - the XLM price from the relayer's price source (mainnet order-book midpoint, XLM_USD to override);
 // - prepareLanding with the relayer's fee function: the network fee quoted from the relayer's recent
-//   landings on Horizon (makeCostHistory: max(floor, 1.25 x recent cost), capped by this landing's
-//   recording-simulation estimate), priced with quoteLanding (FEE_BPS, FEE_MIN7), refused with
+//   landings on Horizon (makeCostHistory: max(floor, 1.25 x recent cost, an eighth of this landing's
+//   recording-simulation estimate), capped by that estimate), priced with quoteLanding (FEE_BPS, FEE_MIN7), refused with
 //   ArrivalTooSmall when the arrival cannot cover it;
 // - the recipient checks the terms with walletExpect (the page's checks: its own parse of the
 //   message, the pinned deployment, the published formula, and the network-fee cap the page reads
@@ -140,7 +140,7 @@ for (let requote = 0; ; requote++) {
     log: (m) => log(m),
   });
   terms = { asset: inst.asset, accountExists: account.exists, arrival7: parsed.arrival7, fee7: priced.q.fee7, xlmAdvance: xlm, breakdown: priced.breakdown, net7: priced.q.keep7 };
-  log(`quote: fee7 ${terms.fee7} (advance ${priced.breakdown.advanceValue7} + network ${priced.breakdown.networkFee7} + margin ${priced.breakdown.margin7}) at XLM ${price.xlmUsd} (${price.source}); network fee ${prep.networkFeeStroops} stroops (${prep.networkFeeParts.basis}; recent cost ${basis.recentCost} from ${basis.landings} landings); keep7 ${terms.net7}`);
+  log(`quote: fee7 ${terms.fee7} (advance ${priced.breakdown.advanceValue7} + network ${priced.breakdown.networkFee7} + service ${priced.breakdown.margin7}) at XLM ${price.xlmUsd} (${price.source}); network fee ${prep.networkFeeStroops} stroops (${prep.networkFeeParts.basis}; recent cost ${basis.recentCost} from ${basis.landings} landings); keep7 ${terms.net7}`);
 
   // The recipient's side: the page's checks on the relayer's answer (with the cap it reads from Horizon itself), then sign its own entry.
   const feeCheck = await networkFeeCheck({ pinned: PINNED, instance: 'circle' });

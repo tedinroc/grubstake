@@ -8,7 +8,7 @@
 //   (--rpc, --horizon, --mainnet-horizon <url> and --retry-ms <ms> point it elsewhere, for the tests)
 //
 // What it reports:
-//   1. testnet's live Soroban state vs its target (network config), the rent fee per KB written now
+//   1. testnet's Soroban state window average vs its target, the rent fee per KB written now
 //      (soroban-env-host fees.rs compute_rent_write_fee_per_1kb over the average of the
 //      live-state-size window, as the network computes it), the growth over the last ~24 h, the
 //      forecast crossing of the target at that pace, and the rent fee per KB that pace gives on each
@@ -23,10 +23,11 @@
 //      about 2.5 h old; older than 4 h means the keeper is not running or not landing (WARN;
 //      deploy/cloudflare/check.mjs --ops shows which);
 //   3. the XLM balance of each relayer account (the Circle-bound instance's and the rehearsal instance's
-//      own): WARN under TOPUP_WARN_XLM (2,000), FAIL under TOPUP_FAIL_XLM (200), with the scripts/topup.mjs
-//      command. Anyone can make rehearsal landings with fresh keys at no cost to themselves, each costing the
-//      rehearsal relayer ~1.6 XLM; the relayer service tops an account up by itself under 2,000 XLM (testnet
-//      Friendbot, at most every 10 minutes) and stops that instance's landings under 200 XLM;
+//      own): WARN under 2,000 XLM or 20 landings, FAIL under 200 XLM or 2 landings, whichever is more
+//      (scripts/topup.mjs topUpLevels, and the command that fixes it). Anyone can make rehearsal landings with
+//      fresh keys at no cost to themselves, each costing the rehearsal relayer 1.6 XLM and the network fee; the
+//      relayer service tops an account up by itself at the first threshold (testnet Friendbot, at most every 10
+//      minutes) and stops that instance's landings at the second;
 //   4. the TTL of every persistent entry and Wasm both landing paths read (the selection
 //      scripts/extend-ttl.mjs extends: the footprints of two real landings per path, intersected),
 //      plus the pinned contracts' instances, and that both landing instances run the pinned Wasm:
@@ -50,16 +51,17 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Account, Address, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { MAIN_SOURCE_DOMAINS, circleDomainEntries, describe as describeKey, landingEntries } from './extend-ttl.mjs';
-import { TOPUP_FAIL_XLM, TOPUP_FIX, TOPUP_WARN_XLM, relayersOf } from './topup.mjs';
+import { TOPUP_FIX, relayersOf, topUpLevels } from './topup.mjs';
 import { prepareLanding, signRecipientEntries, submitLanding } from '../packages/sdk/src/land.mjs';
 import { readRecentLandings } from '../packages/sdk/src/history.mjs';
-import { rehearsalDefaultAmount } from '../packages/sdk/src/page.mjs';
+import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6, rehearsalDefaultAmount } from '../packages/sdk/src/page.mjs';
 import { buildMessage, hex } from '../packages/sdk/src/message.mjs';
 import { RPC_BY_NETWORK } from '../packages/sdk/src/measure.mjs';
 import {
   DEFAULT_MARGIN_BPS,
   DEFAULT_MIN_FEE7,
   HORIZON_MAINNET,
+  MAX_TX_FEE_STROOPS,
   ORDER_BOOK_PATH,
   measuredNetworkFeeCap,
   midpointPrice7,
@@ -89,10 +91,10 @@ export const EXTEND_TTL_FIX =
   'node scripts/extend-ttl.mjs (dry run: what and at what cost), then node scripts/extend-ttl.mjs --send --secret-file .testnet/<a funded testnet key>.secret';
 
 /**
- * The page's own rehearsal default, 7 decimals: 5 TESTUSD (apps/relayer/server.mjs REHEARSAL_AMOUNT6). With the rehearsal
+ * The page's own rehearsal default, 7 decimals: 100 TESTUSD (apps/relayer/server.mjs REHEARSAL_AMOUNT6). With the rehearsal
  * relayer's landings on Horizon the page offers more when costs are up (packages/sdk/src/page.mjs rehearsalDefaultAmount).
  */
-const DEFAULT_REHEARSAL7 = 50_000_000n;
+const DEFAULT_REHEARSAL7 = rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT) * 10n;
 /** The public demo's rehearsal keeper lands after this long without a landing (deploy/cloudflare containerEnv KEEPER_IDLE_MIN). */
 export const KEEPER_IDLE_H = 2.5;
 /**
@@ -107,8 +109,8 @@ export const QUOTE_WINDOW_H = 6;
 const REHEARSAL_MAX6 = 1_000_000_000n;
 const XLM_ADVANCE7 = 16_000_000n; // a recipient with no account: 1.6 XLM
 const DAY = 86_400_000;
-/** The dates the rent and rehearsal forecasts are given for: 2026-12-29 and a week after it. */
-const FORECAST_FROM = Date.parse('2026-12-29T00:00:00Z');
+/** Forecast date in UTC, followed by a one-week stress case. */
+const FORECAST_FROM = Date.parse('2026-12-29T20:00:00Z');
 const FORECAST_DATES = Object.freeze([FORECAST_FROM, FORECAST_FROM + 7 * DAY]);
 
 let out = null;
@@ -198,7 +200,10 @@ async function readConfig() {
   };
 }
 
-/** The live state size recorded in one ledger's close meta, and its close time. */
+/** Core writes getAverageSorobanStateSize() here. Despite the XDR name, this
+ * is already the sliding-window mean, the same input used to calculate rent.
+ * https://github.com/stellar/stellar-core/blob/c4e35bff4335adde8cffa817db2cce77d7e9319a/src/ledger/LedgerCloseMetaFrame.cpp#L181-L185
+ */
 async function stateAt(ledger) {
   const r = await rpcPost('getLedgers', { startLedger: ledger, pagination: { limit: 1 } });
   const L = r.ledgers[0];
@@ -208,47 +213,61 @@ async function stateAt(ledger) {
   return { ledger: L.sequence, closeMs: Number(L.ledgerCloseTime) * 1000, size: BigInt(v.totalByteSizeOfLiveSorobanState) };
 }
 
-async function stateSection() {
-  const cfg = await readConfig();
-  const now = await stateAt(cfg.latestLedger - 2);
-  const back = await stateAt(cfg.latestLedger - 2 - 17_280); // ~24 h at ~5 s a ledger
+/** Extrapolate the two observed averages from their close times. A second
+ * half-window delay would count the smoothing twice. Use the current config
+ * average for the level as the window may advance after the sampled ledger. */
+export function projectStateWindow({ now, back, average, rent }, dates = FORECAST_DATES) {
+  if (!(now.closeMs > back.closeMs && now.ledger > back.ledger)) throw new Error('Expected ascending ledger samples');
   const hours = (now.closeMs - back.closeMs) / 3_600_000;
   const perHour = Number(now.size - back.size) / hours;
   const secPerLedger = (now.closeMs - back.closeMs) / 1000 / (now.ledger - back.ledger);
+  const left = Number(rent.target - average);
+  const crossMs = perHour > 0 && left > 0 ? now.closeMs + (left / perHour) * 3_600_000 : null;
+  const projected = dates.map((ms) => {
+    const size = BigInt(Math.max(0, Math.round(Number(average) + (perHour * (ms - now.closeMs)) / 3_600_000)));
+    return { at: new Date(ms).toISOString(), size, fee: rentFeePer1Kb(size, rent) };
+  });
+  return { hours, perHour, secPerLedger, left, crossMs, projected };
+}
+
+async function stateSection() {
+  const cfg = await readConfig();
+  const now = await stateAt(cfg.latestLedger - 2);
+  const back = await stateAt(now.ledger - 17_280); // ~24 h at ~5 s a ledger
+  const { hours, perHour, secPerLedger, left, crossMs, projected } = projectStateWindow({ now, back, ...cfg });
   const rentNow = rentFeePer1Kb(cfg.average, cfg.rent);
-  const left = Number(cfg.rent.target - now.size);
-  const crossMs = perHour > 0 ? now.closeMs + (left / perHour) * 3_600_000 : null;
-  // the fee follows the window average, about half a window (30 x 64 ledgers) behind the live size
-  const lagMs = (cfg.window.length * cfg.samplePeriod * secPerLedger * 1000) / 2;
-  const at = (ms) => {
-    const size = BigInt(Math.round(Number(now.size) + (perHour * (ms - lagMs - now.closeMs)) / 3_600_000));
-    return { size, fee: rentFeePer1Kb(size, cfg.rent) };
-  };
-  const [first, week] = FORECAST_DATES.map(at);
+  const [first, week] = projected;
+  const crossing = crossMs == null ? null : new Date(crossMs).toISOString();
   const data = {
     latestLedger: cfg.latestLedger,
-    liveState: now.size,
+    liveState: now.size, // retained for readers of earlier reports. The field is a window mean.
+    observation: 'ledger-window-mean',
+    observedAt: new Date(now.closeMs).toISOString(),
+    windowSamples: cfg.window.length,
+    samplePeriodLedgers: cfg.samplePeriod,
     windowAverage: cfg.average,
     target: cfg.rent.target,
     rentConfig: cfg.rent,
     rentFeePer1KbNow: rentNow,
     growthPerHour: Math.round(perHour),
     over: { fromLedger: back.ledger, toLedger: now.ledger, hours: Number(hours.toFixed(2)), secondsPerLedger: Number(secPerLedger.toFixed(3)) },
-    crossing: crossMs ? new Date(crossMs).toISOString() : null,
-    feeReactsAbout: new Date((crossMs ?? 0) + lagMs).toISOString(),
-    projected: FORECAST_DATES.map((ms, i) => ({ at: new Date(ms).toISOString(), ...[first, week][i] })),
+    atOrAboveTarget: left <= 0,
+    crossing,
+    feeReactsAbout: crossing,
+    projected,
   };
-  report('INFO', 'live state', `${gb(now.size)} of the ${gb(cfg.rent.target)} target (window average ${gb(cfg.average)}); ${mb(left)} left`, j(data));
+  report('INFO', 'live state', `window average ${gb(cfg.average)} of the ${gb(cfg.rent.target)} target, ${mb(Math.abs(left))} ${left >= 0 ? 'left' : 'over'}`, j(data));
   report('INFO', 'rent fee per KB', `${rentNow} now (low ${cfg.rent.low}, high ${cfg.rent.high}, growth x${cfg.rent.growth}: past the target it rises ~${Math.round(Number(((cfg.rent.high - cfg.rent.low) * cfg.rent.growth * 1_000_000n) / cfg.rent.target))} per MB over)`);
   const pace = `${mb(perHour)}/h over the last ${hours.toFixed(1)} h (ledgers ${back.ledger}-${now.ledger})`;
-  if (!crossMs) report('OK', 'state growth', `${pace}; not growing`);
-  else {
-    const level = left <= 0 ? 'WARN' : crossMs - Date.now() < 3 * DAY ? 'WARN' : 'INFO';
-    report(level, 'state growth', `${pace}; ${left <= 0 ? 'already past the target' : `crosses the target about ${utc(crossMs)}`} (the fee follows ~${(lagMs / 3_600_000).toFixed(1)} h later)`);
+  if (left <= 0) report('WARN', 'state growth', `${pace}. Rent window at or above the target. Check actual costs.`);
+  else if (crossMs == null) report('OK', 'state growth', `${pace}. Window average is not growing.`);
+  else report(crossMs - Date.now() < 3 * DAY ? 'WARN' : 'INFO', 'state growth',
+    `${pace}. At this pace the rent window reaches the target about ${utc(crossMs)}.`);
+  if (perHour > 0) {
     report(
       first.fee > rentNow * 2n ? 'WARN' : 'INFO',
       'rent forecast',
-      `at this pace the rent fee per KB is ~${first.fee} on ${utc(FORECAST_DATES[0])} (x${(Number(first.fee) / Number(rentNow)).toFixed(1)} of now) and ~${week.fee} a week later (x${(Number(week.fee) / Number(rentNow)).toFixed(1)}); the page measures each landing on the public RPC and the relayer re-quotes, so landings keep going while the amount covers them`,
+      `at this pace the rent fee per KB is ~${first.fee} on ${utc(FORECAST_DATES[0])} (x${(Number(first.fee) / Number(rentNow)).toFixed(1)} of now) and ~${week.fee} a week later (x${(Number(week.fee) / Number(rentNow)).toFixed(1)}). Recheck the actual simulation before signing.`,
     );
   }
   return data;
@@ -263,6 +282,18 @@ async function marketPrice() {
   } catch (e) {
     return { price7: 2_500_000n, source: `fallback 0.25 (order book unreadable: ${e.message})` };
   }
+}
+
+// Diagnostic only. On the first 10 of 19 testnet rehearsals the declared
+// fee rose by 10,825 stroops as the rent rate rose by 755. Re-anchor each
+// run at its own enforcing simulation. Do not extrapolate a discount or
+// apply the model to a Circle transfer. 10,825 / 755 = 14.34.
+export function rehearsalStressFee(declared, currentRent, futureRent) {
+  if (![declared, currentRent, futureRent].every((n) => typeof n === 'bigint' && n > 0n)) {
+    throw new RangeError('Expected a positive rehearsal fee and rent rates');
+  }
+  const rise = futureRent > currentRent ? futureRent - currentRent : 0n;
+  return declared + (rise * 1434n + 99n) / 100n;
 }
 
 async function costSection(state) {
@@ -323,25 +354,31 @@ async function costSection(state) {
     defaultAmount7: offered.amount7,
     defaultBasis: offered.basis,
   };
+  if (state) {
+    const project = (p) => {
+      const estimate = rehearsalStressFee(declared, state.rentFeePer1KbNow, p.fee);
+      // Use the same rounding, floor and maximum as the page. Its default
+      // assumes it has already seen a landing at the projected cost.
+      const offer = pageDefault(estimate);
+      if (offer.basis !== 'cost') throw new Error('Could not price the rehearsal stress case');
+      return { at: p.at, rentFeePer1Kb: p.fee, declared: estimate, networkFee: offer.networkFeeStroops,
+        neededArrival7: offer.need7, pageDefault7: offer.amount7, covers: offer.amount7 >= offer.need7 };
+    };
+    data.projectionModel = 'testnet-rehearsal-delta-14.34';
+    data.projected = state.projected.map(project);
+  }
   report('INFO', 'rehearsal cost', `recording simulation ${prep.networkFeeParts.minResourceFee}; enforcing (what the page measures) ${measuredResource} -> declares ${declared} (${xlm(declared)}); quoted ${quoted} (${prep.networkFeeParts.basis}, from ${inWindow} of its last ${landings.length} landings in the last ${QUOTE_WINDOW_H} h: median ${recent?.maxFee ?? 'none'}, highest declared ${highest ?? 'none'})`, j(data));
   if (state) {
-    // Rent (linear in the rent fee per KB) is about 60% of a landing's cost (an estimate from the
-    // landings of 2026-12-12..19, quote.mjs); the rest does not depend on the state size.
-    const project = (p) => {
-      const ratio = Number(p.fee) / Number(state.rentFeePer1KbNow);
-      const nf = BigInt(Math.ceil(Number(declared) * (0.4 + 0.6 * ratio) * 1.25));
-      const need = minimumArrival7({ xlmAdvance7: XLM_ADVANCE7, xlmUsd, networkFeeStroops: nf, marginBps: DEFAULT_MARGIN_BPS, minFee7: DEFAULT_MIN_FEE7 });
-      // the page's default once the relayer's landings declare that much (it quotes 1.25 x them)
-      const offer = pageDefault(BigInt(Math.ceil(Number(declared) * (0.4 + 0.6 * ratio))));
-      return { at: p.at, rentFeePer1Kb: p.fee, networkFee: nf, neededArrival7: need, pageDefault7: offer.amount7 };
-    };
-    data.projected = state.projected.map(project);
     const [a, b] = data.projected;
-    const worst = b.neededArrival7 > DEFAULT_REHEARSAL7 ? 'WARN' : 'INFO';
+    const tooDear = data.projected.find((row) => row.networkFee >= MAX_TX_FEE_STROOPS);
+    const worst = tooDear || data.projected.some((row) => row.neededArrival7 > DEFAULT_REHEARSAL7) ? 'WARN' : 'INFO';
+    const note = data.projected.every((row) => row.covers)
+      ? `The page starts at ${REHEARSAL_DEFAULT_AMOUNT} when its recent history is missing or stale. Recheck before use.`
+      : 'The maximum rehearsal amount would be insufficient. Stop and review the actual network cost.';
     report(
       worst,
       'rehearsal forecast',
-      `if the state keeps growing at this pace (rent ~60% of the cost, an estimate): a landing would be quoted ~${xlm(a.networkFee)} and need ~${usd7(a.neededArrival7)} TESTUSD on ${utc(Date.parse(a.at))}, ~${xlm(b.networkFee)} and ~${usd7(b.neededArrival7)} a week later${worst === 'WARN' ? `: above ${usd7(DEFAULT_REHEARSAL7)}, so the page raises its default from the rehearsal relayer's landings (twice the need, a multiple of 5): ~${usd7(a.pageDefault7)} and ~${usd7(b.pageDefault7)} once landings declare those costs. Landings older than the rise leave it short; then the page refuses before anything is sent and offers the amount that lands in one click` : ''}`,
+      `conditional TESTUSD stress estimate under the observed growth rate and current price. ~${xlm(a.networkFee)} and ~${usd7(a.neededArrival7)} TESTUSD needed on ${utc(Date.parse(a.at))}, ~${xlm(b.networkFee)} and ~${usd7(b.neededArrival7)} a week later. Defaults after history catches up ~${usd7(a.pageDefault7)} and ~${usd7(b.pageDefault7)}. ${note}${tooDear ? ` By ${utc(Date.parse(tooDear.at))} that passes the most a transaction can declare (${xlm(MAX_TX_FEE_STROOPS)}): no landing would be possible.` : ''}`,
     );
   }
   const times = landings.map((l) => l.at).filter((t) => Number.isFinite(t));
@@ -401,14 +438,14 @@ export function quoteCheck({ quoted, declared, lands, pageCap, newestAt = null, 
 /**
  * Whether the rehearsal amount the page offers by default covers what a landing needs to arrive (7 decimals):
  * FAIL above it (the first rehearsal is refused before anything is sent), WARN above half of it, OK otherwise.
- * `pageDefault7`: what the page offers from the rehearsal relayer's landings on Horizon (`basis` 'cost'), or its own 5
- * when it has none to go by (`basis` 'none'); 5 when not given. `newestAt` (ms): the newest of those landings; the
+ * `pageDefault7`: what the page offers from the rehearsal relayer's landings on Horizon (`basis` 'cost'), or its own 100
+ * when it has none to go by (`basis` 'none'); 100 when not given. `newestAt` (ms): the newest of those landings; the
  * page's estimate is only as fresh as it, so the line gives its age against the rehearsal keeper (keeperAge: WARN at
  * least when it is older than KEEPER_STALE_H, the keeper not running or not landing), and on WARN or FAIL what brings it
  * up to date.
  */
 export function amountCheck({ needed, pageDefault7 = DEFAULT_REHEARSAL7, basis = null, xlmUsd = '?', source = '?', newestAt = null, now = Date.now() }) {
-  const how = basis === 'cost' ? ' (from the rehearsal relayer\'s recent landings: twice what they say a landing needs, a multiple of 5, at least 5)' : basis === 'none' ? ' (its own 5: no landing to go by)' : '';
+  const how = basis === 'cost' ? ' (from the rehearsal relayer\'s recent landings: twice what they say a landing needs, a multiple of 5, at least 100)' : basis === 'none' ? ' (its own 100: no landing to go by)' : '';
   const age = basis === 'cost' ? keeperAge(newestAt, now) : null;
   const short = needed > pageDefault7 ? 'FAIL' : needed * 2n > pageDefault7 ? 'WARN' : 'OK';
   const level = short === 'OK' && age?.stale ? 'WARN' : short;
@@ -422,17 +459,23 @@ export function amountCheck({ needed, pageDefault7 = DEFAULT_REHEARSAL7, basis =
 
 // ---------------------------------------------------------------- 3. balances
 
-/** A relayer account that sends landings ('relayer'): FAIL under TOPUP_FAIL_XLM, WARN under TOPUP_WARN_XLM (`stroops`, its XLM balance); any other account is INFO only. */
-export function balanceLevel(name, stroops) {
+/**
+ * A relayer account that sends landings ('relayer'): FAIL and WARN under the thresholds of scripts/topup.mjs topUpLevels
+ * (200 and 2,000 XLM, or 2 and 20 landings at `perLanding` stroops when that is more; `stroops`: its XLM balance); any
+ * other account is INFO only.
+ */
+export function balanceLevel(name, stroops, perLanding = 0n) {
   if (name !== 'relayer') return 'INFO';
-  const xlm = BigInt(stroops);
-  return xlm < BigInt(TOPUP_FAIL_XLM) * 10_000_000n ? 'FAIL' : xlm < BigInt(TOPUP_WARN_XLM) * 10_000_000n ? 'WARN' : 'OK';
+  const have = BigInt(stroops);
+  const at = topUpLevels(perLanding);
+  return have < at.fail ? 'FAIL' : have < at.warn ? 'WARN' : 'OK';
 }
 
 /** The relayer's balance line: how many landings it covers, and the top-up command when it is low. */
 export function balanceDetail(g, balance, stroops, perLanding, level) {
   const n = perLanding > 0n ? stroops / perLanding : 0n;
-  const fix = level === 'WARN' || level === 'FAIL' ? `; under ${level === 'FAIL' ? TOPUP_FAIL_XLM : TOPUP_WARN_XLM} XLM: top it up with ${TOPUP_FIX}` : '';
+  const at = topUpLevels(perLanding);
+  const fix = level === 'WARN' || level === 'FAIL' ? `; under ${xlm(level === 'FAIL' ? at.fail : at.warn)}: top it up with ${TOPUP_FIX}` : '';
   return `${g.slice(0, 6)}… holds ${balance} XLM, about ${n} landings at ${xlm(perLanding)} each (1.6 XLM advance + network fee)${fix}`;
 }
 
@@ -448,7 +491,7 @@ async function balanceSection(perLanding) {
     const native = a.balances.find((b) => b.asset_type === 'native');
     const stroops = BigInt(Math.round(Number(native.balance) * 1e7));
     const n = perLanding > 0n ? stroops / perLanding : 0n;
-    const level = balanceLevel('relayer', stroops);
+    const level = balanceLevel('relayer', stroops, perLanding);
     report(level, item, balanceDetail(g, native.balance, stroops, perLanding, level), { account: g, instance, xlm: native.balance, landings: Number(n) });
   }
 }

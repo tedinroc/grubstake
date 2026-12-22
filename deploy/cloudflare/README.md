@@ -70,7 +70,7 @@ visitor ──https──> Pages project (functions/[[path]].js)
 ## Run your own copy
 
 You need a Cloudflare account with Workers Paid (Containers), Docker, and two funded testnet
-relayer accounts named in `deployments/testnet.json` (see "Run it yourself" in the main README;
+relayer accounts named in `deployments/testnet.json` (see [The relayer by itself](../../docs/hosting.md#the-relayer-by-itself);
 `apps/web/deployment.mjs` must be regenerated for them with `node scripts/pin-deployment.mjs`).
 
 Deploy only from a staged copy, never from the repository: `stage.mjs` writes it (by default to
