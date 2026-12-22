@@ -1,0 +1,3065 @@
+{
+ "retrieved_utc": "2026-12-21",
+ "notes": "Horizon public mainnet. Successful operations only. Complete setup transaction, then recipient history after create through and including mint. Each throughMint row has id, transaction hash and operation type. Addresses are resolved from the Grubstake public market dataset for rechecks.",
+ "rows": [
+  {
+   "sample": 1,
+   "setup": "c95ad43fc1df1385cc3273b82d9227ab142accd80d905bedf7458e375b8d06b6",
+   "arrival": "ce1d4a7a0db35c0997eb2b89c4690774e03874417f1b7a2aa9bfbd3ee1173864",
+   "creationId": "283295510268301313",
+   "opening": [
+    {
+     "id": "283295510268301313",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "12.0000000"
+    },
+    {
+     "id": "283295510268301314",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283295510268301315",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "CETES",
+     "issuer": "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283295510268301314",
+     "c95ad43fc1df1385cc3273b82d9227ab142accd80d905bedf7458e375b8d06b6",
+     "change_trust"
+    ],
+    [
+     "283295510268301315",
+     "c95ad43fc1df1385cc3273b82d9227ab142accd80d905bedf7458e375b8d06b6",
+     "change_trust"
+    ],
+    [
+     "283295518858354689",
+     "08011f6e9db3dad169a19662366b9e2cd9b1c970ac8a22afaf751ee6bb3d6fdc",
+     "payment"
+    ],
+    [
+     "283295540333490177",
+     "ce1d4a7a0db35c0997eb2b89c4690774e03874417f1b7a2aa9bfbd3ee1173864",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 2,
+   "setup": "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+   "arrival": "96fb5f2c18dec7a886888031955712fdeacfa52d184d6850b90c48484dfed89e",
+   "creationId": "283232662011817986",
+   "opening": [
+    {
+     "id": "283232662011817985",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283232662011817986",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283232662011817987",
+     "type": "set_options"
+    },
+    {
+     "id": "283232662011817988",
+     "type": "set_options"
+    },
+    {
+     "id": "283232662011817989",
+     "type": "set_options"
+    },
+    {
+     "id": "283232662011817990",
+     "type": "set_options"
+    },
+    {
+     "id": "283232662011817991",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283232662011817992",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283232662011817993",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283232662011817987",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "set_options"
+    ],
+    [
+     "283232662011817988",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "set_options"
+    ],
+    [
+     "283232662011817989",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "set_options"
+    ],
+    [
+     "283232662011817990",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "set_options"
+    ],
+    [
+     "283232662011817991",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "change_trust"
+    ],
+    [
+     "283232662011817992",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "change_trust"
+    ],
+    [
+     "283232662011817993",
+     "05141256bebf8838933267c60fd57a65bd75dac3985fc256033997b524ee11b8",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283232674897162241",
+     "a3561c2ab9a1552d7960600ed5719cf73f524a11bebcd1339e5cf33343a560ef",
+     "payment"
+    ],
+    [
+     "283232687781675009",
+     "b12d1e3030c26dd983710270fa5c4a0695580f918dfc8a17a42a969a4cce156e",
+     "payment"
+    ],
+    [
+     "283297241140727809",
+     "96fb5f2c18dec7a886888031955712fdeacfa52d184d6850b90c48484dfed89e",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 3,
+   "setup": "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+   "arrival": "c0bde5f530984695298055248784ec388284468a7141a734448040c7cc55cd1e",
+   "creationId": "283305972808581122",
+   "opening": [
+    {
+     "id": "283305972808581121",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283305972808581122",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283305972808581123",
+     "type": "set_options"
+    },
+    {
+     "id": "283305972808581124",
+     "type": "set_options"
+    },
+    {
+     "id": "283305972808581125",
+     "type": "set_options"
+    },
+    {
+     "id": "283305972808581126",
+     "type": "set_options"
+    },
+    {
+     "id": "283305972808581127",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283305972808581128",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283305972808581129",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283305972808581123",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "set_options"
+    ],
+    [
+     "283305972808581124",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "set_options"
+    ],
+    [
+     "283305972808581125",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "set_options"
+    ],
+    [
+     "283305972808581126",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "set_options"
+    ],
+    [
+     "283305972808581127",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "change_trust"
+    ],
+    [
+     "283305972808581128",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "change_trust"
+    ],
+    [
+     "283305972808581129",
+     "31521e7d1831619a416e7ce5b184a34b7c09cba03a6ad55fdf72967d2ceb5a25",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283306166083211265",
+     "30c53b7b589f8e50b9da8f20678eb3cd4ef5235ae49e5e20edd2ceba23e6fe96",
+     "payment"
+    ],
+    [
+     "283306243391950849",
+     "32e2497b23f6a00fee9cdf5190043f770f80fe61fdfc667af602fe8361271415",
+     "payment"
+    ],
+    [
+     "283306556925304833",
+     "c0bde5f530984695298055248784ec388284468a7141a734448040c7cc55cd1e",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 4,
+   "setup": "e59ead95e219f433e7756022ad01be8c9345bd4eb4e72954df96e2c5fe682ef0",
+   "arrival": "f0e87d4daaf9c2b3f34638320b88cdf7b6177cdc5da36c7dc9026c54190115d7",
+   "creationId": "283350485849989121",
+   "opening": [
+    {
+     "id": "283350485849989121",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.5000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283350494439677953",
+     "219a9ca547945899cac7fb61edd394014229b451cab5be279fa6ac08925e07a6",
+     "change_trust"
+    ],
+    [
+     "283350498734653441",
+     "c7a51484d4df9818a7e6c6fbc6e864b00e6f22ef96b4df804cde7e488131d799",
+     "payment"
+    ],
+    [
+     "283350520210182145",
+     "f0e87d4daaf9c2b3f34638320b88cdf7b6177cdc5da36c7dc9026c54190115d7",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 5,
+   "setup": "ac86caf95d88058271923f360b697a9f60e75f18e7ea993855d352060811b894",
+   "arrival": "2ab63e91fbbcf8ba50607392dea7b78fc69a93eb84eb0033aea3cf4213f74750",
+   "creationId": "283352981225795585",
+   "opening": [
+    {
+     "id": "283352981225795585",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283352981225795586",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283352981225795586",
+     "ac86caf95d88058271923f360b697a9f60e75f18e7ea993855d352060811b894",
+     "change_trust"
+    ],
+    [
+     "283352989815926785",
+     "6b68708cde9a851ec88195064737e8b74bbfa3456aa0232d7fbdba9f60d4e6c6",
+     "payment"
+    ],
+    [
+     "283352998406291457",
+     "2ab63e91fbbcf8ba50607392dea7b78fc69a93eb84eb0033aea3cf4213f74750",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 6,
+   "setup": "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+   "arrival": "cf5f7d968f06d0db42b92752a55e59aa1d13950844b83c4fca60df8cc00a6d79",
+   "creationId": "283322053166317570",
+   "opening": [
+    {
+     "id": "283322053166317569",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283322053166317570",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283322053166317571",
+     "type": "set_options"
+    },
+    {
+     "id": "283322053166317572",
+     "type": "set_options"
+    },
+    {
+     "id": "283322053166317573",
+     "type": "set_options"
+    },
+    {
+     "id": "283322053166317574",
+     "type": "set_options"
+    },
+    {
+     "id": "283322053166317575",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283322053166317576",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283322053166317577",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283322053166317571",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "set_options"
+    ],
+    [
+     "283322053166317572",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "set_options"
+    ],
+    [
+     "283322053166317573",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "set_options"
+    ],
+    [
+     "283322053166317574",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "set_options"
+    ],
+    [
+     "283322053166317575",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "change_trust"
+    ],
+    [
+     "283322053166317576",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "change_trust"
+    ],
+    [
+     "283322053166317577",
+     "093b033351bcf0fe172b2dacc61962cec4e630c65e34159e6b27d6e06cf4f10d",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283322061756411905",
+     "ab8535063cedfc7c9fbbb1a3626d1978f73cd1c29615ffe03c7d135feb5d0494",
+     "payment"
+    ],
+    [
+     "283322164835418113",
+     "be0bc512477b48285bf84f520dfbfbecaf39bf4bd9722c320bec29a524e8f99d",
+     "payment"
+    ],
+    [
+     "283369478195486721",
+     "cf5f7d968f06d0db42b92752a55e59aa1d13950844b83c4fca60df8cc00a6d79",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 7,
+   "setup": "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+   "arrival": "0d05d50ece7262d3d3a9d402dedb94def289ce51b51b1c0196d0bb5aaa4f05b2",
+   "creationId": "283382388867018754",
+   "opening": [
+    {
+     "id": "283382388867018753",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283382388867018754",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283382388867018755",
+     "type": "set_options"
+    },
+    {
+     "id": "283382388867018756",
+     "type": "set_options"
+    },
+    {
+     "id": "283382388867018757",
+     "type": "set_options"
+    },
+    {
+     "id": "283382388867018758",
+     "type": "set_options"
+    },
+    {
+     "id": "283382388867018759",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283382388867018760",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283382388867018761",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283382388867018755",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "set_options"
+    ],
+    [
+     "283382388867018756",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "set_options"
+    ],
+    [
+     "283382388867018757",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "set_options"
+    ],
+    [
+     "283382388867018758",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "set_options"
+    ],
+    [
+     "283382388867018759",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "change_trust"
+    ],
+    [
+     "283382388867018760",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "change_trust"
+    ],
+    [
+     "283382388867018761",
+     "6abce265f3500b519dc8e1a5dc630e3632693788fe39da39086fc4e43b4bbf91",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283382401752039425",
+     "e04e01937e2879d0adf00b9882dcf6666c9d899df565aead6db54fd009cec25b",
+     "payment"
+    ],
+    [
+     "283382418931855361",
+     "d1a771823b9fecddbc191901697c5de1c03972d560ed3a54d9331b7b8dab0233",
+     "invoke_host_function"
+    ],
+    [
+     "283383050292154369",
+     "abb5cd89f221799ee2ce46b3363bb9f41dec6b550411e49c819cdb1e599ad2d1",
+     "payment"
+    ],
+    [
+     "283383088946851841",
+     "8e6a22794ba5f2889141ece26ad8bfaeab85f38c7205c4d1349f742599d8aa7b",
+     "invoke_host_function"
+    ],
+    [
+     "283383217795493889",
+     "1c42f8110f6e04c962253e03ec7cfcdd65d11e8f0b419be5b26dea2cef3e13aa",
+     "payment"
+    ],
+    [
+     "283383303695552513",
+     "9929e4b80de0068562696896d267d39b1cd4eeb2439e70d241353e6e8a9869e3",
+     "payment"
+    ],
+    [
+     "283383664472608769",
+     "0d05d50ece7262d3d3a9d402dedb94def289ce51b51b1c0196d0bb5aaa4f05b2",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 8,
+   "setup": "5b0b3463d6ad2ead730009edce1831dc5fd2f9828bf87f875dbf27b4ca04ccf7",
+   "arrival": "683f969e8c7fd775362108535d6daed23d1d05516cfe56c027156a4f3a438950",
+   "creationId": "283393671745802242",
+   "opening": [
+    {
+     "id": "283393671745802241",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283393671745802242",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283393671745802243",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283393671745802244",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283393671745802243",
+     "5b0b3463d6ad2ead730009edce1831dc5fd2f9828bf87f875dbf27b4ca04ccf7",
+     "change_trust"
+    ],
+    [
+     "283393671745802244",
+     "5b0b3463d6ad2ead730009edce1831dc5fd2f9828bf87f875dbf27b4ca04ccf7",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283396317446488065",
+     "683f969e8c7fd775362108535d6daed23d1d05516cfe56c027156a4f3a438950",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "51ykhV7HhfYwPrPqDyRSZ657Xh6NodnAnjjX4v4p2XU5kYVMB4fFj24nbHVBqonNoHo2d1jQ8mdCFeRkEWy362dF",
+    "slotOrBlock": 481208500,
+    "unix": 1797208005,
+    "domain": 5,
+    "nonce": "1683311d3071fc0eb5ce2a1482380cadc72b12bc87f12851face5e09db9c1eab",
+    "messageSha256": "d0521c761858949cdb2be0c5d8623c42b84d1de4dbfb9e21c3b3433e9ff35ff5"
+   }
+  },
+  {
+   "sample": 9,
+   "setup": "c324b8562509673b2c14c4441b90f3cdd44f334c375a4a9dd5670d6cce5e8400",
+   "arrival": "581ed310c785a281654c331e1391f8084a19cb3bcd1983bd3574d56f7a0a574a",
+   "creationId": "283409283952238594",
+   "opening": [
+    {
+     "id": "283409283952238593",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283409283952238594",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283409283952238595",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283409283952238596",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283409283952238595",
+     "c324b8562509673b2c14c4441b90f3cdd44f334c375a4a9dd5670d6cce5e8400",
+     "change_trust"
+    ],
+    [
+     "283409283952238596",
+     "c324b8562509673b2c14c4441b90f3cdd44f334c375a4a9dd5670d6cce5e8400",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283410628277026817",
+     "8fc3a6c540dbf70adcc71fcdfe09f109d58ee3017e4ed6f33c97039133273202",
+     "payment"
+    ],
+    [
+     "283411461500850177",
+     "581ed310c785a281654c331e1391f8084a19cb3bcd1983bd3574d56f7a0a574a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 10,
+   "setup": "f5b1b072cff800eabc038cc54bb1c839915cd68d02d6d72d2936dff3b32a8b54",
+   "arrival": "5c8884ee1ec40e5c2cbd6d817d387da04b8a91404877e364ebe555f69688b6e3",
+   "creationId": "283427073706807297",
+   "opening": [
+    {
+     "id": "283427073706807297",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283427082296852481",
+     "bc1ccb32aa7edef5153ad3b35f80d7d7307ddbab2d025aee3085058cda4f2475",
+     "payment"
+    ],
+    [
+     "283431768106037249",
+     "b145126e3d26396dac3c4c85b199c4897888767ca6aa521431ab09835d240476",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283431768106037250",
+     "b145126e3d26396dac3c4c85b199c4897888767ca6aa521431ab09835d240476",
+     "change_trust"
+    ],
+    [
+     "283431768106037251",
+     "b145126e3d26396dac3c4c85b199c4897888767ca6aa521431ab09835d240476",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283431785286184961",
+     "5c8884ee1ec40e5c2cbd6d817d387da04b8a91404877e364ebe555f69688b6e3",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 11,
+   "setup": "052032e1dc8c30d12e46e623b357f4fb977345f850aa2ea779ddfb604029148d",
+   "arrival": "7c38900d8cb3443684ea12c3072ff89d694fe4d3c94f340eaf0084d9f2b5121a",
+   "creationId": "283440967925850113",
+   "opening": [
+    {
+     "id": "283440967925850113",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "14.9960000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283442372380278785",
+     "a414c1ca43689ca550137913574bbf1c1d045afd3a03fdea36ef267b2dc8ba31",
+     "change_trust"
+    ],
+    [
+     "283442393855991809",
+     "7c38900d8cb3443684ea12c3072ff89d694fe4d3c94f340eaf0084d9f2b5121a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 12,
+   "setup": "56a5e0f1b34a67a53fb6c99c3e7e38f847ca4c0c7d4101a78e1c9160d5325cf3",
+   "arrival": "1dfcce4b12e11805e666c8ce7f046406a7ccb1e4caacd23a6772bfe7ef319c1e",
+   "creationId": "283435118180225025",
+   "opening": [
+    {
+     "id": "283435118180225025",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "5.0000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283435126770450433",
+     "f29b96c6ea6c4f25c198ed6ac3dd5753e728ba3d62426346a58855e226b92220",
+     "payment"
+    ],
+    [
+     "283435178310135809",
+     "b2e0f511c81e288f1828d37a338b3bb4cbb115cfbc30c5fdcdfa015f28e1f487",
+     "change_trust"
+    ],
+    [
+     "283435178310135810",
+     "b2e0f511c81e288f1828d37a338b3bb4cbb115cfbc30c5fdcdfa015f28e1f487",
+     "set_options"
+    ],
+    [
+     "283450610128355329",
+     "1dfcce4b12e11805e666c8ce7f046406a7ccb1e4caacd23a6772bfe7ef319c1e",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 13,
+   "setup": "3be5f2265bfa08c1c4ab202e592d7295ae6ef83fdc61c76ca4ec3f3d37bc2f90",
+   "arrival": "22f90d00bb2577e5088428c4da194ed6b75276edeae9f58b57b3018d759156d7",
+   "creationId": "283449227147956226",
+   "opening": [
+    {
+     "id": "283449227147956225",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283449227147956226",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283449227147956227",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283449227147956228",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283449227147956227",
+     "3be5f2265bfa08c1c4ab202e592d7295ae6ef83fdc61c76ca4ec3f3d37bc2f90",
+     "change_trust"
+    ],
+    [
+     "283449227147956228",
+     "3be5f2265bfa08c1c4ab202e592d7295ae6ef83fdc61c76ca4ec3f3d37bc2f90",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283452353884659713",
+     "22f90d00bb2577e5088428c4da194ed6b75276edeae9f58b57b3018d759156d7",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "57Zj4nrA2Fx6jHE7Xd7SYFmxMtfqAna4ka91HeYiBvRVcMWYUTDnm7BftqNoiYhQQGTEo9W8VhEKLQQ4SJX4sipc",
+    "slotOrBlock": 481510530,
+    "unix": 1797273242,
+    "domain": 5,
+    "nonce": "0ce60044d1b5aa20ab1838b82d37b1f5399c4c36482bf54ff17177fa650dafca",
+    "messageSha256": "caf2b1746ad83a1f91aafeb9388a3d94c6b0329302bd98f00fdedbca6f1d0a9c"
+   }
+  },
+  {
+   "sample": 14,
+   "setup": "c1bb0b15993d16655d425c72d95db6cca46e33bba436278be23bc6855e754e8b",
+   "arrival": "e80d3edc90b43ffbf43b42e2e43376aa715c39fe6a7d4daa2484a56ad71aa17f",
+   "creationId": "283458010356273154",
+   "opening": [
+    {
+     "id": "283458010356273153",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283458010356273154",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283458010356273155",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283458010356273156",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283458010356273155",
+     "c1bb0b15993d16655d425c72d95db6cca46e33bba436278be23bc6855e754e8b",
+     "change_trust"
+    ],
+    [
+     "283458010356273156",
+     "c1bb0b15993d16655d425c72d95db6cca46e33bba436278be23bc6855e754e8b",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283458126320566273",
+     "e80d3edc90b43ffbf43b42e2e43376aa715c39fe6a7d4daa2484a56ad71aa17f",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "0x6765897f2319e7daea2e40d8f55618b303c2c32a18f1e88ed857318862d030b0",
+    "slotOrBlock": 99049601,
+    "unix": 1797279919,
+    "domain": 7,
+    "nonce": "ae20398af76bd0d212db3f9b82ced570906a443d1371985894e019d8137fb798",
+    "messageSha256": "e9e1d682c678f55afd0aad4c63710090bb40f64a0558745db7edaba8cfe7bb27"
+   }
+  },
+  {
+   "sample": 15,
+   "setup": "0275c45fe18a4605bf5773a473fdc8c8571e3936b4170090c328a26f0c3c452e",
+   "arrival": "5862fd6a6d49705d298e2038e1877347e9c57f6a58a270ce786c52b898f68361",
+   "creationId": "283445997332455426",
+   "opening": [
+    {
+     "id": "283445997332455425",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283445997332455426",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283445997332455427",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283445997332455428",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283445997332455427",
+     "0275c45fe18a4605bf5773a473fdc8c8571e3936b4170090c328a26f0c3c452e",
+     "change_trust"
+    ],
+    [
+     "283445997332455428",
+     "0275c45fe18a4605bf5773a473fdc8c8571e3936b4170090c328a26f0c3c452e",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283472888123432961",
+     "5862fd6a6d49705d298e2038e1877347e9c57f6a58a270ce786c52b898f68361",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "3zTthxJjuhXRoUfVV1cMoW41Qz86dJKVUVbqyYpipdq8bh8CMHg2wPCoC76vJSGXpQkYJbhJWAXJb336n6C2k7pb",
+    "slotOrBlock": 481620672,
+    "unix": 1797297152,
+    "domain": 5,
+    "nonce": "b783c539508530272da62fa768b84db76d2df7513e91efee50a8f1f86a502b93",
+    "messageSha256": "0f2a9c241d1cd170e00b578df899fff009a976ebea33d12e05d0bc99800178e6"
+   }
+  },
+  {
+   "sample": 16,
+   "setup": "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+   "arrival": "f5ef30a16f8a37937bbeaa7ad4b18dbd0548661f161645b809c4da8240583bef",
+   "creationId": "283443055280357378",
+   "opening": [
+    {
+     "id": "283443055280357377",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283443055280357378",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283443055280357379",
+     "type": "set_options"
+    },
+    {
+     "id": "283443055280357380",
+     "type": "set_options"
+    },
+    {
+     "id": "283443055280357381",
+     "type": "set_options"
+    },
+    {
+     "id": "283443055280357382",
+     "type": "set_options"
+    },
+    {
+     "id": "283443055280357383",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283443055280357384",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283443055280357385",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283443055280357379",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "set_options"
+    ],
+    [
+     "283443055280357380",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "set_options"
+    ],
+    [
+     "283443055280357381",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "set_options"
+    ],
+    [
+     "283443055280357382",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "set_options"
+    ],
+    [
+     "283443055280357383",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "change_trust"
+    ],
+    [
+     "283443055280357384",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "change_trust"
+    ],
+    [
+     "283443055280357385",
+     "7e6afe3f29f259f0d59427c57aa5db60349555414ce7360c34793d9391cbdfd2",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283443068165017601",
+     "ee0570d05837ac68ffd0bb86797d7ab9e218cf95eaa3f20de94b7fa74b762b67",
+     "payment"
+    ],
+    [
+     "283443450417586177",
+     "f5f5b9c02f24ad90200a5dbfa6bff92bee17fdf8d4b6dbfec5a2b02471a246e3",
+     "invoke_host_function"
+    ],
+    [
+     "283444137611612161",
+     "a96e294c28143fe00e021a44d582fc1fa81a0f1952c6c671d016dda5b0edfa03",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283444137611612162",
+     "a96e294c28143fe00e021a44d582fc1fa81a0f1952c6c671d016dda5b0edfa03",
+     "set_options"
+    ],
+    [
+     "283444137611612163",
+     "a96e294c28143fe00e021a44d582fc1fa81a0f1952c6c671d016dda5b0edfa03",
+     "set_options"
+    ],
+    [
+     "283444137611612164",
+     "a96e294c28143fe00e021a44d582fc1fa81a0f1952c6c671d016dda5b0edfa03",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283444279345455105",
+     "2d9c533e4ce9b9cd1f1787e8724120fe46ccfb03875f3fa18feb8098ef1a87ab",
+     "payment"
+    ],
+    [
+     "283445503411298305",
+     "0da094a3422ae7dd85abe21c084bb858a48cf52dc24f7773ebc8439dfa4aa8d5",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283445503411298306",
+     "0da094a3422ae7dd85abe21c084bb858a48cf52dc24f7773ebc8439dfa4aa8d5",
+     "set_options"
+    ],
+    [
+     "283445503411298307",
+     "0da094a3422ae7dd85abe21c084bb858a48cf52dc24f7773ebc8439dfa4aa8d5",
+     "set_options"
+    ],
+    [
+     "283445503411298308",
+     "0da094a3422ae7dd85abe21c084bb858a48cf52dc24f7773ebc8439dfa4aa8d5",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283479618337165313",
+     "1f095de6657ab275d26a28b68a4e52b77a2c4863b1d504c4fa7f904aacfb5c72",
+     "invoke_host_function"
+    ],
+    [
+     "283479785840668673",
+     "346e1a94b4da8310df3385df3a14d790ffd1ea9b00d02df14a741257136a9518",
+     "invoke_host_function"
+    ],
+    [
+     "283479961934364673",
+     "f5ef30a16f8a37937bbeaa7ad4b18dbd0548661f161645b809c4da8240583bef",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 17,
+   "setup": "acd900df331a775cc4a72ac65ae27818e08ed5a9c095907bedfe35ecb864ced4",
+   "arrival": "82857b6b9b96077b6bffb4c6df38c17e608951c7964f5e1437e9a83ec97b2871",
+   "creationId": "283436685843533826",
+   "opening": [
+    {
+     "id": "283436685843533825",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283436685843533826",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283436685843533827",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283436685843533828",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283436685843533827",
+     "acd900df331a775cc4a72ac65ae27818e08ed5a9c095907bedfe35ecb864ced4",
+     "change_trust"
+    ],
+    [
+     "283436685843533828",
+     "acd900df331a775cc4a72ac65ae27818e08ed5a9c095907bedfe35ecb864ced4",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283493065879457793",
+     "82857b6b9b96077b6bffb4c6df38c17e608951c7964f5e1437e9a83ec97b2871",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "kqz3YcUpaPQ3tfocpcKWZEZGCLQ5Uen1FCM6eMWjadJ4cWPuUPxSWZDkcWZNcpwuFTZNx53aP7ExjsWEgvpD3sw",
+    "slotOrBlock": 481728803,
+    "unix": 1797320644,
+    "domain": 5,
+    "nonce": "db8a2fc3d08bc580c8283e63b5a2257650964464307817d9413c5b7273e2b389",
+    "messageSha256": "6bfbde22f5399e3ab27ecaf3410e4d780f83dd54a86c17bf0d511efd61391239"
+   }
+  },
+  {
+   "sample": 18,
+   "setup": "c97c6f14ce5756cd0d675f91c9bcdefdae88a1c094fbe1ce51264a3594c4f85d",
+   "arrival": "6f65f0c49f6bf1d653d3ed479e49024963078c5153ddd030100692cc7163deed",
+   "creationId": "283511839181209602",
+   "opening": [
+    {
+     "id": "283511839181209601",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283511839181209602",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283511839181209603",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283511839181209604",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283511839181209603",
+     "c97c6f14ce5756cd0d675f91c9bcdefdae88a1c094fbe1ce51264a3594c4f85d",
+     "change_trust"
+    ],
+    [
+     "283511839181209604",
+     "c97c6f14ce5756cd0d675f91c9bcdefdae88a1c094fbe1ce51264a3594c4f85d",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283511925081235457",
+     "6f65f0c49f6bf1d653d3ed479e49024963078c5153ddd030100692cc7163deed",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "0xb4253e1e124c0ba82b2d1b41885f5017b2a6de9f0fc7fe11df93fd7b936e950e",
+    "slotOrBlock": 99091358,
+    "unix": 1797342555,
+    "domain": 7,
+    "nonce": "5087b516133bb1499bab1aa7886f6113be06b0553221eac6c9db4e172ffdb9ed",
+    "messageSha256": "0f2d92ece3152c69784c0416078972e1aeb6d12cbcef5e5946f9dc488ef02b07"
+   }
+  },
+  {
+   "sample": 19,
+   "setup": "016396de97709ac24e1ce486372c252b677d8a40c2cfe3a4aee5c1be4c62f2be",
+   "arrival": "fe410d3f60ad94221e01825fad402f9848b33db0071c02941fd630186db99294",
+   "creationId": "283511723217424386",
+   "opening": [
+    {
+     "id": "283511723217424385",
+     "type": "change_trust",
+     "forRecipient": false,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "0.0000000"
+    },
+    {
+     "id": "283511723217424386",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "1.0000000"
+    },
+    {
+     "id": "283511723217424387",
+     "type": "account_merge"
+    }
+   ],
+   "throughMint": [
+    [
+     "283511723217424387",
+     "016396de97709ac24e1ce486372c252b677d8a40c2cfe3a4aee5c1be4c62f2be",
+     "account_merge"
+    ],
+    [
+     "283511731807387649",
+     "bfda20afbca7bf2dce49d6b24e9677e7e18a9ab9351473d6c00ed7df4883e3ed",
+     "payment"
+    ],
+    [
+     "283514510651908097",
+     "aaa4b492875f05da8e81092658219c11fbbba608f61cc71b7b77ce0e81e6b7de",
+     "create_account"
+    ],
+    [
+     "283514553600389121",
+     "075bf87afc4ee7dd76fd15ecdd0c07f3a671709e8dd06a36bdf88cc763933982",
+     "payment"
+    ],
+    [
+     "283515580097990657",
+     "663dbc3ec6275a9f9416ba39dcc51a6d17b564d35acdc6bdeb6016b417ed46a1",
+     "change_trust"
+    ],
+    [
+     "283515648817758209",
+     "fe410d3f60ad94221e01825fad402f9848b33db0071c02941fd630186db99294",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 20,
+   "setup": "e093abb330ff17496bc3cc0c519f4cf5413f18567f28220e9d0dee58cbe22990",
+   "arrival": "a15f3279427666323871c52ff6c48339da7ff66af9bc3cd299bdc4d26c08f765",
+   "creationId": "283516305947779073",
+   "opening": [
+    {
+     "id": "283516305947779073",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283516305947779074",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283516305947779074",
+     "e093abb330ff17496bc3cc0c519f4cf5413f18567f28220e9d0dee58cbe22990",
+     "change_trust"
+    ],
+    [
+     "283516314538356737",
+     "108a72adf5d28a219fde6bb20f41c6921131815d099761f4f6339ed4faeb7b15",
+     "payment"
+    ],
+    [
+     "283516318834163713",
+     "a15f3279427666323871c52ff6c48339da7ff66af9bc3cd299bdc4d26c08f765",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 21,
+   "setup": "7e953658a67e27c8656dfafcc9404c9f7b43ec8413adeb52356a2098668cfdd9",
+   "arrival": "32452917a38d1d8a56ed4c1d11d99737d89aa54b096e7fb02729704a1c9bb2a9",
+   "creationId": "283518620934889474",
+   "opening": [
+    {
+     "id": "283518620934889473",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283518620934889474",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283518620934889475",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283518620934889476",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283518620934889475",
+     "7e953658a67e27c8656dfafcc9404c9f7b43ec8413adeb52356a2098668cfdd9",
+     "change_trust"
+    ],
+    [
+     "283518620934889476",
+     "7e953658a67e27c8656dfafcc9404c9f7b43ec8413adeb52356a2098668cfdd9",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283519286655057921",
+     "32452917a38d1d8a56ed4c1d11d99737d89aa54b096e7fb02729704a1c9bb2a9",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "kRB2s8ivwZa39wHH7wXfPUPoSXW4VM3xrDFdtGfdcTWCtBdKC5mwGRY75eSdWja5StuVTcvEzKpnwr1aNsYpTYF",
+    "slotOrBlock": 481869395,
+    "unix": 1797351170,
+    "domain": 5,
+    "nonce": "7ea81aa5c705a255a344df5d346bec67a5ef94fcc9f8db8ac7faded2750e2f7f",
+    "messageSha256": "cb0aec035ec1171e19765042c722e25186db33554ef50a51c78ee7927a97c3c0"
+   }
+  },
+  {
+   "sample": 22,
+   "setup": "b8ae97a552d4e37708734b7ea216360bc426c29374eb2d3648b64928b7a8b3be",
+   "arrival": "2196b100c44f605625329a1d1e205bcdd2acd8ddb91755fd0ba0a8bff0eb971f",
+   "creationId": "283533421392216065",
+   "opening": [
+    {
+     "id": "283533421392216065",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283533421392216066",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283533421392216066",
+     "b8ae97a552d4e37708734b7ea216360bc426c29374eb2d3648b64928b7a8b3be",
+     "change_trust"
+    ],
+    [
+     "283533434276851713",
+     "b8c82d4db03fbad930e09ccd27bd992223eb1d1fd885e1500d9b3bf4b357dd93",
+     "payment"
+    ],
+    [
+     "283533438572150785",
+     "2196b100c44f605625329a1d1e205bcdd2acd8ddb91755fd0ba0a8bff0eb971f",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 23,
+   "setup": "a619ab70ca3fbf0d7bb1d3579f4364e05cfadfa23b648ff30079c3282c3d1bab",
+   "arrival": "b5a0d075a276b83d17c5e9c16f29d8d50bf90d9596bdc041d04bdb632d66e43a",
+   "creationId": "283535667659919361",
+   "opening": [
+    {
+     "id": "283535667659919361",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283535667659919362",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283535667659919362",
+     "a619ab70ca3fbf0d7bb1d3579f4364e05cfadfa23b648ff30079c3282c3d1bab",
+     "change_trust"
+    ],
+    [
+     "283535676250116097",
+     "f5b547e431ea08094853731c938d2aeacefcfc190e9359603749e2b9339b3dd9",
+     "payment"
+    ],
+    [
+     "283535684840411137",
+     "b5a0d075a276b83d17c5e9c16f29d8d50bf90d9596bdc041d04bdb632d66e43a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 24,
+   "setup": "ffc8468735d3e946e95743d73e1e13901ae62f1592aedfdfedfd2c82586471a2",
+   "arrival": "d61ed11020177dc54b0f50600b357786e92de661fd7a08ec32314c46e837cede",
+   "creationId": "283538283295215618",
+   "opening": [
+    {
+     "id": "283538283295215617",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283538283295215618",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283538283295215619",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283538283295215620",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283538283295215619",
+     "ffc8468735d3e946e95743d73e1e13901ae62f1592aedfdfedfd2c82586471a2",
+     "change_trust"
+    ],
+    [
+     "283538283295215620",
+     "ffc8468735d3e946e95743d73e1e13901ae62f1592aedfdfedfd2c82586471a2",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283539146583760897",
+     "d61ed11020177dc54b0f50600b357786e92de661fd7a08ec32314c46e837cede",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "46qN6hWCCBoG6junjmNcGadjmTGam6rx6Qs2f7vas9ghHw5ZNdvn2jViyHR5XP8sym7Eab6kvKZ7qisdnxev3oM6",
+    "slotOrBlock": 481975793,
+    "unix": 1797374292,
+    "domain": 5,
+    "nonce": "308c38e38b639fbf31ceeff7b726b4a89da5a295788955181b1baca74eb6ae96",
+    "messageSha256": "1622f90acf76967a2ae9cf12345bafceb08239bd7c3613420c8288592c98181a"
+   }
+  },
+  {
+   "sample": 25,
+   "setup": "0ece79fabc9abec89b1bdcd2fb7744978399c925b1f32c403a0684e986878003",
+   "arrival": "1d50de182ed7ed82b6866d4b3a62b04521550753c098a3d029bfaf2e11027f87",
+   "creationId": "283540993419841538",
+   "opening": [
+    {
+     "id": "283540993419841537",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283540993419841538",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283540993419841539",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283540993419841540",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283540993419841539",
+     "0ece79fabc9abec89b1bdcd2fb7744978399c925b1f32c403a0684e986878003",
+     "change_trust"
+    ],
+    [
+     "283540993419841540",
+     "0ece79fabc9abec89b1bdcd2fb7744978399c925b1f32c403a0684e986878003",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283548591216824321",
+     "1d50de182ed7ed82b6866d4b3a62b04521550753c098a3d029bfaf2e11027f87",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "41fD5BReLjBYCTt6C1KkQn5Hc6gbBrt5Mdc48usjzRa3PKqUKyZZhizxXQmsuYYPrrKLbUwutyaDZZ6qJZmuPjZj",
+    "slotOrBlock": 482026327,
+    "unix": 1797385288,
+    "domain": 5,
+    "nonce": "0b5bd995004f11848544496bf7b621ebebef27d580b4988b61398579b6cd7781",
+    "messageSha256": "7ffb9bed21d22e995d8c5d6966383e11e8209cb43dda86b5b4a1d1b0192c606e"
+   }
+  },
+  {
+   "sample": 26,
+   "setup": "8ef07d6ea88f50ad983d02b47a6a1e0e52319281b7cc787bc4b344688d0caea8",
+   "arrival": "01b3ec981131965a4d4aa7382fdf1288598112e895b3d62f72a6922e04587c1f",
+   "creationId": "283563103911563266",
+   "opening": [
+    {
+     "id": "283563103911563265",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283563103911563266",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283563103911563267",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283563103911563268",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283563103911563267",
+     "8ef07d6ea88f50ad983d02b47a6a1e0e52319281b7cc787bc4b344688d0caea8",
+     "change_trust"
+    ],
+    [
+     "283563103911563268",
+     "8ef07d6ea88f50ad983d02b47a6a1e0e52319281b7cc787bc4b344688d0caea8",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283563636487258113",
+     "01b3ec981131965a4d4aa7382fdf1288598112e895b3d62f72a6922e04587c1f",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "3KJe7Qohzqu8gctomyGcSqEo1aQy7HUrVPg7fKdNd6U7Cy9UvWWBfZePfXyfM4rw71AmZRYsdsx5FFFCHTHraViU",
+    "slotOrBlock": 482106912,
+    "unix": 1797402777,
+    "domain": 5,
+    "nonce": "ba165083682c55a83be9a610fb8685c3c20877951aaaa1404928bdeaebf5ef60",
+    "messageSha256": "16c4017ed93efc4e21bec79e1d0f3ef28856d5311f08dede649c349536c0e341"
+   }
+  },
+  {
+   "sample": 27,
+   "setup": "cd5f1881321bf7c4f7e87ba0a0ae30564c76820ec9b51cb872d31b052c369322",
+   "arrival": "10489d9cdc97c3278688ac3c11156f654a0fe71825e992be5c36beedac088475",
+   "creationId": "283565680891412481",
+   "opening": [
+    {
+     "id": "283565680891412481",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283565680891412482",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283565680891412482",
+     "cd5f1881321bf7c4f7e87ba0a0ae30564c76820ec9b51cb872d31b052c369322",
+     "change_trust"
+    ],
+    [
+     "283565689480949761",
+     "315a690d19c8f2b7a695286c7be4289fc4ce0f24b8aaed44c18e5bb2cbedb5dd",
+     "payment"
+    ],
+    [
+     "283565698071552001",
+     "10489d9cdc97c3278688ac3c11156f654a0fe71825e992be5c36beedac088475",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 28,
+   "setup": "f0a94995feced3d0f4e608b9477eb28c06f39e179b3b1eaf60b3cbd45f171f04",
+   "arrival": "9bad9461285b38fdcac56e7c695426eedf3a864f046a1330f0fb9c1cd9891c36",
+   "creationId": "283571212809445377",
+   "opening": [
+    {
+     "id": "283571212809445377",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283571212809445378",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283571212809445378",
+     "f0a94995feced3d0f4e608b9477eb28c06f39e179b3b1eaf60b3cbd45f171f04",
+     "change_trust"
+    ],
+    [
+     "283571229990993921",
+     "9bad9461285b38fdcac56e7c695426eedf3a864f046a1330f0fb9c1cd9891c36",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "0x245e3b5c90366b6f3f6d83d91ef8bf41f4b762a535070e3eaad401a4ce57040a",
+    "slotOrBlock": 71106408,
+    "unix": 1797411657,
+    "domain": 6,
+    "nonce": "6364cc2c0c257cdb5f8911df558ed2486223232018b3fa8975f10c9e25f10d9a",
+    "messageSha256": "4d2418acb70b1e22ce0ae6286fd2b47602a95a2752e4004a0662093b6eec45d2"
+   }
+  },
+  {
+   "sample": 29,
+   "setup": "1f2842d21e7fb4ea17b1dee3004d00eba2fab4d3d9d1302a85c88d306eda4467",
+   "arrival": "b9650b2c393ed81fd41ea6f5adae1103cf01eaa07fb919ea12266567d688708b",
+   "creationId": "283572982335741953",
+   "opening": [
+    {
+     "id": "283572982335741953",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283572982335741954",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283572982335741954",
+     "1f2842d21e7fb4ea17b1dee3004d00eba2fab4d3d9d1302a85c88d306eda4467",
+     "change_trust"
+    ],
+    [
+     "283572999516487681",
+     "b9650b2c393ed81fd41ea6f5adae1103cf01eaa07fb919ea12266567d688708b",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "0xa8e01acabdecaec7008bcb3feaff59f14c9685c0dcc0b260254d1f06540e63be",
+    "slotOrBlock": 71116719,
+    "unix": 1797413719,
+    "domain": 6,
+    "nonce": "2bc6c27e990f148878e4096738ba9800027232221ef7c69e4baf0d91e72e4fed",
+    "messageSha256": "b79fb1139dc3590fa3afab8491b3138a9280825f33db740239dfbf37b0c1534e"
+   }
+  },
+  {
+   "sample": 30,
+   "setup": "1c0e5cf6dd0992937999ff3c2387f620a8ec1b4a4897f5dcb742caef3a2234dc",
+   "arrival": "3214d915ac747fd5b2f7950e885874c03d43a020253e20e9c3ab5d9dcad28447",
+   "creationId": "283595500850311169",
+   "opening": [
+    {
+     "id": "283595500850311169",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.5000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283595505144258561",
+     "71a9c7741385a76531921ecb6b327ac8915f13bd1d9ab8dc19cea5c5c0ec7bba",
+     "change_trust"
+    ],
+    [
+     "283595509439045633",
+     "4c694e63cc54baba4200547323f8438f8647618dc389a3452c5152cd0907be20",
+     "payment"
+    ],
+    [
+     "283595522325180417",
+     "3214d915ac747fd5b2f7950e885874c03d43a020253e20e9c3ab5d9dcad28447",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 31,
+   "setup": "9c4106a8f296d957e3f9fae5de4375a690ec9d56cf643b9ddb87f68447589994",
+   "arrival": "ff31c8a3172defb6742a4874f75443c9efd7edd96dee6b5d8f65664916a9d2d9",
+   "creationId": "283604739323633666",
+   "opening": [
+    {
+     "id": "283604739323633665",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283604739323633666",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283604739323633667",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283604739323633668",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283604739323633667",
+     "9c4106a8f296d957e3f9fae5de4375a690ec9d56cf643b9ddb87f68447589994",
+     "change_trust"
+    ],
+    [
+     "283604739323633668",
+     "9c4106a8f296d957e3f9fae5de4375a690ec9d56cf643b9ddb87f68447589994",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283615373664321537",
+     "ff31c8a3172defb6742a4874f75443c9efd7edd96dee6b5d8f65664916a9d2d9",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "5GuhVSj836N7S83wSkmZJpSQsX5Ax1Vct3Sqffr6dtcEynaskuxckdHArkw3ahsDP5TDWMyHLPtEUqj5JVBd2CUt",
+    "slotOrBlock": 482384187,
+    "unix": 1797463048,
+    "domain": 5,
+    "nonce": "f9ee101137c677551b8b3719e41549c553e7ddad93fbc9891231197765df6140",
+    "messageSha256": "6e173b56c81f5b7c9347277e6a831722a084a10d84851021cc8c556eb323e7f4"
+   }
+  },
+  {
+   "sample": 32,
+   "setup": "7a32a6b7cad6f52cbf06babb65796f0bb754edafa37a3ddde8f6106be78e7850",
+   "arrival": "c5941c0423f7a8197db7259aed796f972d73c20479727aa4190226eaa1284e28",
+   "creationId": "283617164664037378",
+   "opening": [
+    {
+     "id": "283617164664037377",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283617164664037378",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283617164664037379",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283617164664037380",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283617164664037379",
+     "7a32a6b7cad6f52cbf06babb65796f0bb754edafa37a3ddde8f6106be78e7850",
+     "change_trust"
+    ],
+    [
+     "283617164664037380",
+     "7a32a6b7cad6f52cbf06babb65796f0bb754edafa37a3ddde8f6106be78e7850",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283624496173723649",
+     "c5941c0423f7a8197db7259aed796f972d73c20479727aa4190226eaa1284e28",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "3DxG1FzY8ZVjXzT4RKWjxAvDXHyZyf6GqTFtaq5xWwtdYxuX8D7nd2oiHoCXjPWDaus46kb8d4zUHMBX8JfEF45v",
+    "slotOrBlock": 482433708,
+    "unix": 1797473668,
+    "domain": 5,
+    "nonce": "3ee2917e99f5051292f6c006a7642e5dfc8ac9023c2be2b4cdbe15daa681c9e2",
+    "messageSha256": "baa14e558c58dbc11145c46fd2afa7e802ddadd27f899c80ffdc04f5d192b38b"
+   }
+  },
+  {
+   "sample": 33,
+   "setup": "a4d7b92fc98e00f186a50b439669bf5be7777824c6149e8dd53ad94d561e9a25",
+   "arrival": "22ccf6d7381948574113cd0015c284315ad1184188662ebfc45df24b892a3b50",
+   "creationId": "283658237436633089",
+   "opening": [
+    {
+     "id": "283658237436633089",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283658237436633090",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283658237436633090",
+     "a4d7b92fc98e00f186a50b439669bf5be7777824c6149e8dd53ad94d561e9a25",
+     "change_trust"
+    ],
+    [
+     "283658246026465281",
+     "5a8813b26a7b337f3778d3aa65f336a05521f901eb30a3848fb84a5d32c909ff",
+     "payment"
+    ],
+    [
+     "283658254617202689",
+     "22ccf6d7381948574113cd0015c284315ad1184188662ebfc45df24b892a3b50",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 34,
+   "setup": "076b10c896190d07d3e4d4b864b2b87abf775380ed8d01d115f7fb83998dd4cb",
+   "arrival": "2b6da033346bd5eebdfe4754ee05265d93ee83343310eff673c2a84571907223",
+   "creationId": "283676293479018498",
+   "opening": [
+    {
+     "id": "283676293479018497",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283676293479018498",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283676293479018499",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283676293479018500",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283676293479018499",
+     "076b10c896190d07d3e4d4b864b2b87abf775380ed8d01d115f7fb83998dd4cb",
+     "change_trust"
+    ],
+    [
+     "283676293479018500",
+     "076b10c896190d07d3e4d4b864b2b87abf775380ed8d01d115f7fb83998dd4cb",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283680923454291969",
+     "2b6da033346bd5eebdfe4754ee05265d93ee83343310eff673c2a84571907223",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "5FwGkQQzuQpeUafkqx8CLFQ6rXYWUdcqBS6fP8tPNV3pRkxF6Y6qCZALXMseR8tSJre3EvZKrLZ7GRkjpEBkWicZ",
+    "slotOrBlock": 482739782,
+    "unix": 1797539371,
+    "domain": 5,
+    "nonce": "c2761a1229100330a0a8cffc951a04184e0fed25a28163765b317d774bd65aac",
+    "messageSha256": "8fef581e4e517185f162212fd543625f8f6fc6539f98f228109534252317481f"
+   }
+  },
+  {
+   "sample": 35,
+   "setup": "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+   "arrival": "83eefb74ec6cf400d918d32335c1bc21fe5b968b5cd49621e983ff57b814720b",
+   "creationId": "283667866753097730",
+   "opening": [
+    {
+     "id": "283667866753097729",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283667866753097730",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283667866753097731",
+     "type": "set_options"
+    },
+    {
+     "id": "283667866753097732",
+     "type": "set_options"
+    },
+    {
+     "id": "283667866753097733",
+     "type": "set_options"
+    },
+    {
+     "id": "283667866753097734",
+     "type": "set_options"
+    },
+    {
+     "id": "283667866753097735",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283667866753097736",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283667866753097737",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283667866753097731",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "set_options"
+    ],
+    [
+     "283667866753097732",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "set_options"
+    ],
+    [
+     "283667866753097733",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "set_options"
+    ],
+    [
+     "283667866753097734",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "set_options"
+    ],
+    [
+     "283667866753097735",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "change_trust"
+    ],
+    [
+     "283667866753097736",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "change_trust"
+    ],
+    [
+     "283667866753097737",
+     "c7324c78562ef8bb7132f1446e72f7736d044c894b86e33d1eb9494b6a1d1f40",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283669872502734849",
+     "ca39e33ba41ea7c3e7e360de71012863f318ea8d6504c663a1d3d33413aa17a5",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283669872502734850",
+     "ca39e33ba41ea7c3e7e360de71012863f318ea8d6504c663a1d3d33413aa17a5",
+     "set_options"
+    ],
+    [
+     "283669872502734851",
+     "ca39e33ba41ea7c3e7e360de71012863f318ea8d6504c663a1d3d33413aa17a5",
+     "set_options"
+    ],
+    [
+     "283669872502734852",
+     "ca39e33ba41ea7c3e7e360de71012863f318ea8d6504c663a1d3d33413aa17a5",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283669885387612161",
+     "008170fbc6b5a24e494228befe9165b5a152a6a640149e626f60356c65ca290b",
+     "payment"
+    ],
+    [
+     "283670061481295873",
+     "4641b5fa9a12f7b9f1f6d3f252afdcf09425e54462fd38c87d5e2b3ac03b7109",
+     "payment"
+    ],
+    [
+     "283711379067363329",
+     "83eefb74ec6cf400d918d32335c1bc21fe5b968b5cd49621e983ff57b814720b",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 36,
+   "setup": "f6bbfa0dd38d98e7481d7b81185f14efb5320516b507f0b9fdff31588c1157a8",
+   "arrival": "f8de4e5fc726dcf7a6d2c1550c52de150483ea32db2e7adbac48ab73dfe5ec91",
+   "creationId": "283700345295724545",
+   "opening": [
+    {
+     "id": "283700345295724545",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283700353886228481",
+     "303766bf42184ef87627ce1a5ab1b58004d3003c4fde48452bc9683dba5b6158",
+     "payment"
+    ],
+    [
+     "283701586541690881",
+     "9e0805d73d0997a2e605ff52e8df2e5e47546fa700c6ce7d5ae72d348d0be08c",
+     "change_trust"
+    ],
+    [
+     "283726583252639745",
+     "a46e7fde48b90936a07cb0f3e155268186fe60975cc14eea568e184116c55153",
+     "invoke_host_function"
+    ],
+    [
+     "283726609021353985",
+     "f8de4e5fc726dcf7a6d2c1550c52de150483ea32db2e7adbac48ab73dfe5ec91",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 37,
+   "setup": "35288481c288ea76da436fe9901c648223509c40562b8884ff3dc563e0d549ef",
+   "arrival": "89ccb5cf33193447d4577f69aaaad51f6320a11a9522548f468629b3e0f1b15a",
+   "creationId": "283726497351725058",
+   "opening": [
+    {
+     "id": "283726497351725057",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283726497351725058",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283726497351725059",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283726497351725060",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283726497351725061",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283726497351725062",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283726497351725059",
+     "35288481c288ea76da436fe9901c648223509c40562b8884ff3dc563e0d549ef",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283726497351725060",
+     "35288481c288ea76da436fe9901c648223509c40562b8884ff3dc563e0d549ef",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283726497351725061",
+     "35288481c288ea76da436fe9901c648223509c40562b8884ff3dc563e0d549ef",
+     "change_trust"
+    ],
+    [
+     "283726497351725062",
+     "35288481c288ea76da436fe9901c648223509c40562b8884ff3dc563e0d549ef",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283727145892196353",
+     "89ccb5cf33193447d4577f69aaaad51f6320a11a9522548f468629b3e0f1b15a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 38,
+   "setup": "1de5f546f07ef3844256512eda6db13299a3ce5d637e2b5da0c60086ee514dee",
+   "arrival": "236b69c1fd946c9fb7532b22bd9ba570b815de20a312c4e220e494a9e65b6fed",
+   "creationId": "283727592568537090",
+   "opening": [
+    {
+     "id": "283727592568537089",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283727592568537090",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283727592568537091",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283727592568537091",
+     "1de5f546f07ef3844256512eda6db13299a3ce5d637e2b5da0c60086ee514dee",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283727609748045825",
+     "dbaa24eed6a067af85be17af0d476a752ce5a7d23867f577de07616fb4307d7a",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283727609748045826",
+     "dbaa24eed6a067af85be17af0d476a752ce5a7d23867f577de07616fb4307d7a",
+     "change_trust"
+    ],
+    [
+     "283727609748045827",
+     "dbaa24eed6a067af85be17af0d476a752ce5a7d23867f577de07616fb4307d7a",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283727618338365441",
+     "e27a2aa4189532950305de8577f4d12cf5e9b8f1f3c2e742b52b517b9a3b81ed",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283727618338365442",
+     "e27a2aa4189532950305de8577f4d12cf5e9b8f1f3c2e742b52b517b9a3b81ed",
+     "change_trust"
+    ],
+    [
+     "283727618338365443",
+     "e27a2aa4189532950305de8577f4d12cf5e9b8f1f3c2e742b52b517b9a3b81ed",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283727626927890433",
+     "de9972a70b38f2edf8b3c6e8a59fe559fd8ca7b8ebc168a1266bf43686580c0c",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283727626927890434",
+     "de9972a70b38f2edf8b3c6e8a59fe559fd8ca7b8ebc168a1266bf43686580c0c",
+     "change_trust"
+    ],
+    [
+     "283727626927890435",
+     "de9972a70b38f2edf8b3c6e8a59fe559fd8ca7b8ebc168a1266bf43686580c0c",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283727639812984833",
+     "8ffe9e52a4277deb0fab826eecc5715336c4a1519250ccc5f7a6ba17b3c4d3a8",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283727639812984834",
+     "8ffe9e52a4277deb0fab826eecc5715336c4a1519250ccc5f7a6ba17b3c4d3a8",
+     "change_trust"
+    ],
+    [
+     "283727639812984835",
+     "8ffe9e52a4277deb0fab826eecc5715336c4a1519250ccc5f7a6ba17b3c4d3a8",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283731148803821569",
+     "236b69c1fd946c9fb7532b22bd9ba570b815de20a312c4e220e494a9e65b6fed",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 39,
+   "setup": "e0accd27fd1a3a4e5cf867ff1cf30bc876f497e393b41bed550a923d32989bbe",
+   "arrival": "497e2f5af769567ede89a9d94733fe5ce910b05304a759ec8f151dbb10dd9dcc",
+   "creationId": "283740279902298113",
+   "opening": [
+    {
+     "id": "283740279902298113",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "8.3769224"
+    }
+   ],
+   "throughMint": [
+    [
+     "283740331441844225",
+     "ecb5b7c4428d5fb9226939f6f385a6e172471a63107d8c58da6906ee903d65fc",
+     "payment"
+    ],
+    [
+     "283740361506181121",
+     "4e79490f6af963be9ee3f0a06ed9ca4a11c5417997407af0f1ffa1d1e5546311",
+     "change_trust"
+    ],
+    [
+     "283740361506181122",
+     "4e79490f6af963be9ee3f0a06ed9ca4a11c5417997407af0f1ffa1d1e5546311",
+     "path_payment_strict_send"
+    ],
+    [
+     "283740361506181123",
+     "4e79490f6af963be9ee3f0a06ed9ca4a11c5417997407af0f1ffa1d1e5546311",
+     "payment"
+    ],
+    [
+     "283741147485376513",
+     "9cd35c85c71007c01b0cf3be4739bfdd8a9114385df63411527e32d181f2ef19",
+     "create_account"
+    ],
+    [
+     "283741156075466753",
+     "8538ddab0726967b9df19c9ac859fb656dbfcbd9f085cadb71dc24741b579592",
+     "payment"
+    ],
+    [
+     "283741220499480577",
+     "39378c1fc20879e838fb1067c1c00b038ddbd1f5f6239013f874082565635d84",
+     "payment"
+    ],
+    [
+     "283743367984111617",
+     "118451e378f15b8ed6a1866e1174ac5b8ebd38fe8077589098706677ac3202b5",
+     "invoke_host_function"
+    ],
+    [
+     "283743376574017537",
+     "f51440bc435a1c0356276270d02b7e5907be2bf772f770626828caa0e6709a65",
+     "invoke_host_function"
+    ],
+    [
+     "283743810365202433",
+     "25373249eb7710d24470fbfe15e91a66f93f5800ca2fd291fac1589c7784bd4d",
+     "payment"
+    ],
+    [
+     "283743810365202434",
+     "25373249eb7710d24470fbfe15e91a66f93f5800ca2fd291fac1589c7784bd4d",
+     "payment"
+    ],
+    [
+     "283743810365202435",
+     "25373249eb7710d24470fbfe15e91a66f93f5800ca2fd291fac1589c7784bd4d",
+     "path_payment_strict_send"
+    ],
+    [
+     "283743818955661313",
+     "e6895de08c71c275a0d123dfa8617852a4de93f18bdd71ca80526f299d9e36ab",
+     "invoke_host_function"
+    ],
+    [
+     "283743827545399297",
+     "0f8a0a5ea9a6e6734738b5c502fbc38e743bf4d46c42a5146ecf2a13e3ca80e9",
+     "invoke_host_function"
+    ],
+    [
+     "283744798208020481",
+     "497e2f5af769567ede89a9d94733fe5ce910b05304a759ec8f151dbb10dd9dcc",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 40,
+   "setup": "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+   "arrival": "4d681c9391a7b2385c6cff14aac09350225d8a79494a6b63677f8b722f4f2e2a",
+   "creationId": "283752138306871298",
+   "opening": [
+    {
+     "id": "283752138306871297",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283752138306871298",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283752138306871299",
+     "type": "set_options"
+    },
+    {
+     "id": "283752138306871300",
+     "type": "set_options"
+    },
+    {
+     "id": "283752138306871301",
+     "type": "set_options"
+    },
+    {
+     "id": "283752138306871302",
+     "type": "set_options"
+    },
+    {
+     "id": "283752138306871303",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283752138306871304",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283752138306871305",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283752138306871299",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "set_options"
+    ],
+    [
+     "283752138306871300",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "set_options"
+    ],
+    [
+     "283752138306871301",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "set_options"
+    ],
+    [
+     "283752138306871302",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "set_options"
+    ],
+    [
+     "283752138306871303",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "change_trust"
+    ],
+    [
+     "283752138306871304",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "change_trust"
+    ],
+    [
+     "283752138306871305",
+     "03f95ba049c1bc7e3421344f017631a8c3abf0673dd6a256c3c1c694c1e709d5",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283752151191793665",
+     "94b0fe01674a0bcf538646150f2ce6f07dd3724864b98461503c05fc115088fe",
+     "payment"
+    ],
+    [
+     "283752181256130561",
+     "6ec7caa7821e099fd0a1f91bcdf620841cf7489e8fbc98b6bdd81d88df25f43c",
+     "payment"
+    ],
+    [
+     "283752365939589121",
+     "8448701041aa89d4c7aaf8c591130e638831b4f08697070a790b92662ea06e7e",
+     "payment"
+    ],
+    [
+     "283752396004921345",
+     "cfa6b1a62c7bdcb593eee4e7220b15a780a14d13af74891a80a9189ef1818936",
+     "payment"
+    ],
+    [
+     "283752894221484033",
+     "4d681c9391a7b2385c6cff14aac09350225d8a79494a6b63677f8b722f4f2e2a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 41,
+   "setup": "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+   "arrival": "8897536f9f0d9c44ed0b78eb15b4c80c0ed9edcee11dafbad8f5c09cc56f7502",
+   "creationId": "283764632366272514",
+   "opening": [
+    {
+     "id": "283764632366272513",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283764632366272514",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283764632366272515",
+     "type": "set_options"
+    },
+    {
+     "id": "283764632366272516",
+     "type": "set_options"
+    },
+    {
+     "id": "283764632366272517",
+     "type": "set_options"
+    },
+    {
+     "id": "283764632366272518",
+     "type": "set_options"
+    },
+    {
+     "id": "283764632366272519",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283764632366272520",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283764632366272521",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283764632366272515",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "set_options"
+    ],
+    [
+     "283764632366272516",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "set_options"
+    ],
+    [
+     "283764632366272517",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "set_options"
+    ],
+    [
+     "283764632366272518",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "set_options"
+    ],
+    [
+     "283764632366272519",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "change_trust"
+    ],
+    [
+     "283764632366272520",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "change_trust"
+    ],
+    [
+     "283764632366272521",
+     "f61777e34b4ebf0a4db636e556fa0d3374a8215d0edb1875552770cbd3f2eb30",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283764640956510209",
+     "00a0819dfebb6e6683e38f77807d94ac39935af34772bf08f43ed57ad4522dff",
+     "payment"
+    ],
+    [
+     "283764817050181633",
+     "ee856eda589e64df8589df7d9fa27a20eb2bec1986693fc1f932410c7cc74fce",
+     "payment"
+    ],
+    [
+     "283764881474785281",
+     "79742b67538146b583d3c514ec89a8bb214d92352051621f21d344c14bc4ebec",
+     "invoke_host_function"
+    ],
+    [
+     "283764967374876673",
+     "8897536f9f0d9c44ed0b78eb15b4c80c0ed9edcee11dafbad8f5c09cc56f7502",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 42,
+   "setup": "b8ebd05ad2329a5012f34796659cbb7338a9cdf1af42a777a310b561838cf247",
+   "arrival": "2e5f691a8e1a3f806dafa54804107f46cd5005f27db5d30a3f0e4f11ca1f13e4",
+   "creationId": "283763300926881794",
+   "opening": [
+    {
+     "id": "283763300926881793",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283763300926881794",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283763300926881795",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283763300926881796",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283763300926881795",
+     "b8ebd05ad2329a5012f34796659cbb7338a9cdf1af42a777a310b561838cf247",
+     "change_trust"
+    ],
+    [
+     "283763300926881796",
+     "b8ebd05ad2329a5012f34796659cbb7338a9cdf1af42a777a310b561838cf247",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283767540059869185",
+     "2e5f691a8e1a3f806dafa54804107f46cd5005f27db5d30a3f0e4f11ca1f13e4",
+     "invoke_host_function"
+    ]
+   ],
+   "source": {
+    "tx": "2zuqVW6QKfFgyVp4grPFHwqxQryxQytTxyFmUyFpDhqueLWjudPAmyPfrtM122nT6ngRyLJbaq5eL2rwLRb3dVaU",
+    "slotOrBlock": 483203463,
+    "unix": 1797640214,
+    "domain": 5,
+    "nonce": "9f9e0a67767b673bc35ac71285b6b85f4909a32b676b709282a4079d31955a5b",
+    "messageSha256": "7fcd7ffad81b0c275740d0c53376e67c8e7a25a760ff7b29bf70d8c88a518fd9"
+   }
+  },
+  {
+   "sample": 43,
+   "setup": "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+   "arrival": "5455b086517f9a08a547f6e6b9dc5123882ad357ba3099762d1246fa10fce56a",
+   "creationId": "283758756851269634",
+   "opening": [
+    {
+     "id": "283758756851269633",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283758756851269634",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283758756851269635",
+     "type": "set_options"
+    },
+    {
+     "id": "283758756851269636",
+     "type": "set_options"
+    },
+    {
+     "id": "283758756851269637",
+     "type": "set_options"
+    },
+    {
+     "id": "283758756851269638",
+     "type": "set_options"
+    },
+    {
+     "id": "283758756851269639",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283758756851269640",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDT0",
+     "issuer": "GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283758756851269641",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283758756851269635",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "set_options"
+    ],
+    [
+     "283758756851269636",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "set_options"
+    ],
+    [
+     "283758756851269637",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "set_options"
+    ],
+    [
+     "283758756851269638",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "set_options"
+    ],
+    [
+     "283758756851269639",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "change_trust"
+    ],
+    [
+     "283758756851269640",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "change_trust"
+    ],
+    [
+     "283758756851269641",
+     "f9b8ecf008aebec934cb52e853bddfc7b30f19fa959375ad293dfd6cd939eaf6",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283760565032374273",
+     "598aa3e181c666760bd9969565893b6615bc9ef73a1ee524e60616b834f53215",
+     "payment"
+    ],
+    [
+     "283760719651368961",
+     "7a1305abcffdecd8d23603e2e001fd39ae896e1e144992af7b870ef85477945e",
+     "payment"
+    ],
+    [
+     "283768119879823361",
+     "a1730434411560dda2d6c455393a814701a1ca524f94fdb9206ed255a9b024af",
+     "payment"
+    ],
+    [
+     "283768214369173505",
+     "bc25d5266fc469298d9a70a890c0e0640fbb368e9fa72226276f07ccf4362e4e",
+     "payment"
+    ],
+    [
+     "283771448480124929",
+     "39b5322f511686891d60b0e3f02eea775425fe51dc3b5195fccd32d2ab61c961",
+     "payment"
+    ],
+    [
+     "283771534378553345",
+     "1bdfa55f13db5e13c430644de65d020d6e4cbb1a23373f0d65876b10b38db884",
+     "payment"
+    ],
+    [
+     "283774961763602433",
+     "5455b086517f9a08a547f6e6b9dc5123882ad357ba3099762d1246fa10fce56a",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 44,
+   "setup": "0784b8559a83747208f75e982551f78760a9d861c3ee6c3d922968cebc9044f2",
+   "arrival": "29f47f9ddb5bb668c81d064085e450729f9f5d2b04d8a4c46ad1cb413dee5022",
+   "creationId": "283772668250746882",
+   "opening": [
+    {
+     "id": "283772668250746881",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283772668250746882",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "0.0000000"
+    },
+    {
+     "id": "283772668250746883",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283772668250746884",
+     "type": "begin_sponsoring_future_reserves",
+     "forRecipient": true
+    },
+    {
+     "id": "283772668250746885",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    },
+    {
+     "id": "283772668250746886",
+     "type": "end_sponsoring_future_reserves",
+     "forRecipient": true
+    }
+   ],
+   "throughMint": [
+    [
+     "283772668250746883",
+     "0784b8559a83747208f75e982551f78760a9d861c3ee6c3d922968cebc9044f2",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283772668250746884",
+     "0784b8559a83747208f75e982551f78760a9d861c3ee6c3d922968cebc9044f2",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283772668250746885",
+     "0784b8559a83747208f75e982551f78760a9d861c3ee6c3d922968cebc9044f2",
+     "change_trust"
+    ],
+    [
+     "283772668250746886",
+     "0784b8559a83747208f75e982551f78760a9d861c3ee6c3d922968cebc9044f2",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283776465001398273",
+     "d0d19f605ad3e4d40d4ee8b0a4387972bcfdcdc695d2b032b5bf89b4420b3d25",
+     "payment"
+    ],
+    [
+     "283776473591619585",
+     "4e46c0a4813ffec48ebada20e8d8ed42a309fb5dd0171691fc3eb01afe3cd66d",
+     "payment"
+    ],
+    [
+     "283777487203221505",
+     "2326d44e7040bff29e25f776c37e283c8aaaa749e5bc42b468e3a06944e98131",
+     "payment"
+    ],
+    [
+     "283777487203221506",
+     "2326d44e7040bff29e25f776c37e283c8aaaa749e5bc42b468e3a06944e98131",
+     "payment"
+    ],
+    [
+     "283777650412167169",
+     "bc30880db0b9b20dcf304b89ca64930db38417075b867877970d51a0f375dfa6",
+     "payment"
+    ],
+    [
+     "283777659001987073",
+     "96f15a9c8838208b3e356baead0e681bded52416c7ec26d852aac6fcc92fe272",
+     "payment"
+    ],
+    [
+     "283777860865691649",
+     "7245af11a2d71200a285c1d28958980db795b3bfda6406545c94dad3cec48850",
+     "payment"
+    ],
+    [
+     "283777860865691650",
+     "7245af11a2d71200a285c1d28958980db795b3bfda6406545c94dad3cec48850",
+     "payment"
+    ],
+    [
+     "283778427802435585",
+     "d2821cd260058a9d006cddef1d0ac575b1aea366d52c417819104eff33297b62",
+     "invoke_host_function"
+    ],
+    [
+     "283779321155260417",
+     "29f47f9ddb5bb668c81d064085e450729f9f5d2b04d8a4c46ad1cb413dee5022",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 45,
+   "setup": "6a383be3b7a96a26d176b779f87f527926b037188c115e7490275b4864eb4fde",
+   "arrival": "0aa36b45fbf12751c5e46c81c3e7b21ffebb8e7b190f9d2f1945f44ed154fa06",
+   "creationId": "283798223305711617",
+   "opening": [
+    {
+     "id": "283798223305711617",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "1.0000000"
+    }
+   ],
+   "throughMint": [
+    [
+     "283798231895670785",
+     "c752b30084579d793d99b744d81d303efc1d040268240fe03caeb925bfefc29b",
+     "payment"
+    ],
+    [
+     "283798253370396673",
+     "c3ad78ad879bd8db6a7ef2c638c54cd6876abf3d7579dc31d027c1c47dc656d4",
+     "payment"
+    ],
+    [
+     "283798695752056834",
+     "55c8dfce8cfb87ee009088682a20dd009d563677e44a7121531f0ff19795a5b8",
+     "create_claimable_balance"
+    ],
+    [
+     "283799932702760961",
+     "5a8dcf77b92311a8c34a3f86b36a280800c8fc8fbccc6dd94abe711dd38c38dc",
+     "begin_sponsoring_future_reserves"
+    ],
+    [
+     "283799932702760962",
+     "5a8dcf77b92311a8c34a3f86b36a280800c8fc8fbccc6dd94abe711dd38c38dc",
+     "change_trust"
+    ],
+    [
+     "283799932702760963",
+     "5a8dcf77b92311a8c34a3f86b36a280800c8fc8fbccc6dd94abe711dd38c38dc",
+     "end_sponsoring_future_reserves"
+    ],
+    [
+     "283799932702760964",
+     "5a8dcf77b92311a8c34a3f86b36a280800c8fc8fbccc6dd94abe711dd38c38dc",
+     "claim_claimable_balance"
+    ],
+    [
+     "283799932702760965",
+     "5a8dcf77b92311a8c34a3f86b36a280800c8fc8fbccc6dd94abe711dd38c38dc",
+     "payment"
+    ],
+    [
+     "283799979947511809",
+     "cea5cf6ad10ccb42cc2362d695b0212d100ea7715a174013a2e44f2bfcbd4832",
+     "invoke_host_function"
+    ],
+    [
+     "283800113091567617",
+     "0aa36b45fbf12751c5e46c81c3e7b21ffebb8e7b190f9d2f1945f44ed154fa06",
+     "invoke_host_function"
+    ]
+   ]
+  },
+  {
+   "sample": 46,
+   "setup": "01326cd23e652a41375a3570bd995f76c74bec509a414bbec025307cb89f1e4d",
+   "arrival": "f55650337be4da8b42d7bb96bd5244aaf400d5c69cf320fba0f64d945b546f94",
+   "creationId": "283811219876499457",
+   "opening": [
+    {
+     "id": "283811219876499457",
+     "type": "create_account",
+     "createdRecipient": true,
+     "initial": "2.0000000"
+    },
+    {
+     "id": "283811219876499458",
+     "type": "change_trust",
+     "forRecipient": true,
+     "code": "USDC",
+     "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+     "limit": "922337203685.4775807"
+    }
+   ],
+   "throughMint": [
+    [
+     "283811219876499458",
+     "01326cd23e652a41375a3570bd995f76c74bec509a414bbec025307cb89f1e4d",
+     "change_trust"
+    ],
+    [
+     "283811228466626561",
+     "b8fbc5169351783744e8d13a05cda5c9b447875b6f0459fbd7865efbb1e9a78c",
+     "payment"
+    ],
+    [
+     "283811232762114049",
+     "f55650337be4da8b42d7bb96bd5244aaf400d5c69cf320fba0f64d945b546f94",
+     "invoke_host_function"
+    ]
+   ]
+  }
+ ],
+ "method": "Sources for the 16 strict cases only, read on 2026-12-21 UTC. For Solana the time is the finalized transaction blockTime. For Base and Polygon it is the EVM block timestamp. Source identifiers were checked by Circle Iris message nonce, sender and full body against the Stellar RPC event. Only public transaction identifiers and candidate matches are retained."
+}

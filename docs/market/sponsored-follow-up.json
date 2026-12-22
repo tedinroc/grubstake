@@ -1,0 +1,294 @@
+{
+  "start": "2026-12-19T16:00:00Z",
+  "end": "2026-12-20T16:00:00Z",
+  "observed": [
+    "2026-12-21T18:45:57.000Z",
+    "2026-12-21T18:48:04.000Z"
+  ],
+  "reserveStroops": 5000000,
+  "rows": [
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283817984450224130",
+      "setup": "5530e1d8f0743e64bedb8109ff40aaf002a533a711f0d01a32e379fcbdff4529",
+      "opened": "2026-12-19T16:49:48Z",
+      "addressSha256": "632f7879e7520ad837ed3ceb6511eca8120c52c251e479c6b7767918b5b7e675",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117473
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283820204948226050",
+      "setup": "a396f41e08592af1d3a497f67e9439455d6c14f3b63721f160782e0ae68875a2",
+      "opened": "2026-12-19T17:32:53Z",
+      "addressSha256": "3d6f90eeaeb4e6b12e28226383a6dc329e793c0a0788e4675a4214e4b2467a9b",
+      "first": {
+        "id": "283827592292274177",
+        "at": "2026-12-19T19:56:14Z",
+        "type": "invoke_host_function"
+      },
+      "status": "both",
+      "unchanged": false,
+      "observedLedger": 66117474
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283824706073767938",
+      "setup": "4721832ad99907031f540f38513e85e8b9da9e4968f4b9ce2601b04a7909fc78",
+      "opened": "2026-12-19T19:00:14Z",
+      "addressSha256": "ec502948bdd27aa4e34d81c163eabae010202398529ce48b7c82adf37d0f5fec",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117475
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283825191405314050",
+      "setup": "841216005617a74545ed944684094ee72756efc01e7a7c9f08d0936bbc530b09",
+      "opened": "2026-12-19T19:09:39Z",
+      "addressSha256": "1034c0c965ee22a68da35ce5c80b89c86cd9493df6808ddc388ef01d7a9ae415",
+      "first": {
+        "id": "283833296009609217",
+        "at": "2026-12-19T21:46:55Z",
+        "type": "payment"
+      },
+      "status": "both",
+      "unchanged": false,
+      "observedLedger": 66117476
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283843956117344258",
+      "setup": "5cc43a30588c9b542988346971961ef4c16cb8cd07ffb3ec0e9bc94e10df2d0f",
+      "opened": "2026-12-20T01:13:46Z",
+      "addressSha256": "8bb7ef7a9ef5f9ade9aa53e97cdfbc49be07d8b090c1eb547dd2b9f4734b1635",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117478
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283847276126801922",
+      "setup": "659c5f82809c027751a0eb31392269f6bf69290b1c297390b8afbec6bd194028",
+      "opened": "2026-12-20T02:18:12Z",
+      "addressSha256": "30cb67b9ae8f4e8573efb31a5d33e62dc35108ce044073ace96919ca9fe43a50",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117479
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283851425065504770",
+      "setup": "5d7b60b93e3e92dc94720dc699522644029fbe79b2b76b687b0037df66777916",
+      "opened": "2026-12-20T03:38:42Z",
+      "addressSha256": "9583956bb1fad260d92c15775858d81e65a17d815f449f81f6c97ba227518b3c",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117480
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283853770117779458",
+      "setup": "8846e8f8b2866a5b2eec9a99fe0293db028f943b679d0e08ada3b9bf3dd7d45a",
+      "opened": "2026-12-20T04:24:13Z",
+      "addressSha256": "3678d31b11dda8f84a4a3b6e3b0bf304c940ada67733be057b07285cd20361cd",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117481
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283864000729755650",
+      "setup": "b84838aeecf0a36a463cc408de773ceaff758775addbce7c11751654f3040a61",
+      "opened": "2026-12-20T07:42:44Z",
+      "addressSha256": "f601e1d52814da578d8d13339f6f2e6a6eb818ec6e686bcc576c39f05fda6d54",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117482
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283864606319992834",
+      "setup": "878a9c5edc6222c609ca68857bbc9e43bd326ccf806f433ec8457adb9236999e",
+      "opened": "2026-12-20T07:54:29Z",
+      "addressSha256": "332eff4b9554c38d12d5d436b0895676922fb4a6417197bf67a0c3d0f7d963bc",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117483
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283864610614927362",
+      "setup": "27c7abb51ecec8d46098913f809832e3625d466839e88e09903e787f136ef8aa",
+      "opened": "2026-12-20T07:54:34Z",
+      "addressSha256": "3a995954ddaf17a0a74db962ac15d0c0bd3ca7ea070ebfb0e64ec0f10b4aea8a",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117484
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283866998617133058",
+      "setup": "e231a8c4356c864044cbc93f64981d40f5821fff0511ceaaa2ecd6f10ff77ebd",
+      "opened": "2026-12-20T08:40:54Z",
+      "addressSha256": "fb2a779c39357baae733498a8e0b7ec7aa2d5aa54dd4b2e149bd894f8d24ee26",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117485
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283881799074009090",
+      "setup": "0d8ab94b81e75d4b2c500f85b6365e76285276e4a15f6fe91718643116347742",
+      "opened": "2026-12-20T13:28:06Z",
+      "addressSha256": "5d0aec0a86ac5d7729ab5d6252f26010def27b6c833fd23a0e4b9f2251ffcc03",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117486
+    },
+    {
+      "sponsor": "GC3XQ7GM",
+      "id": "283888301654855682",
+      "setup": "185ea8a0af218841af950125e448bbc240d2e01d59a75bddf74cfde8213c2a0f",
+      "opened": "2026-12-20T15:34:17Z",
+      "addressSha256": "599238b57bd5e90262058f176cfccc2902426d09a147c31076f68fcada5cb531",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117487
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283819083961937922",
+      "setup": "9369337118bed8d8bb82bbe847c2db92a38086d44c57b26cdb5986593f160442",
+      "opened": "2026-12-19T17:11:08Z",
+      "addressSha256": "bacd40577d33391e2cc153531dee5a81c0fa1807b66c6934a7a360825f8d22fd",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117488
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283824298052173826",
+      "setup": "ad173a3e9da463c2e763aba8f9b1be4c34b4882e22e2d99261baf3e5b2ee559d",
+      "opened": "2026-12-19T18:52:18Z",
+      "addressSha256": "0188c2e56192272e31910ad6a462bc5f09fc4aec24d002a5efc0d0830f321b52",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117489
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283828129162899458",
+      "setup": "85c27c2947ecd29435bd7a4ce926889adeb540bd22231639e010517354d11ba2",
+      "opened": "2026-12-19T20:06:39Z",
+      "addressSha256": "8e53272501474e4bfc7076d7d11dd5673853525d83a2960be731aee2883bd4df",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117490
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283829001041047554",
+      "setup": "e5e39a40bd7c4d457a33eaa836a4894204842f6300d2b7014afb81a6b8962852",
+      "opened": "2026-12-19T20:23:34Z",
+      "addressSha256": "2cc5592644694369de93f68b8ced1665759dcd2d5126b21a5c2a3abd692b11a2",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117491
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283840253855879170",
+      "setup": "7701dd7f6a62fa35697fd97370919cbc44e6ba53161f420937f0c0dbfed340d2",
+      "opened": "2026-12-20T00:01:55Z",
+      "addressSha256": "f582f03d29e9a777491c4b46adb1950983c49672fe3681780b52d022d7045f40",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117492
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283862926987657218",
+      "setup": "cb0a49384a3187b6cf26e5e7c10ff666a8783741f18417ad1a00f03b9b7083fc",
+      "opened": "2026-12-20T07:21:54Z",
+      "addressSha256": "c969c8a30704a1c6cdc845ba5d79f693e9688ea36fa91e3d275c293b2c5e0eec",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117493
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283864090924044290",
+      "setup": "01bcd2b74233d1a2b34e8a3a20a551a5d97568defb48bc797ccd52824d999a5c",
+      "opened": "2026-12-20T07:44:29Z",
+      "addressSha256": "6679a999e8b1c9ee8a304e53d811adef7543f93e622af2cb753403179ec31465",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117494
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283869506878013442",
+      "setup": "28f9bef24255a7775a64c89b986cdde05215bb5ab0e647221b52db562416c611",
+      "opened": "2026-12-20T09:29:34Z",
+      "addressSha256": "1069fbb8a8cf13e18de92bb78b7e0b368a5fe43d1f831f80ce5ad4cd46855dd6",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117495
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283870679403782146",
+      "setup": "6fe6bc4eda705386307a4a568948ee1fcccd908db801017f84a1f8cef8641a4a",
+      "opened": "2026-12-20T09:52:19Z",
+      "addressSha256": "ddff061262caf75505a706a2fa2817308ec13535f13ba01f224a9de0f5d9c8ca",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117496
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283889126288457730",
+      "setup": "4b8e837f3b1091c1562bfb44dd0e66a52e3fedaf77a8853c3b565e3f34c82187",
+      "opened": "2026-12-20T15:50:17Z",
+      "addressSha256": "a0561d59b04aead1595c8a829253d4a1dfd3189ee13211ffc58da77614f4b7f0",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117497
+    },
+    {
+      "sponsor": "GCMZMAC3",
+      "id": "283889525720117250",
+      "setup": "948162dc17ac3ab14b9c92de37e9f00209cd58dbc2f9fa9245ea2ed63815d0e8",
+      "opened": "2026-12-20T15:58:02Z",
+      "addressSha256": "2a1c2f870dfbc530795bc49b868c05812bb9d5e1ce960aadecb1a35b0ecc9819",
+      "first": null,
+      "status": "both",
+      "unchanged": true,
+      "observedLedger": 66117498
+    }
+  ]
+}

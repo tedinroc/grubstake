@@ -144,9 +144,11 @@ window appear only if a scanned relayer or a fetched recipient history shows the
 
 - 2,264 of 12,469 recipients (18.2%) had no account 24 hours before their first CCTP arrival.
   1,496 (12.0%) had none 1 hour before, and 527 had none 10 minutes before.
-- No recipient's account was created in the same transaction as its mint. That is impossible by
-  protocol: a Soroban transaction carries exactly one `InvokeHostFunction` operation, so
-  `create_account` and `mint_and_forward` cannot share a transaction.
+- No recipient's account was created in the same transaction as its mint. A classic `create_account`
+  operation cannot share a transaction with the `InvokeHostFunction` that calls `mint_and_forward`.
+  Since CAP-73 a contract can create the account itself, with an XLM asset-contract transfer, and
+  open the trustline through the USDC asset contract, all inside one invocation.
+  [Grubstake does this on testnet](../how-it-works.md#what-one-landing-does).
 - The account and its USDC trustline were created in the same transaction for 8,311 of the 8,768
   recipients whose creation is in Horizon history. For the 2,264 created within 24 hours, the figure
   is 2,027.

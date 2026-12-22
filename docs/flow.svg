@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 540" width="760" height="540" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">One Grubstake landing</title>
+  <desc id="d">USDC is burned on Base and Circle attests the burn. Then one Stellar transaction runs five steps: the relayer sends 1.6 XLM and creates the account, the recipient's signature is checked, the USDC trustline is opened, Circle's forwarder delivers the USDC, and the relayer is repaid from it. If any step fails, all five are undone.</desc>
+  <style>.h{font-size:18px;font-weight:600;fill:#1f2328}.s{font-size:15px;fill:#59636e}.n{font-size:16px;font-weight:700;fill:#ffffff;text-anchor:middle}.c{font-size:16px;font-weight:600;text-anchor:middle}</style>
+  <rect x="1" y="1" width="758" height="538" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <rect x="24" y="24" width="330" height="48" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text class="c" x="189" y="54" fill="#1f2328">USDC is burned on Base</text>
+  <path d="M362 48h28m-8-7 8 7-8 7" fill="none" stroke="#59636e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="406" y="24" width="330" height="48" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text class="c" x="571" y="54" fill="#1f2328">Circle attests the burn</text>
+  <path d="M571 76v22m-7-8 7 8 7-8" fill="none" stroke="#59636e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="24" y="106" width="712" height="346" rx="10" fill="#f3f8fe" stroke="#0b5cad" stroke-width="2"/>
+  <text x="44" y="136" font-size="16" font-weight="700" fill="#0b5cad">One Stellar transaction</text>
+  <path d="M60 188v28" stroke="#0b5cad" stroke-width="2"/>
+  <circle cx="60" cy="172" r="15" fill="#0b5cad"/><text class="n" x="60" y="177.5">1</text>
+  <text class="h" x="90" y="171">The relayer sends 1.6 XLM to the new address</text>
+  <text class="s" x="90" y="191">This creates the account. The recipient keeps the XLM.</text>
+  <path d="M60 248v28" stroke="#0b5cad" stroke-width="2"/>
+  <circle cx="60" cy="232" r="15" fill="#0b5cad"/><text class="n" x="60" y="237.5">2</text>
+  <text class="h" x="90" y="231">The recipient's signature is checked</text>
+  <text class="s" x="90" y="251">It covers this relayer, this transfer, this fee and this XLM amount.</text>
+  <path d="M60 308v28" stroke="#0b5cad" stroke-width="2"/>
+  <circle cx="60" cy="292" r="15" fill="#0b5cad"/><text class="n" x="60" y="297.5">3</text>
+  <text class="h" x="90" y="291">The USDC trustline is opened</text>
+  <text class="s" x="90" y="311">The account can now hold USDC.</text>
+  <path d="M60 368v28" stroke="#0b5cad" stroke-width="2"/>
+  <circle cx="60" cy="352" r="15" fill="#0b5cad"/><text class="n" x="60" y="357.5">4</text>
+  <text class="h" x="90" y="351">Circle's forwarder delivers the USDC</text>
+  <text class="s" x="90" y="371">Circle mints it to the forwarder, which passes it to the recipient.</text>
+  <circle cx="60" cy="412" r="15" fill="#0b5cad"/><text class="n" x="60" y="417.5">5</text>
+  <text class="h" x="90" y="411">The relayer is repaid from that USDC</text>
+  <text class="s" x="90" y="431">Exactly the fee the recipient signed, never more than arrived.</text>
+  <rect x="24" y="468" width="348" height="48" rx="8" fill="#dafbe1" stroke="#4ac26b"/>
+  <text class="c" x="198" y="498" fill="#0f5323">All five succeed: the recipient is paid</text>
+  <rect x="388" y="468" width="348" height="48" rx="8" fill="#ffebe9" stroke="#ff8182"/>
+  <text class="c" x="562" y="498" fill="#82071e">Any step fails: all five are undone</text>
+</svg>
