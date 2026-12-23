@@ -154,6 +154,7 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .lead .lede { max-width: 62ch; }
 .go { display: grid; grid-template-columns: auto auto; gap: 8px 24px; align-items: center; justify-content: start; }
 .go .btn { min-height: 60px; padding: 16px 30px; font-size: 20px; }
+.see { display: grid; gap: 4px; justify-items: start; }
 .go .small { grid-column: 1 / -1; font-size: 15px; }
 .hero .l { font-size: 15px; }
 .record-of { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 18px var(--side); background: var(--tear) 0 0 / 100% 2px no-repeat; }

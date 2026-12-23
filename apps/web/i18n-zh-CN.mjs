@@ -1,4 +1,4 @@
-// The page's zh-CN catalog: 774 keys. The catalogs are the source of the page's text: edit them in all five
+// The page's zh-CN catalog: 775 keys. The catalogs are the source of the page's text: edit them in all five
 // languages together (scripts/test/web-i18n.test.mjs), then run node scripts/ui/i18n/build.mjs, which rewrites
 // them in this form and apps/web/index.html from scripts/ui/i18n/page.template.mjs.
 export default Object.freeze({
@@ -650,6 +650,7 @@ export default Object.freeze({
   "hero.title1": "还没开户，",
   "hero.title2": "也能在 Stellar 收 USDC",
   "hero.see": "看链上记录",
+  "hero.film": "看视频（英文，2:27）",
   "hero.small": "Stellar 测试网演示，未经审计。不需要钱包。",
   "step1.created": "这个标签页为你生成了这个地址，你的存款给它开好了账户。",
   "step1.exists": "这个地址在网络上已经有账户。",

@@ -13,6 +13,10 @@ the 1.6 XLM a new account needs. If the delivery fails, the account is not opene
 USDC from Base Sepolia. You read the quote and sign, and the deposit arrives. You don't need a wallet or test tokens. If you
 work on a wallet, start with the [wallet example](examples/wallet-first-receipt/README.md).
 
+[The film](https://youtu.be/QwVWbTRhWEU) shows it in 2 minutes 27 seconds:
+
+<a href="https://youtu.be/QwVWbTRhWEU"><img src="docs/film.png" width="560" alt="Watch the film. USDC to a new Stellar address: without Grubstake it failed, with Grubstake it arrived."></a>
+
 It runs on Stellar testnet only and has not been audited.
 
 A grubstake was the supplies a backer gave a prospector, paid back out of whatever was found.

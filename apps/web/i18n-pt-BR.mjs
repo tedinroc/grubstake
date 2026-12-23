@@ -1,4 +1,4 @@
-// The page's pt-BR catalog: 774 keys. The catalogs are the source of the page's text: edit them in all five
+// The page's pt-BR catalog: 775 keys. The catalogs are the source of the page's text: edit them in all five
 // languages together (scripts/test/web-i18n.test.mjs), then run node scripts/ui/i18n/build.mjs, which rewrites
 // them in this form and apps/web/index.html from scripts/ui/i18n/page.template.mjs.
 export default Object.freeze({
@@ -650,6 +650,7 @@ export default Object.freeze({
   "hero.title1": "Receba USDC na Stellar",
   "hero.title2": "antes de ter uma conta",
   "hero.see": "Ver as transações",
+  "hero.film": "Ver o vídeo (em inglês, 2:27)",
   "hero.small": "Demo na rede de testes da Stellar. Não auditada. Você não precisa de uma carteira.",
   "step1.created": "Esta aba criou o endereço para você, e o seu depósito abriu a conta dele.",
   "step1.exists": "Este endereço já tem uma conta na rede.",

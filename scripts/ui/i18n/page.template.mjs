@@ -171,7 +171,10 @@ export function render(EN) {
         ${n('p', 'hero.plain', { trustline: word('trustline') }, 'class="lede"')}
         <div class="go">
           ${t('a', 'hero.try', 'id="hero-try" class="btn btn-primary" href="#try"')}
-          ${t('a', 'hero.see', 'href="#evidence"')}
+          <div class="see">
+            ${t('a', 'hero.see', 'href="#evidence"')}
+            <a href="https://youtu.be/QwVWbTRhWEU" target="_blank" rel="noopener noreferrer">${t('span', 'hero.film')}${NEWTAB}</a>
+          </div>
           ${t('p', 'hero.small', 'class="small"')}
         </div>
       </div>

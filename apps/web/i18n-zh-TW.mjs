@@ -1,4 +1,4 @@
-// The page's zh-TW catalog: 774 keys. The catalogs are the source of the page's text: edit them in all five
+// The page's zh-TW catalog: 775 keys. The catalogs are the source of the page's text: edit them in all five
 // languages together (scripts/test/web-i18n.test.mjs), then run node scripts/ui/i18n/build.mjs, which rewrites
 // them in this form and apps/web/index.html from scripts/ui/i18n/page.template.mjs.
 export default Object.freeze({
@@ -650,6 +650,7 @@ export default Object.freeze({
   "hero.title1": "還沒開戶，",
   "hero.title2": "也能在 Stellar 收 USDC",
   "hero.see": "看鏈上紀錄",
+  "hero.film": "看影片（英文，2:27）",
   "hero.small": "Stellar 測試網示範，未經稽核。不需要錢包。",
   "step1.created": "這個分頁替你產生了這個地址，你的存款開好了它的帳戶。",
   "step1.exists": "這個地址在網路上已經有帳戶。",
