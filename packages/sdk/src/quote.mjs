@@ -79,6 +79,12 @@ function nonNegative(name, v) {
   return v;
 }
 
+/** A flag that changes a fee is true or false: anything else ("true", 1, null) is a mistake, not a choice. */
+function isFlag(name, v) {
+  if (typeof v !== 'boolean') throw new TypeError(`${name} must be true or false`);
+  return v;
+}
+
 /**
  * The relayer's fee for one landing, in the landed token's 7-decimal units (USDC, taken
  * as one USD). Pure integer arithmetic on bigints; nothing here can overflow or lose
@@ -98,13 +104,19 @@ function nonNegative(name, v) {
  * The fee is never capped. When it is more than what arrives the quote is refused:
  * ok = false, reason 'ArrivalTooSmall', keep7 = 0n and shortfall7 = how much is missing.
  *
+ * networkFeeCovered: the relayer pays the transaction fee itself. networkFee7 is then still computed and
+ * returned (what the landing costs is never hidden), but it is not part of the fee:
+ *   fee7          = advanceValue7 + margin7
+ * so the flag can only lower a fee.
+ *
  * @param {{ arrival7: bigint, xlmAdvance7: bigint, xlmUsd: string, networkFeeStroops: bigint,
- *           marginBps?: bigint, minFee7?: bigint }} q
+ *           marginBps?: bigint, minFee7?: bigint, networkFeeCovered?: boolean }} q
  * @returns {{ ok: boolean, reason: null | 'ArrivalTooSmall', fee7: bigint, price7: bigint,
  *             breakdown: { advanceValue7: bigint, networkFee7: bigint, margin7: bigint },
  *             coversCost: boolean, keep7: bigint, shortfall7: bigint }}
- *   coversCost: the arrival is at least advanceValue7 + networkFee7, i.e. a landing at this
- *   price would not lose the relayer money even with no margin. Always true when ok.
+ *   coversCost: the arrival is at least advanceValue7 + networkFee7 (advanceValue7 alone when the network
+ *   fee is covered), i.e. a landing at this price would not lose the relayer more than it chose to give,
+ *   even with no margin. Always true when ok.
  */
 export function quoteFee({
   arrival7,
@@ -113,12 +125,14 @@ export function quoteFee({
   networkFeeStroops,
   marginBps = DEFAULT_MARGIN_BPS,
   minFee7 = DEFAULT_MIN_FEE7,
+  networkFeeCovered = false,
 }) {
   nonNegative('arrival7', arrival7);
   nonNegative('xlmAdvance7', xlmAdvance7);
   nonNegative('networkFeeStroops', networkFeeStroops);
   nonNegative('marginBps', marginBps);
   nonNegative('minFee7', minFee7);
+  isFlag('networkFeeCovered', networkFeeCovered);
   if (marginBps > 10_000n) throw new RangeError('marginBps must be at most 10000 (100%)');
   const price7 = parsePrice7(xlmUsd);
 
@@ -126,7 +140,8 @@ export function quoteFee({
   const networkFee7 = ceilDiv(networkFeeStroops * price7, UNIT7);
   const pct7 = (arrival7 * marginBps) / 10_000n;
   const margin7 = pct7 > minFee7 ? pct7 : minFee7;
-  const fee7 = advanceValue7 + networkFee7 + margin7;
+  const costs7 = advanceValue7 + (networkFeeCovered ? 0n : networkFee7);
+  const fee7 = costs7 + margin7;
   const ok = fee7 <= arrival7;
   return {
     ok,
@@ -134,7 +149,7 @@ export function quoteFee({
     fee7,
     price7,
     breakdown: { advanceValue7, networkFee7, margin7 },
-    coversCost: arrival7 >= advanceValue7 + networkFee7,
+    coversCost: arrival7 >= costs7,
     keep7: ok ? arrival7 - fee7 : 0n,
     shortfall7: ok ? 0n : fee7 - arrival7,
   };
@@ -143,17 +158,18 @@ export function quoteFee({
 /**
  * The smallest arrival (7 decimals) that quoteFee accepts with these costs: the least A with
  * advanceValue7 + networkFee7 + max(minFee7, floor(A x marginBps / 10^4)) <= A. What an
- * ArrivalTooSmall refusal tells the sender to send at least. Exact (fixed-point iteration from below;
- * marginBps < 10000 so it converges).
+ * ArrivalTooSmall refusal tells the sender to send at least. With networkFeeCovered, networkFee7 is left out,
+ * as in quoteFee. Exact (fixed-point iteration from below; marginBps < 10000 so it converges).
  */
-export function minimumArrival7({ xlmAdvance7, xlmUsd, networkFeeStroops, marginBps = DEFAULT_MARGIN_BPS, minFee7 = DEFAULT_MIN_FEE7 }) {
+export function minimumArrival7({ xlmAdvance7, xlmUsd, networkFeeStroops, marginBps = DEFAULT_MARGIN_BPS, minFee7 = DEFAULT_MIN_FEE7, networkFeeCovered = false }) {
   nonNegative('xlmAdvance7', xlmAdvance7);
   nonNegative('networkFeeStroops', networkFeeStroops);
   nonNegative('marginBps', marginBps);
   nonNegative('minFee7', minFee7);
+  isFlag('networkFeeCovered', networkFeeCovered);
   if (marginBps >= 10_000n) throw new RangeError('marginBps must be below 10000 for an arrival to cover its own margin');
   const price7 = parsePrice7(xlmUsd);
-  const costs = ceilDiv(xlmAdvance7 * price7, UNIT7) + ceilDiv(networkFeeStroops * price7, UNIT7);
+  const costs = ceilDiv(xlmAdvance7 * price7, UNIT7) + (networkFeeCovered ? 0n : ceilDiv(networkFeeStroops * price7, UNIT7));
   let a = costs + minFee7;
   for (;;) {
     const pct = (a * marginBps) / 10_000n;

@@ -73,6 +73,41 @@ test('rpcCall: one JSON-RPC POST with a timeout; no answer is RpcUnreachable, an
   await assert.rejects(rpcCall({ rpcUrl: null, method: 'getHealth', fetchImpl: ok.fetchImpl }), (e) => e instanceof RpcUnreachable && /no public RPC is pinned/.test(e.message));
 });
 
+test('a connection lost once is tried once more; a timeout, and an error answer to a simulation, are not', async () => {
+  const lost = () => { throw new TypeError('fetch failed'); };
+  const good = () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { status: 'healthy', latestLedger: 7 } }));
+  const inTurn = (...answers) => endpoint(() => (answers.length > 1 ? answers.shift() : answers[0])());
+  const sim = (e) => rpcCall({ rpcUrl: RPC, method: 'simulateTransaction', params: { transaction: 'AAAA' }, fetchImpl: e.fetchImpl, retryMs: 1 });
+  const health = (e) => publicLatestLedger({ rpcUrl: RPC, fetchImpl: e.fetchImpl, retryMs: 1 });
+
+  const once = inTurn(lost, good);
+  assert.equal((await sim(once)).latestLedger, 7);
+  assert.equal(once.calls.length, 2);
+  assert.deepEqual(once.calls[1].body, once.calls[0].body);
+  assert.equal(once.calls[1].init.signal, once.calls[0].init.signal); // one time limit for both tries
+
+  const gone = inTurn(lost);
+  await assert.rejects(sim(gone), (e) => e instanceof RpcUnreachable && e.message === 'fetch failed');
+  assert.equal(gone.calls.length, 2);
+
+  const slow = inTurn(() => { throw new DOMException('t', 'TimeoutError'); }, good);
+  await assert.rejects(sim(slow), (e) => e instanceof RpcUnreachable && e.message === 'timeout');
+  assert.equal(slow.calls.length, 1);
+
+  const busy = () => new Response('busy', { status: 503 });
+  const refused = inTurn(busy, good);
+  await assert.rejects(sim(refused), (e) => e instanceof RpcRefused && e.status === 503);
+  assert.equal(refused.calls.length, 1);
+
+  // getHealth carries nothing from the relayer: an error answer is asked again too
+  const back = inTurn(busy, good);
+  assert.equal(await health(back), 7);
+  assert.equal(back.calls.length, 2);
+  const down = inTurn(busy);
+  await assert.rejects(health(down), (e) => e instanceof RpcUnreachable && e.status === 503);
+  assert.equal(down.calls.length, 2);
+});
+
 test('relayerAuthEntry: source-account credentials over land(all six args), with the XLM advance under it only when there is one', () => {
   const call = { contractId: inst.contract, xlmSac: inst.xlmSac, relayer: PINNED.relayer, recipient: ME, bindHex: NONCE, fee: 2_938_000n, xlm: 16_000_000n, messageHex: 'c0ffee', attestationHex: '0xab' };
   const e = relayerAuthEntry(call);

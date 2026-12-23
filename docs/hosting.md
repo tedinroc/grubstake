@@ -22,7 +22,8 @@ URL. Later runs reuse the same keys. The published pins are not changed: the pag
   ([how that is chosen](fee-policy.md#rehearsal-amount)).
 - **Land it** shows the terms and every check, signs in the tab, and draws what the single transaction did.
 - The **Circle** panel shows the hook data for a real burn, and takes the message and attestation from Iris to land on
-  the Circle instance.
+  the Circle instance. With a [practice wallet](#the-practice-wallet) it starts with a button, **Send me 1 real test USDC**, and
+  these steps are folded under **Burn it yourself instead**.
 
 The page is in five languages: English, Traditional Chinese, Simplified Chinese, Spanish and Brazilian Portuguese. It
 follows the browser, and the menu at the top switches it.
@@ -54,6 +55,8 @@ RELAYER_SECRET_FILE=.testnet/my-relayer.secret REHEARSAL_RELAYER_SECRET_FILE=.te
 | `RELAYER_SECRET_FILE` | `.testnet/gw-relayer.secret` | the Circle-bound instance's relayer key file; never logged or returned |
 | `REHEARSAL_RELAYER_SECRET_FILE` | `.testnet/gw-relayer2.secret` | the rehearsal instance's relayer key file; never logged or returned |
 | `RELAYER_SECRET`, `REHEARSAL_RELAYER_SECRET` | unset | the same keys as values (a container's secrets) instead of files: dropped from `process.env` once read and never logged (the process's start environment still holds them, readable only from inside the container); setting both a key and its `*_FILE` is refused; `npm run demo` ignores them (it runs on its own keys) |
+| `PRACTICE_EVM_SECRET_FILE`, or `PRACTICE_EVM_SECRET` as a value | unset (off) | the practice wallet's Base Sepolia key ([below](#the-practice-wallet)): read once, the value dropped from `process.env`, never logged or returned; setting both is refused. `npm run demo` takes it too |
+| `PRACTICE_EVM_RPC` | three public Base Sepolia nodes | other nodes for the practice wallet, separated by commas |
 | `AUTO_TOPUP` | unset (on) | `0` turns off the automatic testnet top-up |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | where to listen |
 | `RPC_URL`, `HORIZON_URL` | the public testnet endpoints | other providers |
@@ -63,6 +66,26 @@ RELAYER_SECRET_FILE=.testnet/my-relayer.secret REHEARSAL_RELAYER_SECRET_FILE=.te
 | `KEEPER_CHECK_MIN` | `10` | minutes between the keeper's looks at the newest landing (each 20% more or less; at least 0.1, at most 1,440) |
 
 The limits it enforces, how it queues landings and what a restart does are in [limits](limits.md).
+
+### The practice wallet
+
+Optional. With a Base Sepolia wallet of its own, the relayer can send a visitor 1 real test USDC through Circle in one click
+([what happens](how-it-works.md#a-real-circle-transfer-in-one-click)). You pay for it: 1 test USDC and some test ETH a transfer,
+and the network fee of its landing on Stellar. While the wallet can send, the page opens on the Circle tab instead of the rehearsal.
+
+```sh
+node scripts/practice-wallet.mjs --new        # makes the key (.testnet/practice-evm.secret, 0600) and prints its address
+# send that address Base Sepolia test ETH, and test USDC from Circle's faucet, then
+node scripts/practice-wallet.mjs --approve    # one transaction: Circle's TokenMessengerV2 may take its USDC
+node scripts/practice-wallet.mjs --status     # what it holds, and how many transfers that is
+PRACTICE_EVM_SECRET_FILE=.testnet/practice-evm.secret npm run demo      # or npm run relayer
+```
+
+Use a key made for this and nothing else, on testnet only, and give it to one running relayer. When the wallet runs low, the
+relayer account that would land the transfer is low on XLM, the limits for the hour or the day are used up, or a burn has not
+been mined for over a minute, the button is off and says why.
+The relayer needs to reach the Base Sepolia nodes and `iris-api-sandbox.circle.com`. `GET /api/config` shows the state as
+`practice` (`null` without a wallet).
 
 ## Hosting it
 

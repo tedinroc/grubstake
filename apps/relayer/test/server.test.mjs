@@ -2148,17 +2148,17 @@ test('on a 409 the tab measures the released entry again: a cost that rose since
   assert.deepEqual([r.rounds[0].feeCheck.cap, r.rounds[0].remeasured.cap, r.rounds[0].remeasured.measured], [225_323n, 300_323n, 200_323n]);
   assert.deepEqual(r.asked.map((d) => [d.action, d.quoted, d.cap]), [['ask', 250_323n, 300_323n]]);
   // without a fresh measurement (the re-measure finds the RPC unreachable: getHealth and the signing simulation
-  // answered, the third call does not) the signing measurement's cap stands: refused without asking, nothing
+  // answered, the third call and its one retry do not) the signing measurement's cap stands: refused without asking, nothing
   // sent, and nothing asked for a lower quote either (that needs a fresh measurement)
   const h2 = harness({ rpcOpts: { enforceFee: 200_000 } });
   const rpc2 = fakePublicRpc(h2.rpcServer);
   tabCosts(rpc2, [150_000, 200_000]);
   let n = 0;
-  const off = async (url, init) => (n++ === 2 ? Promise.reject(new TypeError('fetch failed')) : rpc2.fetchImpl(url, init));
+  const off = async (url, init) => (n++ >= 2 ? Promise.reject(new TypeError('fetch failed')) : rpc2.fetchImpl(url, init));
   const refused = await browserLanding(h2, Keypair.random(), { rpc: { ...rpc2, fetchImpl: off }, requotes: 2 }).catch((e) => e);
   assert.deepEqual([refused.code, refused.quoted, refused.cap, refused.requote, refused.released], ['NetworkFeeAboveCheck', 250_323n, 225_323n, true, 1]);
   assert.match(refused.message, /but this tab could not measure the landing again and falls back to its measurement from signing, 0\.0150323 XLM and accepts up to 0\.0225323 XLM\. Not asking you to sign/);
-  assert.equal(n, 3);
+  assert.equal(n, 4);
   assert.equal(h2.rpcServer.calls.send.length, 0);
   assert.equal(h2.bodies.filter((b) => b.includes('"direction":"down"')).length, 0);
   // the relayer's node and the tab's read the same landing apart: an upward re-quote (1.25 x the relayer's

@@ -20,6 +20,8 @@ import { keeperNote, publishChecks } from '../../deploy/cloudflare/check.mjs';
 import { assertUnpublished } from '../ui/i18n/build.mjs';
 import { makePriceSource, startRelayer } from '../../apps/relayer/server.mjs';
 import { DEPLOYMENTS, circleKp, rehearsalKp, simRelayer } from '../../apps/relayer/test/sim.mjs';
+import { fakeBase } from '../../apps/relayer/test/fake-base.mjs';
+import { evmKey } from '../../apps/relayer/practice.mjs';
 
 const DEPLOY = join(ROOT, 'deploy/cloudflare');
 const files = [];
@@ -86,6 +88,9 @@ test('the Worker has no public address, runs one container next to testnet, keep
   const env = containerEnv({ RELAYER_SECRET: 'S1', REHEARSAL_RELAYER_SECRET: 'S2', OPS_TOKEN: 'x'.repeat(64) });
   assert.deepEqual(env, { RELAYER_SECRET: 'S1', REHEARSAL_RELAYER_SECRET: 'S2', HOST: '0.0.0.0', PORT: '8787', TRUST_PROXY: '1', NODE_ENV: 'production', KEEPER_IDLE_MIN: '150' });
   assert.equal(KEEPER_IDLE_MIN, 150);
+  // the practice wallet's key is optional: passed on when it is set, absent (never empty) when it is not
+  assert.deepEqual(containerEnv({ RELAYER_SECRET: 'S1', REHEARSAL_RELAYER_SECRET: 'S2', PRACTICE_EVM_SECRET: 'S3' }), { ...env, PRACTICE_EVM_SECRET: 'S3' });
+  for (const unset of ['', undefined, null]) assert.equal(Object.hasOwn(containerEnv({ RELAYER_SECRET: 'S1', REHEARSAL_RELAYER_SECRET: 'S2', PRACTICE_EVM_SECRET: unset }), 'PRACTICE_EVM_SECRET'), false);
   assert.throws(() => containerEnv({ RELAYER_SECRET: 'S1' }), /the Worker secret REHEARSAL_RELAYER_SECRET is not set/);
   assert.equal(visitorKey('198.51.100.7'), '198.51.100.7');
   assert.equal(visitorKey('2001:db8:0:1:2:3:4:5'), '2001:db8:0:1::/64');
@@ -397,9 +402,9 @@ test('check.mjs against a relayer serving a stage made with --live alone: the pu
     overrides: { root: out, rpcServer: s.rpc, fetchImpl: s.horizon.fetchImpl, priceSource: makePriceSource({ xlmUsd: '0.1200000' }), rpcRetries: null, autoTopUp: false },
   });
   cleanups.push(() => r.close());
-  // straight to the relayer (no edge in front), so HSTS is the one check that fails
+  // straight to the relayer (no edge in front), so HSTS fails; and it has no practice wallet, which --practice reports
   const res = await new Promise((ok) => {
-    const child = spawn(process.execPath, [join(DEPLOY, 'check.mjs'), r.url.replace(/\/$/, ''), '--pin', pinFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [join(DEPLOY, 'check.mjs'), r.url.replace(/\/$/, ''), '--practice', '--pin', pinFile], { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     child.stdout.on('data', (d) => (text += d));
     child.stderr.on('data', (d) => (text += d));
@@ -408,7 +413,9 @@ test('check.mjs against a relayer serving a stage made with --live alone: the pu
   });
   const lines = res.text.split('\n').filter(Boolean);
   const failed = lines.filter((l) => l.startsWith('FAIL')).map((l) => l.replace(/  \(.*$/, ''));
-  assert.deepEqual(failed, ['FAIL HSTS is set'], res.text);
+  const practiceLine = "/api/config: the demo's wallet can send a visitor a real Circle transfer";
+  assert.deepEqual(failed.map((l) => l.replace(/ \(practice.*$/, '')), ['FAIL HSTS is set', `FAIL ${practiceLine}`], res.text);
+  assert.match(res.text, /FAIL .*\(off: PRACTICE_EVM_SECRET is not in the environment of the relayer\)/);
   for (const want of ["ok   the page's own address is set: og:url and og:image", 'ok   the og:image is served here', 'note og:url names https://grubstake-example.pages.dev/ (this check ran against http://127.0.0.1:', 'note the repository links are pending: the page shows its no-link wording (3 places) and hides its 6 links']) {
     assert.ok(lines.some((l) => l.startsWith(want)), `${want}\n${res.text}`);
   }
@@ -423,11 +430,14 @@ test('check.mjs through local-edge.mjs, against a relayer on the fake testnet be
   const pinFile = join(dir, 'pin.mjs');
   writeFileSync(pinFile, renderPinned(DEPLOYMENTS));
   const s = simRelayer({ clock: { now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), every: () => {} }, paced: false });
+  // a practice wallet on a fake Base Sepolia: a test key, on no network
+  const practiceSecret = `0x${'6d'.repeat(32)}`;
+  const base = fakeBase({ wallet: evmKey(practiceSecret).address });
   const r = await startRelayer({
     // the rehearsal keeper on, as the Worker's containerEnv sets it (its first look is minutes away: it lands nothing here)
-    env: { PORT: '0', HOST: '127.0.0.1', TRUST_PROXY: '1', AUTO_TOPUP: '0', DEPLOYMENTS_FILE: deploymentsFile, PIN_FILE: pinFile, RELAYER_SECRET: circleKp.secret(), REHEARSAL_RELAYER_SECRET: rehearsalKp.secret(), KEEPER_IDLE_MIN: String(KEEPER_IDLE_MIN) },
+    env: { PORT: '0', HOST: '127.0.0.1', TRUST_PROXY: '1', AUTO_TOPUP: '0', DEPLOYMENTS_FILE: deploymentsFile, PIN_FILE: pinFile, RELAYER_SECRET: circleKp.secret(), REHEARSAL_RELAYER_SECRET: rehearsalKp.secret(), KEEPER_IDLE_MIN: String(KEEPER_IDLE_MIN), PRACTICE_EVM_SECRET: practiceSecret },
     log: () => {},
-    overrides: { rpcServer: s.rpc, fetchImpl: s.horizon.fetchImpl, priceSource: makePriceSource({ xlmUsd: '0.1200000' }), rpcRetries: null, autoTopUp: false },
+    overrides: { rpcServer: s.rpc, fetchImpl: (u, init) => (base.handles(u) ? base : s.horizon).fetchImpl(u, init), priceSource: makePriceSource({ xlmUsd: '0.1200000' }), rpcRetries: null, autoTopUp: false },
   });
   cleanups.push(() => r.close());
   assert.ok(r.keeper, 'the keeper runs');
@@ -449,7 +459,7 @@ test('check.mjs through local-edge.mjs, against a relayer on the fake testnet be
   }
   const edgeUrl = /local edge on (http:\/\/127\.0\.0\.1:\d+)\//.exec(edge.out())[1];
   assert.equal(statSync(opsFile).mode & 0o777, 0o600, 'the operator token file is 0600');
-  const check = await run([join(DEPLOY, 'check.mjs'), edgeUrl, '--ops', opsFile, '--limits', '--pin', pinFile]);
+  const check = await run([join(DEPLOY, 'check.mjs'), edgeUrl, '--ops', opsFile, '--practice', '--limits', '--pin', pinFile]);
   const code = await check.exited;
   const lines = check.out().split('\n').filter(Boolean);
   const failed = lines.filter((l) => l.startsWith('FAIL'));
@@ -458,11 +468,12 @@ test('check.mjs through local-edge.mjs, against a relayer on the fake testnet be
   assert.deepEqual(failed.map((l) => l.replace(/  \(.*$/, '')), ["FAIL the page's own address is set: og:url and og:image (deploy/cloudflare/stage.mjs --live)"], check.out());
   assert.ok(lines.some((l) => /^note the repository links are pending: the page shows its no-link wording \(3 places\) and hides its 6 links/.test(l)), check.out());
   assert.equal(code, 1);
-  for (const want of ['GET /healthz: ready, not draining', "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)  (draining, ok, uptimeSec)", 'HSTS is set', 'this address runs out of API request tokens although every request forged another X-Forwarded-For', 'meanwhile another visitor address is served', 'operator: the container answers /api/config with the pinned relayer', 'operator: the rehearsal keeper is on  (after 150 min without a landing, a look every 10 min)', 'operator: the rehearsal keeper has no failed landing in a row', '/deployment.mjs is the --pin file', 'an operator path without the token looks like any unknown path']) {
+  for (const want of ['GET /healthz: ready, not draining', "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)  (draining, ok, uptimeSec)", 'HSTS is set', 'this address runs out of API request tokens although every request forged another X-Forwarded-For', 'meanwhile another visitor address is served', 'operator: the container answers /api/config with the pinned relayer', 'operator: the rehearsal keeper is on  (after 150 min without a landing, a look every 10 min)', 'operator: the rehearsal keeper has no failed landing in a row', '/deployment.mjs is the --pin file', 'an operator path without the token looks like any unknown path', `/api/config: the demo's wallet can send a visitor a real Circle transfer (practice.available; nothing is burned by this check)  (from ${evmKey(practiceSecret).address}, 2 an hour per visitor)`]) {
     assert.ok(lines.some((l) => l.startsWith(`ok   ${want}`)), `${want}\n${check.out()}`);
   }
   assert.ok(lines.some((l) => /^note keeper: newest rehearsal landing unknown; no look yet; its own last landing: none since the container started; next look \d{4}-\d\d-\d\dT.*; 0 failure\(s\) in a row$/.test(l)), check.out());
   assert.doesNotMatch(check.out() + edge.out(), /Bearer [0-9a-f]{16}/, 'the operator token is never printed');
+  assert.equal(base.delivered.length, 0, 'the check asked for no burn');
   edge.child.kill('SIGTERM');
   assert.equal(await edge.exited, 0);
 });

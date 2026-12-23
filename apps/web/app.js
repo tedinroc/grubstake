@@ -44,7 +44,7 @@ import * as pageSdk from '/sdk/page.mjs';
 import { configure, errorView, localizeText, priceSource, termsRows } from '/i18n.mjs';
 import { descOf, i18n, onLocaleChange, paint, ready, redraw } from '/i18n-dom.mjs';
 import { copyText, toast } from '/chrome.mjs';
-import { NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, floorCents7, irisUrl, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
+import { NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
 
 /** The product name, in one place. */
 const PRODUCT_NAME = 'Grubstake';
@@ -65,6 +65,7 @@ const state = {
   untrusted: false,
   // the page around the flow
   mode: 'rehearsal',
+  tabChosen: false, // the visitor has picked a tab: from then on the page leaves it alone
   inLanding: false,
   failed: false,
   landed: null,
@@ -77,6 +78,9 @@ const state = {
   tabKeyUsed: false, // this tab's own key has landed something: leaving the wallet then makes a new one
   stopped: null, // after a stop before signing: what the hint next to the button says
   focusAfter: null, // where focus goes once the action in progress has ended: 'land' (after Stop) or an element
+  // the Circle transfer asked from the demo's own wallet for the current address, null before one is (see practice below):
+  // { address, burnTx, phase, again, paused, error, message, attestation, filled, taken, landed }
+  practice: null,
   // the rehearsal amount field: its default follows current costs (followCosts) until the visitor types or asks;
   // landings: the Horizon read, started with the page; cost: followCosts's answer; settled: that answer is in
   amount: { typed: false, asked: false, shown: REHEARSAL_DEFAULT_AMOUNT, fallback: REHEARSAL_DEFAULT_AMOUNT, landings: null, cost: null, pending: null, settled: false },
@@ -159,6 +163,21 @@ function upToCents(v7) {
 
 /** The relayer that served this page (same origin); errors carry the answer's code (page.mjs relayerApi). */
 const api = relayerApi({ fetchImpl: globalThis.fetch.bind(globalThis) });
+/** The same with an end to the wait: an answer that is not here, whole, after `ms` is a lost one (code Offline). */
+const apiWithin = (ms) =>
+  relayerApi({
+    fetchImpl: async (url, init) => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), ms);
+      try {
+        const res = await fetch(url, { ...init, signal: stop.signal });
+        const body = await res.text();
+        return { ok: res.ok, status: res.status, json: async () => JSON.parse(body) };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  });
 
 /** What the error panel needs besides the error: the captured note, the pinned deployment, the config. */
 const errCtx = (f = null) => ({ note: f?.note ?? '', pinned: PINNED, config: state.config, instance: state.message?.instance ?? state.mode, reviewExpired, t: i18n.t });
@@ -191,22 +210,34 @@ function showKey() {
 function askNewKey() {
   if (state.busy) return;
   // the same key newKey() would throw away: this tab's own, also behind a wallet once it has landed something
-  const started = (!state.wallet || state.tabKeyUsed) && state.mode === 'circle' && ($('burn-hash').value.trim() || $('circle-message').value.trim());
-  if (started) $('newkey-dialog').showModal();
-  else newKey();
+  const lost = !state.wallet || state.tabKeyUsed;
+  const own = loadKey().publicKey();
+  const burned = lost && !!savedBurn(own);
+  const practice = burned || (lost && !state.wallet && practiceUnderWay()); // without a hash: asked for, or its answer was lost
+  const started = practice || (lost && state.mode === 'circle' && ($('burn-hash').value.trim() || $('circle-message').value.trim()));
+  if (!started) return newKey();
+  // named: with a wallet connected it is not the address on the page
+  paint($('newkey-text'), practice ? { key: burned ? 'practice.newKey' : 'practice.newKeyMaybe', vars: { address: { code: short(own, 4) } } } : { key: 'newkey.text' });
+  $('newkey-dialog').showModal();
 }
 
 function newKey() {
   if (state.busy) return;
   // leaving the wallet goes back to this tab's own key, unless that one has landed something already
   if (!state.wallet || state.tabKeyUsed) {
+    saveBurn(loadKey().publicKey(), null);
     sessionStorage.removeItem(KEY_STORE);
     state.tabKeyUsed = false;
   }
   state.wallet = false;
+  clearCircleFields();
+  takeAddress(loadKey());
+}
+
+/** The burn and Circle's answer, pasted or filled in: they belonged to another address, or have landed. */
+function clearCircleFields() {
   for (const id of ['circle-message', 'circle-attestation', 'burn-hash', 'iris-json']) $(id).value = '';
   drawIrisLink();
-  takeAddress(loadKey());
 }
 
 /** The page starts over with `kp`'s address: this tab's key, or the connected wallet as a signer. */
@@ -218,6 +249,9 @@ function takeAddress(kp) {
   state.account = null;
   state.createdHere = false;
   state.lastAction = null;
+  // the page stops looking at the old address's burn (this tab still keeps its hash, in case that address comes back)
+  if (state.practice) clearFilled(state.practice);
+  state.practice = null;
   stash = {}; // the other mode's landing belonged to the old address
   $('message-box').hidden = true;
   $('message-box').replaceChildren();
@@ -235,6 +269,7 @@ function takeAddress(kp) {
   drawKeySource();
   showKey();
   updateButtons();
+  if (resumePractice()) setMode('circle'); // where it is followed
   refreshAccount();
   $('step-1').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
@@ -315,6 +350,7 @@ async function refreshAccount() {
     }
     if (pub !== state.kp.publicKey()) return; // the key changed meanwhile
     state.account = a;
+    if (a.instances?.circle?.landingNeeded === false && state.practice?.phase === 'complete') practiceDone(state.practice);
     const facts = $('account-facts');
     facts.replaceChildren();
     if (!a.exists) {
@@ -361,8 +397,15 @@ function statusLook() {
   $('status').classList.toggle('vh', !$('alert').hidden || !$('amount-error').hidden);
 }
 
+/** What the Activity column says while nothing is in it: what comes next (kept up to date by drawPractice). */
+function emptyLine() {
+  if (state.mode !== 'circle') return { key: 'timeline.empty' };
+  if (practiceOn() && circleFilled()) return { key: 'practice.line3' };
+  if (practiceUnderWay() && !state.practice.error) return { key: 'practice.hintWait' };
+  return { key: practiceOn() && practiceOfferNow() === 'send' ? 'practice.timelineEmpty' : 'timeline.emptyCircle' };
+}
 function resetTimeline() {
-  $('timeline').replaceChildren(p$('li', { class: 'empty' }, { key: state.mode === 'circle' ? 'timeline.emptyCircle' : 'timeline.empty' }));
+  $('timeline').replaceChildren(p$('li', { class: 'empty' }, emptyLine()));
 }
 
 /** English (from the fixed functions) or a descriptor, drawn in the visitor's language. */
@@ -540,6 +583,7 @@ function drawSubmitted(detailEl, nodes) {
   paint(a, { raw: a.textContent });
   paint(detailEl, { key: 'tl.submit.done', vars: { ledger: nodes[1], tx: { node: a } } });
   state.landed = { ledger: nodes[1], explorer: a.href, instance: state.message?.instance ?? state.mode };
+  practiceLanded(state.message);
 }
 
 /** The checks list, after the recipient signed (the signed step's own words say which ones fell back). */
@@ -577,6 +621,7 @@ function placeAlert(box, stepNo) {
   }
   const block = document.querySelector(`#step-2 .mode-only[data-only="${state.mode}"]`);
   const after = block?.querySelector(state.mode === 'rehearsal' ? '.step-actions' : '.sub-steps') ?? null;
+  if (state.mode === 'circle') $('manual-steps').open = true; // the panel is about what was pasted there: never folded away with it
   if (after) {
     if (after.nextElementSibling !== box) after.after(box);
   } else $('message-box').before(box);
@@ -586,11 +631,21 @@ function placeAlert(box, stepNo) {
 function showAlert(v, e, { stepNo = 3, action = null } = {}) {
   const box = $('alert');
   placeAlert(box, stepNo);
+  // an attestation made anew is pasted into the manual steps' fields: not folded away, and one press from here
+  const paste = v.reattest && state.mode === 'circle' ? btn({ key: 'action.checkMessage' }, () => $('circle-message').focus(), false) : null;
+  if (paste) $('manual-steps').open = true;
+  fillAlert(box, v, [action ?? actionFor(v, e), paste, v.tx ? linkTo(v.tx, { key: 'common.viewTx' }, { class: 'btn btn-secondary' }) : null]);
+  state.failed = true;
+  statusLook();
+  paint($('land-hint'), landHint());
+  box.querySelector('.alert-title').focus({ preventScroll: true });
+  box.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+/** A panel's content from errorView's answer and its actions (the first one waits for the time the relayer asked for). */
+function fillAlert(box, v, acts) {
   box.className = `alert-panel tone-${v.tone}`;
-  const actions = el('div', { class: 'alert-actions' });
-  const act = action ?? actionFor(v, e);
-  if (act) actions.append(act);
-  if (v.tx) actions.append(linkTo(v.tx, { key: 'common.viewTx' }, { class: 'btn btn-secondary' }));
+  const actions = el('div', { class: 'alert-actions' }, acts);
   const wait = v.wait ? p$('p', { class: 'alert-wait' }, { key: 'err.retry', vars: { wait: { wait: v.wait } } }) : null;
   fill(box,
     p$('p', { class: 'alert-title', tabindex: '-1' }, v.headline),
@@ -610,12 +665,7 @@ function showAlert(v, e, { stepNo = 3, action = null } = {}) {
   );
   for (const b of actions.querySelectorAll('.btn')) b.classList.add('btn-wrap');
   box.hidden = false;
-  state.failed = true;
-  statusLook();
-  paint($('land-hint'), landHint());
   if (v.wait) countdown(wait, actions.querySelector('button'), v.wait);
-  box.querySelector('.alert-title').focus({ preventScroll: true });
-  box.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
 /** A rehearsal amount the relayer or the page refused: said under the field, which keeps the focus. */
@@ -657,13 +707,14 @@ function countdown(node, button, sec) {
   }, 1000);
 }
 
+/** A button of a panel. */
+function btn(key, fn, primary = true) {
+  const b = p$('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn btn-secondary' }, key);
+  b.addEventListener('click', fn);
+  return b;
+}
 /** The one action the panel offers (i18n.mjs ERROR_TABLE). */
 function actionFor(v, e) {
-  const btn = (key, fn, primary = true) => {
-    const b = p$('button', { type: 'button', class: primary ? 'btn btn-primary' : 'btn btn-secondary' }, key);
-    b.addEventListener('click', fn);
-    return b;
-  };
   switch (v.action) {
     case 'tryAgain':
     case 'wait':
@@ -685,9 +736,11 @@ function actionFor(v, e) {
     case 'getWallet':
       return linkTo(WALLET_SITE, { key: 'wallet.get' }, { class: 'btn btn-secondary' });
     case 'focusMessage':
-      return btn({ key: 'action.checkMessage' }, () => (setMode('circle'), $('circle-message').focus()));
+      return btn({ key: 'action.checkMessage' }, () => (setMode('circle'), ($('manual-steps').open = true), $('circle-message').focus()));
     case 'copyReattest':
       return btn({ key: 'action.copyReattest' }, (ev) => copyText(v.reattestRequest, ev.currentTarget));
+    case 'burnYourself':
+      return linkTo('#manual-steps', { key: 'practice.yourself' }, { class: 'btn btn-secondary' }); // chrome.mjs opens the fold
     case 'evidence':
       return linkTo('#evidence', { key: 'nav.evidence' }, { class: 'btn btn-secondary' });
     case 'runIt':
@@ -772,16 +825,21 @@ function updateButtons() {
   $('send-rehearsal').disabled = off;
   $('rehearsal-amount').disabled = off;
   for (const input of document.querySelectorAll('.receipt-limits input')) input.disabled = off;
-  $('circle-land').disabled = off;
+  // with the demo's own transfer on offer, step 3 opens once there is a message to land (as the rehearsal's does)
+  $('circle-land').disabled = off || (practiceOn() && !circleFilled());
   $('new-key').disabled = state.busy;
   $('use-wallet').disabled = state.busy || state.connecting;
   $('send-rehearsal').className = m?.instance === 'rehearsal' && !m.refused ? 'btn btn-secondary' : 'btn btn-primary';
   paint($('land-hint'), landHint());
+  // step 3's first part, for an address that has an account and lacks this token's trustline: no account is opened
+  const has = state.account?.exists ? state.account.instances?.[state.mode] : null;
+  paint($('chip-account'), has?.landingNeeded ? { key: 'how.short1.has', vars: { xlm: `${fmt7(BigInt(has.quoteAdvance), 0)} XLM` } } : { key: 'how.short1' });
   // while a landing runs: the glossary chips and the empty result step make room for the progress, and the
   // status line stays quiet (the progress announces each phase once)
   $('try-panel').toggleAttribute('data-busy', landing);
   $('status').setAttribute('aria-live', landing ? 'off' : 'polite');
   if (!landing && clock) stopClock();
+  drawPractice();
   drawSteps();
   if (state.focusAfter && !state.busy) {
     const land = $(state.mode === 'circle' ? 'circle-land' : 'land');
@@ -800,8 +858,9 @@ function landHint() {
   if (state.stopped) return state.stopped;
   if (state.failed && !$('alert').hidden && $('alert').closest('#step-3')) return { key: 'land.hintFailed' };
   if (state.mode === 'circle') {
-    if (state.message?.instance === 'circle') return null;
-    return $('circle-message').value.trim() && $('circle-attestation').value.trim() ? null : { key: 'circle.hintPaste' };
+    if (circleFilled() || (!practiceOn() && state.message?.instance === 'circle')) return null;
+    if (practiceUnderWay() && !state.practice.error) return { key: 'practice.hintWait' };
+    return { key: practiceOn() && practiceOfferNow() === 'send' ? 'practice.hintFirst' : 'circle.hintPaste' };
   }
   const inst = state.account?.instances?.rehearsal;
   if (inst && !inst.landingNeeded) return { key: 'land.hintNotNeeded' };
@@ -811,14 +870,16 @@ function landHint() {
   return { key: 'rehearsal.ready' };
 }
 
+/** Whether the Circle tab's two fields hold something to land (pasted, or filled in by the page). */
+const circleFilled = () => !!($('circle-message').value.trim() && $('circle-attestation').value.trim());
+
 function drawSteps() {
   const circle = state.mode === 'circle';
   const inst = state.account?.instances?.[circle ? 'circle' : 'rehearsal'];
-  const pasted = $('circle-message').value.trim() && $('circle-attestation').value.trim();
   const states = stepStates({
     accountKnown: !!state.account,
     notNeeded: !!inst && !inst.landingNeeded && !state.landed,
-    hasMessage: circle ? !!pasted || state.message?.instance === 'circle' : state.message?.instance === 'rehearsal',
+    hasMessage: circle ? circleFilled() || state.message?.instance === 'circle' : state.message?.instance === 'rehearsal',
     landing: state.busy && state.inLanding,
     failed: state.failed,
     landed: !!state.landed,
@@ -917,6 +978,7 @@ function setMode(mode, { focus = false } = {}) {
   }
   for (const n of document.querySelectorAll('.mode-only')) n.hidden = n.dataset.only !== mode;
   updateButtons();
+  if (mode === 'circle') refreshPractice();
 }
 
 // ---------------------------------------------------------------- rehearsal
@@ -1323,14 +1385,15 @@ async function showEffects(hash, instance) {
 
 /**
  * One effect read back from Horizon, as descriptors (the relayer's step keys; its English is not shown). `detail` has
- * the exact amount (the Activity column); `brief` the same line in cents, as the result card's summary shows it.
+ * the exact amount (the Activity column); `brief` the same line in cents, for the result card, except what was
+ * delivered: exact there too, since cents would say 1.00 for the 0.99987 that arrived.
  */
 function effectView(st, instance, recipient) {
   const code = st.asset && st.asset !== 'XLM' ? st.asset : assetCode(PINNED.instances[instance].asset);
   const issuer = PINNED.instances[instance].asset.split(':')[1] ?? '';
   const exact = st.amount ? `${fmtAmount(st.amount, st.asset === 'XLM' ? 0 : 2)} ${st.asset}` : '';
   const cents = st.amount ? (st.asset === 'XLM' ? exact : `${cents7(stroops(st.amount))} ${st.asset}`) : '';
-  const target = () => (st.key === 'fee' ? link(explorer('account', instanceRelayer(PINNED, instance)), i18n.t('fx.linkRelayer')) : el('a', { class: 'id', href: explorer('account', recipient), target: '_blank', rel: 'noopener noreferrer' }, short(recipient, 4)));
+  const target = () => (st.key === 'fee' ? linkTo(explorer('account', instanceRelayer(PINNED, instance)), { key: 'fx.linkRelayer' }) : el('a', { class: 'id', href: explorer('account', recipient), target: '_blank', rel: 'noopener noreferrer' }, short(recipient, 4)));
   let title;
   let detailOf;
   switch (st.key) {
@@ -1349,7 +1412,7 @@ function effectView(st, instance, recipient) {
       break;
     case 'credited':
       title = { key: 'fx.credited.title', vars: { asset: code } };
-      detailOf = (amount) => (st.done ? { key: 'fx.credited.detail', vars: { amount } } : { key: 'fx.credited.none', vars: { asset: code } });
+      detailOf = () => (st.done ? { key: 'fx.credited.detail', vars: { amount: exact } } : { key: 'fx.credited.none', vars: { asset: code } });
       break;
     case 'fee':
       title = { key: 'fx.fee.title' };
@@ -1365,8 +1428,8 @@ function effectView(st, instance, recipient) {
 
 /**
  * Step 4: the result card. It leads with what the visitor now has (two decimals, rounded down), then the receipt
- * lines with exact amounts (in the past tense: "Arrived"), what the one transaction did (two decimals; exact in the
- * Activity column), and where to go next.
+ * lines with exact amounts (in the past tense: "Arrived"), what the one transaction did (effectView's `brief`), and
+ * where to go next.
  */
 function drawResult(items) {
   const L = state.landed;
@@ -1402,16 +1465,22 @@ function drawResult(items) {
           sumNote(said?.rent),
         )
       : null;
-  const startOver = p$('button', { type: 'button', class: 'btn btn-primary' }, { key: 'result.startOver' });
-  startOver.addEventListener('click', askNewKey);
+  // after a rehearsal the real thing is one click away while the demo's wallet can send it, or has: then it comes first
+  // (this address has an account now but no USDC trustline, so it can still receive it)
+  const real = inst === 'rehearsal' && (practiceUnderWay() || (!state.practice?.landed && practiceOn() && practiceOfferNow() === 'send'));
+  const startOver = btn({ key: 'result.startOver' }, askNewKey, !real);
   const next = [startOver, linkTo('#evidence', { key: 'result.seeCircle' }, { class: 'btn btn-secondary' })];
   if (inst === 'rehearsal') {
-    const b = p$('button', { type: 'button', class: 'btn btn-ghost' }, { key: 'result.tryCircle' });
+    const b = p$('button', { type: 'button', class: real ? 'btn btn-primary' : 'btn btn-ghost' }, { key: 'result.tryCircle' });
     b.addEventListener('click', () => {
-      setMode('circle');
+      // this button goes away with the rehearsal's result: the focus moves to the tab, or to what there is to press or follow
+      setMode('circle', { focus: true });
+      if (state.practice?.message && !state.practice.taken && !$('circle-land').disabled) return toStep3();
       $('step-2').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      ['practice-send', 'practice-steps', 'practice-title'].map($).find((n) => !n.disabled && !n.closest('[hidden]'))?.focus({ preventScroll: true });
     });
-    next.push(b);
+    if (real) next.unshift(b);
+    else next.push(b);
   }
   fill(card,
     el(
@@ -1473,8 +1542,401 @@ function landCircle() {
   showMessage(state.message);
   resetTimeline();
   const fast = parsed.expirationBlock !== 0n ? { key: 'tl.circle.fast', vars: { ledger: String(parsed.expirationBlock) } } : null;
-  step({ key: 'tl.circle.title' }, [{ key: 'tl.circle.detail', vars: { amount: `${fmt7(parsed.arrival7)} USDC`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } } }, fast], 'ok');
+  const ours = !!state.practice?.message && state.practice.message === state.message.messageHex;
+  step({ key: ours ? 'practice.received' : 'tl.circle.title' }, [{ key: 'tl.circle.detail', vars: { amount: `${fmt7(parsed.arrival7)} USDC`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } } }, fast], 'ok');
   startWithLimits(state.message);
+}
+
+// ---------------------------------------------------------------- a Circle transfer from the demo's own wallet (practice)
+// POST /api/practice burns 1 test USDC on Base Sepolia for this address (its account need not exist); the page then looks
+// how far it is until Circle has signed it, fills in the two fields below and leaves the rest to the Circle flow. The
+// answer is checked like a pasted one (circleMessageFor): addressed to this tab's address, through the pinned forwarder.
+//
+// The page never asks for a second burn by itself: once it has a hash it only looks at that burn, and it asks again
+// without one only when the answer was lost (practiceRetry), for the same address, which gets the burn it already has.
+// The hash is kept in this tab next to its key, so a reload goes on with the same burn.
+
+const burnStore = (address) => `landing.practice.${address}`;
+function saveBurn(address, burnTx) {
+  if (burnTx) sessionStorage.setItem(burnStore(address), burnTx);
+  else sessionStorage.removeItem(burnStore(address));
+}
+/** The burn this tab still waits to land for `address`, or null. */
+function savedBurn(address) {
+  const v = sessionStorage.getItem(burnStore(address));
+  return isTxHash(v) ? v : null;
+}
+
+/** Whether the relayer has a wallet of its own to send from: then the card is on the page. */
+const practiceOn = () => !!state.config?.practice;
+const practiceOfferNow = () => practiceOffer(state.config?.practice, state.account?.instances?.circle?.landingNeeded);
+/** A burn for the current address that has not landed exists, or may exist (its answer was lost). */
+function practiceUnderWay() {
+  const run = state.practice;
+  if (!run || run.landed) return false;
+  if (!run.error) return true;
+  return run.error.code !== 'BurnFailed' && (!!run.burnTx || practiceRetry(run.error) !== null);
+}
+/**
+ * Closing or reloading the page while a burn is under way asks first: the key it is addressed to lives in this tab, also
+ * while a wallet's address is on the page.
+ */
+const askBeforeLeaving = (e) => {
+  e.preventDefault();
+  e.returnValue = true; // what older browsers go by
+};
+
+const askApi = apiWithin(120_000); // a burn waits for the ones before it, then for a node to take it
+const lookApi = apiWithin(15_000);
+
+/** "Send me 1 real test USDC": also the panel's "Try again". */
+function sendPractice() {
+  if (state.busy || state.stale || state.untrusted || !practiceOn() || (state.practice && !state.practice.error)) return;
+  state.failed = false;
+  state.message = null;
+  state.landed = null;
+  $('message-box').hidden = true;
+  resetLanding();
+  resetTimeline();
+  setStatus('');
+  runPractice();
+  $('practice-steps').focus({ preventScroll: true }); // the button that had it is gone
+}
+
+/**
+ * The page opens on the rehearsal, which always works. When the demo's own wallet can send a real Circle transfer it
+ * moves to that tab instead, once, as the config arrives (until then no transfer can be asked for): never after the
+ * visitor has picked a tab, or while their focus is there.
+ */
+function openOnCircle() {
+  const at = document.activeElement;
+  if (state.tabChosen || $('try-panel').contains(at) || at?.getAttribute('role') === 'tab') return;
+  if (!state.untrusted && !state.stale && practiceOn() && practiceOfferNow() === 'send') setMode('circle');
+}
+
+/**
+ * After a reload, or back at an address this tab had: goes on with the burn it still waits for. Without the demo's
+ * wallet nobody can be asked about it: its hash goes into the manual steps. Says whether there is such a burn.
+ */
+function resumePractice() {
+  const burnTx = !state.practice && !state.untrusted && !state.stale ? savedBurn(state.kp.publicKey()) : null;
+  if (burnTx && practiceOn()) runPractice(burnTx);
+  else if (burnTx) {
+    $('burn-hash').value = burnTx;
+    drawIrisLink();
+  }
+  return !!burnTx;
+}
+
+/** Puts `values` (by field) into the manual steps, unless one of those fields holds something that is not `run`'s. */
+function fillFields(run, values, { replace = false } = {}) {
+  const ids = Object.keys(values);
+  const taken = (v, id) => !!v.trim() && v !== run.filled[id] && v !== values[id];
+  if (!replace && ids.some((id) => taken($(id).value, id))) return false;
+  for (const id of ids) $(id).value = run.filled[id] = values[id];
+  drawIrisLink();
+  return true;
+}
+/** Takes out what `run` filled in; what the visitor typed or pasted stays. */
+function clearFilled(run) {
+  for (const [id, v] of Object.entries(run.filled)) if ($(id).value === v) $(id).value = '';
+  run.filled = {};
+  drawIrisLink();
+}
+
+/** One transfer from the click (or its known burn) to Circle's signature. Ends when the tab changes address. */
+async function runPractice(burnTx = null) {
+  const run = { address: state.kp.publicKey(), burnTx, phase: burnTx ? 'burning' : 'asking', again: false, paused: null, error: null, message: null, attestation: null, filled: {}, taken: false, landed: false };
+  if (state.practice) clearFilled(state.practice); // asked again
+  state.practice = run;
+  try {
+    if (!burnTx) {
+      updateButtons();
+      run.burnTx = await askForBurn(run);
+      // kept even if the tab has another address by now: this one may come back
+      saveBurn(run.address, run.burnTx);
+      if (state.practice !== run) return;
+      run.phase = 'burning';
+    }
+    // in the field of the manual steps too: the burn can always be followed by hand
+    fillFields(run, { 'burn-hash': run.burnTx });
+    await watchBurn(run);
+  } catch (e) {
+    practiceFailed(run, e);
+  }
+}
+/** The end of a transfer that did not work out, whichever round of looks found it. */
+function practiceFailed(run, e) {
+  if (e?.code === 'BurnFailed') saveBurn(run.address, null);
+  if (state.practice !== run) return;
+  if (e?.code === 'BurnFailed') clearFilled(run);
+  run.error = e;
+  drawStopped();
+  if (e?.code === 'NotNeeded') refreshAccount();
+}
+/** Draws a transfer that has stopped moving, for a reason the panel gives: the focus follows, if it was at the card. */
+function drawStopped() {
+  const mine = practiceFocused();
+  updateButtons();
+  if (mine) $('practice-alert').querySelector('.alert-title').focus();
+}
+
+/** The burn's hash; asked again only while the answer keeps getting lost. */
+async function askForBurn(run) {
+  let lost = null;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await askApi('/api/practice', { recipient: run.address });
+      if (isTxHash(r.burnTx)) return r.burnTx;
+      // an answer that broke off is a lost one; anything else is not an answer this page can use
+      throw Object.assign(new Error('no burn in the answer'), { code: Object.keys(r).length ? 'PracticeAnswer' : 'Offline' });
+    } catch (e) {
+      const wait = state.practice === run ? practiceRetry(e, attempt) : null;
+      // a demo without its wallet now cannot say what became of a request whose answer was lost before
+      if (wait === null) throw (e.code === 'PracticeOff' && lost) || e;
+      lost = e;
+      run.again = true;
+      drawPractice();
+      await sleep(wait * 1000);
+      if (state.practice !== run) throw e;
+    }
+  }
+}
+
+/** Failures that say something about the burn itself: anything else (busy, unreachable) is asked again. */
+const BURN_ANSWERS = new Set(['BurnFailed', 'NotFound', 'BadHash', 'PracticeAnswer']);
+
+/** Looks how far the burn is (ui-state practiceWait: every 2 s, then 5 s, for 10 minutes) until Circle has signed it. */
+async function watchBurn(run) {
+  const since = Date.now();
+  // `why`: 'paused' (10 minutes have passed), 'cannotLook' (the demo has no wallet now: it cannot say how far a burn is)
+  const pause = (why) => {
+    run.paused = why;
+    drawStopped();
+  };
+  run.paused = null;
+  updateButtons();
+  for (;;) {
+    let retryAfter = 0;
+    try {
+      const r = await lookApi(`/api/practice/${run.burnTx}`);
+      if (state.practice !== run) return;
+      if (r.status === 'complete') return practiceReady(run, r);
+      if (r.status === 'failed') throw Object.assign(new Error('the burn was reverted on Base Sepolia'), { code: 'BurnFailed' });
+      if (r.status !== run.phase && ['burning', 'attesting'].includes(r.status)) {
+        run.phase = r.status;
+        drawPractice();
+      }
+    } catch (e) {
+      if (state.practice !== run) return;
+      if (BURN_ANSWERS.has(e.code)) throw e;
+      if (e.code === 'PracticeOff') return pause('cannotLook');
+      retryAfter = e.retryAfterSec;
+    }
+    const wait = practiceWait((Date.now() - since) / 1000, retryAfter);
+    if (wait === null) return pause('paused');
+    await sleep(wait * 1000);
+    if (state.practice !== run) return;
+  }
+}
+
+/** Circle has signed it: checked as a pasted message is, then into the fields, and on to step 3. */
+function practiceReady(run, { message, attestation }) {
+  try {
+    run.message = circleMessageFor({ messageHex: message, attestationHex: attestation, recipient: run.address, pinned: PINNED }).messageHex;
+  } catch (e) {
+    throw Object.assign(new Error(e.message), { code: 'PracticeAnswer' });
+  }
+  // landed before this page heard of it (a reload in the middle of the landing): nothing is left to land
+  if (state.account?.instances?.circle?.landingNeeded === false) {
+    run.phase = 'complete';
+    practiceDone(run);
+    updateButtons();
+    return;
+  }
+  const follow = state.mode === 'circle' && !state.busy && practiceFocused() && !document.querySelector('dialog[open]');
+  run.phase = 'complete';
+  run.attestation = attestation;
+  run.taken = !fillFields(run, { 'circle-message': message, 'circle-attestation': attestation });
+  if (run.taken) return drawStopped();
+  updateButtons();
+  if (follow) toStep3();
+}
+/** "Use this transfer instead": the visitor says that what the fields hold may go. */
+function useThisTransfer(run) {
+  if (state.practice !== run || state.busy) return;
+  fillFields(run, { 'circle-message': run.message, 'circle-attestation': run.attestation }, { replace: true });
+  run.taken = false;
+  updateButtons();
+  toStep3();
+}
+function toStep3() {
+  $('circle-land').focus({ preventScroll: true });
+  $('step-3').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** The visitor is at the card or nowhere in particular (not typing somewhere else): the page may move them on. */
+function practiceFocused() {
+  const at = document.activeElement;
+  return state.mode === 'circle' && (!at || at === document.body || $('practice').contains(at));
+}
+
+/** `m` is on the ledger: when it was this transfer, nothing is waiting any more and its fields are done with. */
+function practiceLanded(m) {
+  if (m?.instance !== 'circle') return;
+  const run = state.practice;
+  if (run?.message && m.messageHex === run.message) practiceDone(run);
+  if (!run) saveBurn(state.kp.publicKey(), null); // followed by hand (resumePractice)
+}
+function practiceDone(run) {
+  if (run.landed) return;
+  run.landed = true;
+  saveBurn(run.address, null);
+  clearFilled(run);
+  drawPractice();
+}
+
+/**
+ * What the relayer says about its wallet, read again when the Circle tab opens (at most once a minute, or sooner after a
+ * no) and every minute while the answer is a no and the card is looked at. A relayer that has just started has not read
+ * its wallet yet ('unread'): for the first few looks that is "checking", and the next look comes after 5 s.
+ */
+let practiceRead = Date.now();
+let practiceTimer = 0;
+let unreadLooks = 0;
+const checkingWallet = () => practiceOfferNow() === 'unread' && unreadLooks < 3;
+/** The wallet could not send when it was asked: looked at again like a no of the settings. */
+const refusedForNow = () => ['PracticeEmpty', 'PracticeOff', 'RelayerLow'].includes(state.practice?.error?.code);
+async function refreshPractice() {
+  const known = state.config?.practice;
+  if (!known || state.untrusted || state.stale || Date.now() - practiceRead < (known.available && !refusedForNow() ? 60_000 : 4_000)) return;
+  practiceRead = Date.now();
+  unreadLooks++;
+  try {
+    const { practice } = await lookApi('/api/config');
+    if (practice) state.config.practice = practice;
+    if (practice?.reason !== 'unread') unreadLooks = 0;
+    if (practice?.available && refusedForNow()) state.practice = null;
+  } catch {
+    // what the page knows stays; the next look, or the click itself, says more
+  }
+  updateButtons(); // and with it the next look
+}
+
+/** The card and the fold of the manual steps, from the config, the account and the transfer in progress. */
+function drawPractice() {
+  const card = $('practice');
+  const run = state.practice;
+  const on = practiceOn();
+  $('tab-one-click').hidden = state.config?.practice?.available !== true;
+  if (card.hidden === on) {
+    card.hidden = !on;
+    // the manual steps are the only way without the card, and the other way with it (left open where someone is at them)
+    const fold = $('manual-steps');
+    fold.querySelector('summary').hidden = !on;
+    fold.open = !on || !!$('burn-hash').value.trim() || !!$('circle-message').value.trim();
+  }
+  const empty = $('timeline').querySelector('.empty');
+  if (empty) paint(empty, emptyLine());
+  const keyNeeded = practiceUnderWay() || (!!state.kp && !!savedBurn(loadKey().publicKey()));
+  window[keyNeeded ? 'addEventListener' : 'removeEventListener']('beforeunload', askBeforeLeaving);
+  if (!on) return;
+
+  // before one is asked for: the button, and why not when it cannot
+  const offer = practiceOfferNow();
+  const off = state.stale || state.untrusted;
+  $('practice-ask').hidden = !!run;
+  $('practice-send').disabled = off || state.busy || offer !== 'send';
+  const note = $('practice-note');
+  const said = off ? 'off' : checkingWallet() ? 'checking' : offer;
+  if (note.dataset.said !== said) {
+    note.dataset.said = said;
+    const n = state.config.practice.perHour;
+    const yourself = { node: linkTo('#manual-steps', { key: 'practice.yourself' }) }; // chrome.mjs opens the fold
+    if (off) paint(note, { key: 'land.hintBlocked' });
+    else if (offer === 'send') paint(note, n ? { plural: 'practice.perHour', count: n } : null);
+    else if (offer === 'notNeeded') paint(note, { key: 'land.hintNotNeeded' });
+    else if (said === 'checking') paint(note, { key: 'practice.checking' });
+    else if (offer === 'low') paint(note, { key: 'err.RelayerLow', vars: { instance: { key: 'instance.circle.name' } } }); // a burn of one's own could not land either
+    else paint(note, [{ key: `practice.${offer}` }, yourself]);
+  }
+  clearTimeout(practiceTimer);
+  if (!off && (run ? refusedForNow() : ['low', 'empty', 'limit', 'busy', 'unread'].includes(offer))) {
+    practiceTimer = setTimeout(() => state.mode === 'circle' && refreshPractice(), checkingWallet() ? 5_000 : 60_000);
+  }
+
+  // while it is on its way
+  const failed = run?.error?.code === 'BurnFailed';
+  const steps = $('practice-steps');
+  steps.hidden = !run || (!!run.error && !run.burnTx);
+  if (!steps.hidden) {
+    const lines = practiceLines(failed ? 'failed' : run.phase, !!run.paused || !!run.error);
+    const links = [
+      [burnUrl(run.burnTx), 'practice.viewBurn'],
+      [run.phase === 'complete' ? irisUrl(run.burnTx) : null, 'circle.openIris'],
+      [run.phase === 'complete' && !run.landed && !run.taken ? '#step-3' : null, 'practice.toStep3'],
+    ];
+    [...steps.children].forEach((li, i) => {
+      li.dataset.state = lines[i];
+      paint(li.querySelector('.phase-state'), { key: `phase.state.${lines[i]}` });
+      lineLink(li.querySelector('.practice-line'), ...links[i]);
+    });
+    const done = lines.lastIndexOf('done') + 1;
+    if (Number(steps.dataset.told ?? 0) !== done) {
+      // one line per change, also when two lines tick off at once
+      steps.dataset.told = String(done);
+      paint($('practice-live'), done === 0 ? null : done === 3 ? { key: 'practice.line3' } : [{ key: `practice.line${done}` }, { key: 'phase.state.done' }]);
+    }
+  } else if (steps.dataset.told) {
+    // the lines of the address before, or of a request that ended: a reader does not find them either
+    delete steps.dataset.told;
+    paint($('practice-live'), null);
+  }
+  const keep = $('practice-keep');
+  keep.hidden = !run || !!run.error || run.landed;
+  if (!keep.hidden) paint(keep, [run.again && run.phase === 'asking' ? { key: 'practice.askingAgain' } : null, { key: state.wallet ? 'circle.keepOpenWallet' : 'circle.keepOpen' }]);
+  drawPracticeAlert(run);
+}
+
+/** A line's link, made once: a redraw does not take the focus from it. */
+function lineLink(line, href, key) {
+  const have = line.querySelector('a');
+  if ((have?.getAttribute('href') ?? null) === (href ?? null)) return;
+  have?.remove();
+  if (href) line.append(linkTo(href, { key }, { class: 'practice-link' }));
+}
+
+/**
+ * The panel in the card: why there is no transfer, that the page has stopped looking, or that the fields below hold
+ * something else. Drawn once per reason.
+ */
+let practiceTold = { run: null, why: null };
+function drawPracticeAlert(run) {
+  const box = $('practice-alert');
+  const why = run?.error ?? run?.paused ?? (run?.taken && !run.landed ? 'fieldsTaken' : null);
+  if (practiceTold.run === run && practiceTold.why === why) return;
+  practiceTold = { run, why };
+  if (!why) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  if (!run.error) {
+    const act = why === 'fieldsTaken' ? btn({ key: 'practice.useThis' }, () => useThisTransfer(run)) : btn({ key: 'practice.checkAgain' }, () => watchAgain(run));
+    const byHand = why === 'cannotLook' ? linkTo('#manual-steps', { key: 'practice.byHand' }, { class: 'btn btn-secondary' }) : null;
+    fillAlert(box, { tone: 'safe', headline: { key: `practice.${why}` } }, [act, byHand]);
+    return;
+  }
+  const v = errorView(run.error, { ...errCtx(), practice: true });
+  const own = ['newKey', 'reload', 'burnYourself'].includes(v.action);
+  const yourself = !own && !['BurnFailed', 'RelayerLow'].includes(run.error.code) ? linkTo('#manual-steps', { key: 'practice.yourself' }, { class: 'btn btn-secondary' }) : null;
+  fillAlert(box, v, [own ? actionFor(v, run.error) : btn({ key: 'action.tryAgain' }, sendPractice), yourself]);
+}
+/** "Check again", after the page stopped looking: another ten minutes for the same burn. */
+function watchAgain(run) {
+  if (state.practice !== run || !run.paused) return;
+  $('practice-steps').focus({ preventScroll: true });
+  watchBurn(run).catch((e) => practiceFailed(run, e));
 }
 
 // ---------------------------------------------------------------- Circle helpers (burn hash, pasted answer)
@@ -1587,12 +2049,12 @@ function feeRows(c, english) {
   const limit = (key, n) => (n === undefined || n === null ? null : p$('li', {}, { key: 'common.labelValue', vars: { label: { key }, value: { node: el('strong', { class: 'num' }, count(n)) } } }));
   return [
     p$('dt', {}, { key: 'footer.feeLabel' }),
-    p$('dd', {}, fee),
+    c.practice ? el('dd', {}, p$('p', {}, fee), p$('p', {}, { key: 'practice.feeNote' })) : p$('dd', {}, fee),
     p$('dt', {}, { key: 'footer.limitsLabel' }),
     el(
       'dd',
       {},
-      el('ul', { class: 'limits' }, limit('limits.perVisitor', lim.landingsPerHourPerIp), limit('limits.per48', lim.landingsPerHourPer48), limit('limits.perInstance', lim.landingsPerHourPerInstance), limit('limits.waiting', lim.waitingPerGroup)),
+      el('ul', { class: 'limits' }, limit('limits.perVisitor', lim.landingsPerHourPerIp), limit('limits.per48', lim.landingsPerHourPer48), limit('limits.perInstance', lim.landingsPerHourPerInstance), limit('limits.waiting', lim.waitingPerGroup), limit('limits.practice', c.practice?.perHour)),
       p$('p', { class: 'hint' }, { key: 'limits.note' }),
       el('details', { class: 'more' }, p$('summary', {}, { key: 'footer.relayerWording' }), el('p', { lang: 'en', class: 'src-en' }, english)),
     ),
@@ -1709,6 +2171,7 @@ function wire() {
     if (state.message) startWithLimits(state.message);
   });
   $('circle-land').addEventListener('click', landCircle);
+  $('practice-send').addEventListener('click', sendPractice);
   $('burn-hash').addEventListener('input', drawIrisLink);
   $('iris-json').addEventListener('input', readPastedAnswer);
   for (const id of ['circle-message', 'circle-attestation']) $(id).addEventListener('input', updateButtons);
@@ -1716,12 +2179,16 @@ function wire() {
   // tabs: click, and arrows / Home / End between them
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   for (const tab of tabs) {
-    tab.addEventListener('click', () => setMode(tab.dataset.mode));
+    tab.addEventListener('click', () => {
+      state.tabChosen = true;
+      setMode(tab.dataset.mode);
+    });
     tab.addEventListener('keydown', (e) => {
       const i = tabs.indexOf(tab);
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
       if (to === undefined) return;
       e.preventDefault();
+      state.tabChosen = true;
       const next = tabs[(to + tabs.length) % tabs.length];
       setMode(next.dataset.mode, { focus: true });
     });
@@ -1759,11 +2226,6 @@ function wireExtras() {
       if (e.key === 'Enter') $(state.mode === 'circle' ? 'circle-land' : 'land').click();
     });
   }
-  $('hero-try').addEventListener('click', () => {
-    // straight to the first thing to press: the link itself scrolls to the step (and takes the focus away), then this
-    setMode('rehearsal');
-    setTimeout(() => $('send-rehearsal').focus({ preventScroll: true }), 0);
-  });
   $('use-wallet').addEventListener('click', useWallet);
   $('use-wallet').hidden = false;
 }
@@ -1840,6 +2302,9 @@ async function start() {
   showKey();
   drawDeployment();
   drawConfigHints();
+  drawPractice();
+  if (resumePractice()) setMode('circle'); // reloaded with a burn under way: back to where it is followed
+  else openOnCircle();
   if (!state.untrusted && !state.stale) state.amount.pending = followCosts().catch(() => {}); // never in the way of a rehearsal
   await refreshAccount();
   if (state.untrusted) {

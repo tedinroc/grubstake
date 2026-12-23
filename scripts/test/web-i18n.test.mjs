@@ -155,6 +155,41 @@ test('localizeText: the English the fixed functions write (step titles, statuses
   }
 });
 
+test('localizeText: new terms whose network fee the relayer pays keep every amount in every language, signed without a question or asked about', () => {
+  const at = (networkFeeStroops, { fee7 = '2420000', covered = true, xlmAdvance = '16000000' } = {}) => ({
+    session: `s${networkFeeStroops}`,
+    entryXdr: 'AAAA',
+    terms: { fee7, xlmAdvance, breakdown: { networkFeeStroops: String(networkFeeStroops), ...(covered ? { networkFeeCovered: true } : {}) } },
+  });
+  const was = at(175_000);
+  const lastCheck = { cap: 203_167n, basis: 'measured', source: 'public-rpc', measured: 135_552n, note: 'measured' };
+  const up = (fresh) => page.requoteDecision({ e: Object.assign(new Error('Network costs rose'), { code: 'Requote', ...fresh }), was, requotes: 0, lastCheck, asset: 'USDC' });
+  const said = [
+    up(at(200_000)),
+    up(at(200_000, { fee7: '2400000' })),
+    up(at(200_000, { fee7: '2430000' })),
+    up(at(200_000, { xlmAdvance: '15000000' })),
+    page.lowerDecision({ fresh: at(125_000), was, asset: 'USDC' }),
+    page.requoteOnMeasurement({ e: { ...at(270_458), code: 'Requote' }, fresh: at(125_323), was, lastCheck: { ...lastCheck, cap: 150_000n, measured: 100_323n }, asset: 'USDC' }),
+  ];
+  assert.deepEqual(said.map((d) => d.action), ['sign', 'sign', 'ask', 'ask', 'sign', 'sign']);
+  // the offer to pay it withdrawn: a sentence and a title of their own
+  const withdrawn = up(at(200_000, { covered: false }));
+  assert.deepEqual([withdrawn.action, I.localizeText(withdrawn.text).parts[0].key, I.localizeText(withdrawn.title).parts[0].key], ['refuse', 'requote.notCovered', 'requote.title.refused']);
+  for (const d of said) {
+    assert.match(d.text, /the fee stays 0\.242 USDC|new fee 0\.24(?:3)? USDC, was 0\.242 USDC/);
+    const { matched, parts } = I.localizeText(d.text);
+    assert.ok(matched, `not matched: ${d.text}`);
+    assert.ok(!JSON.stringify(parts).includes('"en"'), `partly English: ${d.text}`);
+    for (const l of I.LOCALES) {
+      const t = I.createT(CATALOGS[l], l);
+      const out = I.flatten(t.describe(parts));
+      for (const n of d.text.match(/\d+(?:\.\d+)? (?:XLM|USDC)/g)) assert.ok(out.replace(/\u00a0/g, ' ').includes(n), `${l}: ${n} missing from "${out}"`);
+      assert.doesNotMatch(out, /\{[a-zA-Z.]+\}/);
+    }
+  }
+});
+
 test('termsRows: the same numbers as the SDK\'s termsLines, in the order a visitor reads them', () => {
   const terms = { asset: 'TESTUSD:G', accountExists: false, arrival7: '50000000', fee7: '2944253', net7: '47055747', xlmAdvance: '16000000', breakdown: { advanceValue7: '1923736', networkFeeStroops: '170640', networkFee7: '20517', margin7: '1000000', marginBps: '200', minFee7: '500000', shortfall7: '0', price: { xlmUsd: '0.1202335', source: 'horizon-mainnet', fetchedAt: '2026-12-20T05:10:00Z' }, networkFeeParts: { basis: 'recent', recentCost: '136512' } } };
   const sdk = page.termsLines(terms, 'TESTUSD', { floor: 100000n });
@@ -205,6 +240,38 @@ test('termsRows: the fee in three parts that add up exactly, and the rent note o
   assert.equal(I.termsRows({ ...terms, accountExists: true, xlmAdvance: '0', fee7: '518000', net7: '999482000', breakdown: { ...b, advanceValue7: '0' } }, 'TESTUSD', { floor: 100000n }).split, null);
 });
 
+test('termsRows: a network fee the relayer pays is 0 for the visitor, with who pays and the real number next to it, in every language', () => {
+  const b = { advanceValue7: '1920000', networkFeeStroops: '49500000', networkFee7: '5940000', networkFeeCovered: true, margin7: '500000', marginBps: '0', minFee7: '500000', shortfall7: '0', price: { xlmUsd: '0.1200000', source: 'horizon-mainnet', fetchedAt: '2026-12-22T09:00:00Z' }, networkFeeParts: { basis: 'recent', recentCost: '39600000' } };
+  const terms = { asset: 'USDC:G', accountExists: false, arrival7: '9998700', fee7: '2420000', net7: '7578700', xlmAdvance: '16000000', breakdown: b };
+  const r = I.termsRows(terms, 'USDC', { floor: 100000n });
+  const sdk = page.termsLines(terms, 'USDC', { floor: 100000n });
+  assert.equal(r.rows.length, sdk.rows.length);
+  assert.deepEqual(r.split, [
+    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.192 USDC' }],
+    [{ key: 'terms.networkFee.covered', vars: undefined }, { amount: '0 USDC' }],
+    [{ key: 'terms.margin', vars: undefined }, { amount: '0.05 USDC' }],
+  ]);
+  assert.equal(BigInt(b.advanceValue7) + BigInt(b.margin7), BigInt(terms.fee7), 'the parts add up without the network fee');
+  assert.deepEqual(r.rent, { key: 'receipt.coveredRent', vars: { xlm: '4.95 XLM' } });
+  for (const l of I.LOCALES) {
+    const t = I.createT(CATALOGS[l], l);
+    const text = (d) => I.flatten(t.describe(d)).replace(/\u00a0/g, ' ');
+    const network = text(r.rows.find(([key]) => key === 'terms.networkFee.covered')[1]);
+    assert.match(network, /(?<![\d.])0(?![\d.])/, l);
+    for (const n of ['4.95 XLM', '0.594 USDC']) assert.ok(network.includes(n), `${l}: ${n} in "${network}"`);
+    assert.doesNotMatch(text(r.rows.find(([key]) => key === 'terms.fee')[1]), new RegExp(text({ key: 'terms.networkFee' }), 'i'), `${l}: the fee is not said to contain it`);
+    assert.ok(text(r.rent).includes('4.95 XLM'), l);
+  }
+  const at = (stroops) => I.termsRows({ ...terms, breakdown: { ...b, networkFeeStroops: String(stroops) } }, 'USDC', { floor: 100000n }).rent;
+  // "about": two decimals from 1 XLM, three below; never 0, and never "unusually high" when it is not
+  assert.deepEqual(at(210_000_041n), { key: 'receipt.coveredRent', vars: { xlm: '21 XLM' } });
+  assert.deepEqual(at(169_360n), { key: 'receipt.covered', vars: { xlm: '0.017 XLM' } });
+  assert.deepEqual(at(900n), { key: 'receipt.covered', vars: { xlm: '0.001 XLM' } });
+  // an address that needs no XLM still sees who pays the network fee
+  const none = I.termsRows({ ...terms, accountExists: true, xlmAdvance: '0', fee7: '500000', net7: '9498700', breakdown: { ...b, advanceValue7: '0' } }, 'USDC', { floor: 100000n });
+  assert.deepEqual(none.split.map(([label]) => label.key), ['terms.networkFee.covered', 'terms.margin']);
+});
+
 test('errors: a missed limit is said with both numbers and leads to its field; an open message is told to land now, or as soon as it can when it cannot; a stop and a timeout differ', () => {
   const receipt = { net7: 997_562_000n, fee7: 2_438_000n, minNet7: 999_000_000n, limit7: 1_000_000n };
   const make = (code, extra) => Object.assign(new Error(code), { code, released: 0, ...extra });
@@ -235,7 +302,7 @@ test('errors: a missed limit is said with both numbers and leads to its field; a
 
 test('errors: every code the relayer, the hosted demo\'s Worker and the SDK raise has a plain explanation, in every language, with nothing left in braces', () => {
   const files = [
-    ...['server.mjs', 'upstream.mjs'].map((f) => join(ROOT, 'apps/relayer', f)),
+    ...['server.mjs', 'upstream.mjs', 'practice.mjs'].map((f) => join(ROOT, 'apps/relayer', f)),
     ...['index.js', 'edge.js'].map((f) => join(ROOT, 'deploy/cloudflare/worker/src', f)),
     ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs', 'wallet-signer.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
   ];
@@ -266,10 +333,13 @@ test('errors: every code the relayer, the hosted demo\'s Worker and the SDK rais
   }
   // every limit the relayer names on a 503 Busy has its own sentence (a draining relayer: 'restarting')
   const limits = new Set();
-  for (const f of ['server.mjs', 'upstream.mjs', 'fair.mjs'].map((x) => join(ROOT, 'apps/relayer', x))) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/HttpError\(503, 'Busy',[^\n]*?limit: '([a-z]+)'/g)) limits.add(m[1]);
+  for (const f of ['server.mjs', 'upstream.mjs', 'fair.mjs', 'practice.mjs'].map((x) => join(ROOT, 'apps/relayer', x))) {
+    const s = readFileSync(f, 'utf8');
+    for (const m of s.matchAll(/HttpError\(503, 'Busy',[^\n]*?limit: '([a-z]+)'/g)) limits.add(m[1]);
+    // practice.mjs: busy(why, sec, limit = 'practice')
+    for (const m of s.matchAll(/\bbusy(?:\(|\s*=\s*\()[^\n]*?, (?:limit = )?'([a-zA-Z]+)'\)/g)) limits.add(m[1]);
   }
-  for (const want of ['restarting', 'pace', 'upstream', 'sessions', 'visitors']) assert.ok(limits.has(want), `${want} in ${[...limits].join(', ')}`);
+  for (const want of ['restarting', 'pace', 'upstream', 'sessions', 'visitors', 'practice', 'gasPrice']) assert.ok(limits.has(want), `${want} in ${[...limits].join(', ')}`);
   for (const l of I.LOCALES) {
     const t = I.createT(CATALOGS[l], l);
     for (const limit of limits) assert.ok(Object.hasOwn(CATALOGS[l], `err.Busy.${limit}`), `${l} err.Busy.${limit}`);
@@ -277,6 +347,58 @@ test('errors: every code the relayer, the hosted demo\'s Worker and the SDK rais
     const v = I.errorView(Object.assign(new Error('x'), { code: 'Busy', limit: 'restarting', retryAfterSec: 30, sent: false }), { t, instance: 'rehearsal', asset: 'TESTUSD' });
     assert.equal(I.flatten(t.describe(v.headline)), CATALOGS[l]['err.Busy.restarting']);
     assert.equal(v.tone, 'safe');
+  }
+});
+
+test('errors: every answer POST and GET /api/practice can give is said for that request, in every language: nothing was burned, or what to do about the burn', () => {
+  const POST = [
+    ['PracticeOff', { status: 503 }],
+    ['PracticeEmpty', { status: 503, retryAfterSec: 600 }],
+    ['Busy', { status: 503, limit: 'practice', retryAfterSec: 20 }],
+    ['Busy', { status: 503, limit: 'gasPrice', retryAfterSec: 60 }],
+    ['InvalidStrkey', { status: 400 }],
+    ['Upstream', { status: 502 }],
+  ];
+  const others = [
+    ['Busy', { status: 503, limit: 'restarting', retryAfterSec: 30 }],
+    ['Busy', { status: 503, limit: 'upstream', upstream: 'iris', retryAfterSec: 5 }],
+    ['Busy', { status: 503, limit: 'upstream', upstream: 'horizon', retryAfterSec: 5 }],
+    ...['practice', 'practice48', 'practice:hour', 'practice:day'].map((bucket) => ['RateLimited', { status: 429, bucket, retryAfterSec: 900 }]),
+    ['BadRequest', { status: 400 }],
+    ['BadHash', { status: 400 }],
+    ['NotNeeded', { status: 409 }],
+    ['NotFound', { status: 404 }],
+    ['Offline', {}],
+    ['RelayerUnavailable', { status: 502 }],
+    ['Starting', { status: 503, retryAfterSec: 5 }],
+    ['BurnFailed', {}],
+    ['PracticeAnswer', {}],
+  ];
+  const nothing = { en: /Nothing was burned/, 'zh-TW': /沒有銷毀任何東西/, 'zh-CN': /没有销毁任何东西/, es: /No se quemó nada/, 'pt-BR': /Nada foi queimado/ };
+  for (const l of I.LOCALES) {
+    const t = I.createT(CATALOGS[l], l);
+    const said = new Map();
+    const headline = ([code, extra]) => {
+      const v = I.errorView(Object.assign(new Error('the relayer\'s English'), { code, ...extra }), { t, practice: true, instance: 'circle', asset: 'USDC' });
+      const text = I.flatten(t.describe(v.headline));
+      const name = [code, extra.limit ?? extra.bucket ?? '', extra.upstream ?? ''].join(' ');
+      assert.doesNotMatch(text, /\{[a-zA-Z.]+\}|the relayer's English|\bland(?:ing)?\b.*network fee/, `${l} ${name}: ${text}`);
+      assert.equal(v.tone, 'safe', `${name}: nobody's funds are in question`);
+      if (/^(?:Practice|BurnFailed|Busy (?:practice|gasPrice)|Upstream|Offline|RelayerUnavailable|NotFound|InvalidStrkey)/.test(name)) assert.equal(v.funds, null, `${name}: the sentence says it already`);
+      said.set(name, text);
+      return text;
+    };
+    for (const e of POST) assert.match(headline(e), nothing[l], `${l} ${e[0]}`);
+    for (const e of others) headline(e);
+    // a network's own share (/48) reads like the address's; every other answer has its own words
+    assert.equal(said.get('RateLimited practice48 '), said.get('RateLimited practice '));
+    assert.equal(said.get('Offline  '), said.get('RelayerUnavailable  '));
+    assert.equal(new Set(said.values()).size, said.size - 2 - (said.get('BadRequest  ') === said.get('BadHash  ') ? 1 : 0), `${l}: ${[...said].map((x) => x.join(': ')).join('\n')}`);
+    assert.match(said.get('Busy upstream iris'), /Circle/);
+    if (l !== 'en') continue;
+    // a node that was reached and refused the burn answers Upstream too; a restarted relayer finds only a recent burn
+    assert.match(said.get('Upstream  '), /did not answer, or did not accept the request/);
+    assert.match(said.get('Offline  '), /made to this address moments ago is picked up, not repeated/);
   }
 });
 

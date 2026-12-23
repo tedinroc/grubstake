@@ -29,6 +29,10 @@ export const rpcFor = (network) => RPC_BY_NETWORK[networkName(network)] ?? null;
 
 /** How long one RPC call may take before the page treats the RPC as unreachable (this link: 1-8 s). */
 export const RPC_TIMEOUT_MS = 20_000;
+/** A lost connection is tried once more after this pause: every call here only reads. */
+export const RPC_RETRY_MS = 500;
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The public RPC could not be asked: the request got no answer (a network failure or a timeout), or,
@@ -69,21 +73,28 @@ export class LandingWouldFail extends Error {
 }
 
 /**
- * One JSON-RPC call. No answer at all (a network failure, a timeout, no RPC pinned) is RpcUnreachable;
- * an answer without a result (an HTTP error status, not JSON, a JSON-RPC error) is RpcRefused.
+ * One JSON-RPC call. No answer at all (a network failure twice in a row, a timeout, no RPC pinned) is
+ * RpcUnreachable; an answer without a result (an HTTP error status, not JSON, a JSON-RPC error) is RpcRefused.
+ * `timeoutMs` covers both tries.
  */
-export async function rpcCall({ rpcUrl, method, params, fetchImpl = globalThis.fetch, timeoutMs = RPC_TIMEOUT_MS }) {
+export async function rpcCall({ rpcUrl, method, params, fetchImpl = globalThis.fetch, timeoutMs = RPC_TIMEOUT_MS, retryMs = RPC_RETRY_MS }) {
   if (!rpcUrl) throw new RpcUnreachable('no public RPC is pinned for this network');
+  const init = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) }),
+    signal: AbortSignal.timeout(timeoutMs),
+  };
   let res;
-  try {
-    res = await fetchImpl(rpcUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (e) {
-    throw new RpcUnreachable(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : e?.message ?? String(e));
+  for (let tries = 1; ; tries++) {
+    try {
+      res = await fetchImpl(rpcUrl, init);
+      break;
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new RpcUnreachable('timeout');
+      if (tries > 1) throw new RpcUnreachable(e?.message ?? String(e));
+      await pause(retryMs);
+    }
   }
   if (!res.ok) throw new RpcRefused(`the RPC answered ${res.status}`, { status: res.status });
   let body;
@@ -100,15 +111,20 @@ export async function rpcCall({ rpcUrl, method, params, fetchImpl = globalThis.f
 
 /**
  * The public RPC's latest ledger (getHealth: a small answer). Any failure here is RpcUnreachable: the
- * request carries nothing from the relayer, so an error answer only says the RPC is not usable now.
+ * request carries nothing from the relayer, so an error answer only says the RPC is not usable now. It is
+ * asked once more after an error answer too.
  */
-export async function publicLatestLedger({ rpcUrl, fetchImpl, timeoutMs }) {
+export async function publicLatestLedger({ rpcUrl, fetchImpl, timeoutMs, retryMs = RPC_RETRY_MS }) {
   let r;
-  try {
-    r = await rpcCall({ rpcUrl, method: 'getHealth', fetchImpl, timeoutMs });
-  } catch (e) {
-    if (e instanceof RpcRefused) throw new RpcUnreachable(e.message, { status: e.status });
-    throw e;
+  for (let tries = 1; ; tries++) {
+    try {
+      r = await rpcCall({ rpcUrl, method: 'getHealth', fetchImpl, timeoutMs, retryMs });
+      break;
+    } catch (e) {
+      if (!(e instanceof RpcRefused)) throw e;
+      if (tries > 1) throw new RpcUnreachable(e.message, { status: e.status });
+      await pause(retryMs);
+    }
   }
   if (!Number.isSafeInteger(r.latestLedger) || r.latestLedger <= 0) throw new RpcUnreachable('the RPC reported no latest ledger');
   return r.latestLedger;

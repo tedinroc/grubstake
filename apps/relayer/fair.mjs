@@ -335,9 +335,14 @@ export class RateLimiter {
     for (const v of this.hits.values()) n += v.length;
     return n;
   }
-  /** Looks at up to `budget` keys (continuing where the last call stopped) and drops what is older than maxWindowMs. */
+  /**
+   * Looks at up to `budget` keys (continuing where the last call stopped) and drops what is older than maxWindowMs:
+   * a number, or a function of the key (`bucket|key`) when one bucket's window is longer than the others' (so a
+   * day's limit does not keep every visitor's hourly counters for a day).
+   */
   pruneSome(maxWindowMs, budget = 32) {
     const t = this.now();
+    const windowOf = typeof maxWindowMs === 'function' ? maxWindowMs : () => maxWindowMs;
     for (let i = 0; i < budget && this.hits.size; i++) {
       this.cursor ??= this.hits.entries();
       const n = this.cursor.next();
@@ -346,8 +351,9 @@ export class RateLimiter {
         continue;
       }
       const [k, v] = n.value;
+      const windowMs = windowOf(k);
       let j = 0;
-      while (j < v.length && v[j] <= t - maxWindowMs) j++;
+      while (j < v.length && v[j] <= t - windowMs) j++;
       if (j === v.length) this.hits.delete(k);
       else if (j) v.splice(0, j);
     }

@@ -24,6 +24,14 @@ visitor ──https──> Pages project (functions/[[path]].js)
   when it starts. The relayer drops them from `process.env` once read, never logs them, and
   refuses to start when a key is given both this way and as a `*_FILE`; the container's start
   environment still holds them, readable only from inside the container.
+- A third key is optional: `PRACTICE_EVM_SECRET`, the demo's own Base Sepolia wallet (testnet only,
+  made for this and nothing else; [docs/hosting.md](../../docs/hosting.md#the-practice-wallet) says
+  how to make, fund and approve it). With it a visitor can ask for a real Circle transfer of 1 test
+  USDC in one click, and the relayer pays that landing's network fee. It is handled like the other
+  two. When the Worker secret is not set, `containerEnv` passes nothing, the relayer's
+  `/api/config` says `practice: null` and the page shows only the steps for a visitor's own burn.
+  With it the container also calls three public Base Sepolia RPC nodes and Circle's sandbox
+  attestation API.
 - The container has no inbound network path except through its Durable Object, and the Worker
   has no route, `workers.dev` address or preview URL, so the only way in is the Pages project.
   That is why the relayer can trust exactly one `X-Forwarded-For` entry. The Worker sets
@@ -58,8 +66,9 @@ visitor ──https──> Pages project (functions/[[path]].js)
   it forwards anything. Until then a visitor gets 503 `Starting`: JSON on `/api/*`, elsewhere a
   short page in the visitor's language (the page's own `err.Starting` text) that reloads itself.
 - On SIGTERM (`/__ops/restart`, or Cloudflare stopping the container) the relayer drains: it
-  refuses new prepares, submissions and re-quotes with 503 `Busy`/`restarting` (nothing signed or
-  sent), lets landings it already took finish for at most 90 s, then exits. A landing still
+  refuses new prepares, submissions, re-quotes and practice transfers with 503 `Busy`/`restarting`
+  (nothing signed or sent), lets landings it already took and a practice burn being sent finish for
+  at most 90 s, then exits. A landing still
   waiting after that, or one cut off by a crash, loses its answer (its transaction may or may not
   have been sent). On a plain Docker host use `docker stop -t 100`: Docker kills after 10 s by
   default.
@@ -91,6 +100,7 @@ npx wrangler@4 deploy                                    # builds the image from
 npx wrangler@4 secret put RELAYER_SECRET < <circle-instance key file>
 npx wrangler@4 secret put REHEARSAL_RELAYER_SECRET < <rehearsal-instance key file>
 npx wrangler@4 secret put OPS_TOKEN < <file with 64 random hex characters>
+npx wrangler@4 secret put PRACTICE_EVM_SECRET < <practice wallet key file>   # optional: the one-click Circle transfer
 cd ../pages
 npx wrangler@3 pages project create <project> --production-branch main
 npx wrangler@3 pages deploy --project-name <project> --branch main
@@ -104,7 +114,9 @@ the no-link wording shown), `/healthz` (ready, and without the operator's keeper
 `/api/config` names the pinned deployment, caching, that nothing
 outside the page's files is served, with `--ops` that the container runs the pinned relayer and that the
 rehearsal keeper is on and has no failed landing in a row (and a `note keeper:` line with the newest
-landing's age and what the keeper last did), and with `--limits` that the per-visitor API limits count
+landing's age and what the keeper last did), with `--practice` that the demo's own Base Sepolia
+wallet can send a visitor test USDC right now (`practice.available` in `/api/config`; the check only
+reads and never asks for a burn), and with `--limits` that the per-visitor API limits count
 the address Cloudflare saw.
 
 Operator endpoints, with `Authorization: Bearer <OPS_TOKEN>` (for anyone else the request goes on to

@@ -147,12 +147,14 @@ test('main: fresh -> Friendbot, one relayer account per instance with the trustl
     return { url: `http://${env.HOST}:${env.PORT}/`, close: async () => {} };
   };
   const logs = [];
-  const shellEnv = { TRUST_PROXY: '1', XLM_USD: '0.12', RELAYER_SECRET: 'S-exported-in-the-shell', REHEARSAL_RELAYER_SECRET: 'S-another' };
+  const shellEnv = { TRUST_PROXY: '1', XLM_USD: '0.12', RELAYER_SECRET: 'S-exported-in-the-shell', REHEARSAL_RELAYER_SECRET: 'S-another', PRACTICE_EVM_SECRET: 'S-practice' };
   const out = await main({ env: shellEnv, root, fetchImpl: net.fetchImpl, server: rpc, start, sleep: async () => {}, log: (m) => logs.push(m) });
   // a relayer key exported in the shell: ignored, dropped from the environment, never printed
   assert.deepEqual([shellEnv.RELAYER_SECRET, shellEnv.REHEARSAL_RELAYER_SECRET], [undefined, undefined]);
   assert.deepEqual(logs.filter((l) => /is set in this shell: ignored/.test(l)), ['RELAYER_SECRET is set in this shell: ignored (npm run demo runs on its own keys in .testnet/)', 'REHEARSAL_RELAYER_SECRET is set in this shell: ignored (npm run demo runs on its own keys in .testnet/)']);
-  assert.doesNotMatch(logs.join('\n'), /S-exported|S-another/);
+  assert.doesNotMatch(logs.join('\n'), /S-exported|S-another|S-practice/);
+  // a practice wallet's key is passed to the relayer (which clears its copy once read) and stays nowhere else
+  assert.deepEqual([shellEnv.PRACTICE_EVM_SECRET, started[0].env.PRACTICE_EVM_SECRET], [undefined, 'S-practice']);
   const files = demoFiles(root);
   const { circle, rehearsal } = out.accounts;
   assert.notEqual(circle.address, rehearsal.address);

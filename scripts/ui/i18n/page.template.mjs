@@ -89,6 +89,8 @@ export function render(EN) {
     .join('');
   const stepHead = (i, key, extra = '') => `<header class="step-head"><span class="step-num" aria-hidden="true"><span class="num">${i}</span>${ICON.check}</span><div class="step-titles"><p class="step-of" id="step-${i}-of"></p>${t('h3', key, `id="step-${i}-title" class="step-title"`)}</div><span class="step-badge" id="step-${i}-badge" hidden></span>${extra}</header>`;
   const PHASES = [1, 2, 3, 4].map((i) => `<li class="phase" data-phase="${i}" data-state="todo"><span class="phase-dot" aria-hidden="true">${ICON.check}</span>${t('span', `phase.${i}`, 'class="phase-name"')}<span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></li>`).join('');
+  // the demo's own Circle transfer (app.js practice): three lines that tick off, the first two with a link once there is one
+  const PRACTICE_LINES = [1, 2, 3].map((i) => `<li class="phase" data-line="${i}" data-state="todo"><span class="phase-dot" aria-hidden="true">${ICON.check}</span><span class="practice-line">${t('span', `practice.line${i}`, 'class="phase-name"')} <span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></span></li>`).join('\n                    ');
 
   const cell = (col, html, cls = '') => `<td role="cell"${cls ? ` class="${cls}"` : ''} ${a({ 'data-label': col })}>${html}</td>`;
   const rowHead = (html) => `<th scope="row" role="rowheader">${html}</th>`;
@@ -185,7 +187,7 @@ export function render(EN) {
           ${t('p', 'hero.plain', 'class="hero-plain"')}
           ${t('p', 'hero.lede', 'class="lede"')}
           <div class="hero-cta">
-            <a id="hero-try" class="btn btn-primary btn-lg" href="#step-2">${t('span', 'hero.try')}${ICON.arrow}</a>
+            <a id="hero-try" class="btn btn-primary btn-lg" href="#try">${t('span', 'hero.try')}${ICON.arrow}</a>
             ${t('a', 'nav.evidence', 'class="btn btn-secondary btn-lg" href="#evidence"')}
             <!-- set at publish -->${ext('REPO_URL/blob/main/packages/sdk/README.md', 'hero.wallets', 'class="text-link" data-publish="ready" hidden')}
           </div>
@@ -224,12 +226,13 @@ export function render(EN) {
       <div class="container">
         <header class="section-head">
           ${t('h2', 'try.title', 'id="try-title" class="section-title"')}
-          ${t('p', 'try.lede', 'class="section-lede"')}
+          ${t('p', 'try.lede', 'class="section-lede mode-only" data-only="rehearsal"')}
+          <p class="section-lede mode-only" data-only="circle" hidden>${t('span', 'try.ledeCircle')} ${t('a', 'try.toStep2', 'href="#step-2"')}</p>
           ${t('p', 'app.testnetNotice', 'class="notice"')}
         </header>
         <div class="tabs" role="tablist" ${a({ 'aria-label': 'try.tabs' })}>
           <button role="tab" type="button" id="tab-rehearsal" class="tab" data-mode="rehearsal" aria-controls="try-panel" aria-selected="true">${ICON.flask}${t('span', 'try.tab.rehearsal')}</button>
-          <button role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1">${ICON.shield}${t('span', 'try.tab.circle')}</button>
+          <button role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1">${ICON.shield}${t('span', 'try.tab.circle')} ${t('span', 'try.tab.oneClick', 'id="tab-one-click" class="tag tag-ok" hidden')}</button>
         </div>
         <div id="try-panel" class="try-layout" role="tabpanel" aria-labelledby="tab-rehearsal" data-mode="rehearsal">
           <div class="try-main">
@@ -286,6 +289,20 @@ export function render(EN) {
                 </div>
               </div>
               <div class="mode-only" data-only="circle" hidden>
+                <section id="practice" class="practice" aria-labelledby="practice-title" hidden>
+                  ${t('h4', 'practice.title', 'id="practice-title" class="practice-title" tabindex="-1"')}
+                  ${t('p', 'practice.text')}
+                  <div id="practice-ask" class="step-actions">
+                    ${t('button', 'practice.send', 'id="practice-send" class="btn btn-primary btn-wrap" type="button" aria-describedby="practice-note" disabled')}
+                    <p id="practice-note" class="hint"></p>
+                  </div>
+                  <ol id="practice-steps" class="practice-steps" tabindex="-1" aria-labelledby="practice-title" hidden>
+                    ${PRACTICE_LINES}
+                  </ol>
+                  <p id="practice-keep" class="hint" hidden></p>
+                  <p id="practice-live" class="vh" aria-live="polite"></p>
+                  <div id="practice-alert" class="alert-panel" role="alert" hidden></div>
+                </section>
                 <div class="receipt recorded" id="recorded-landing">
                   ${t('h4', 'circle.recTitle', 'class="sub-title"')}
                   ${t('p', 'circle.recNote', 'class="hint"')}
@@ -302,6 +319,8 @@ export function render(EN) {
                   <p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6')}</p>
                   <p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806')}</p>
                 </div>
+                <details id="manual-steps" class="fold manual" open>
+                ${t('summary', 'practice.yourself', 'hidden')}
                 <p class="callout callout-info">${t('span', 'circle.keepOpen', 'id="keep-open"')}</p>
                 ${t('h4', 'circle.needTitle', 'class="sub-title"')}
                 <ul class="checklist">
@@ -375,6 +394,7 @@ export function render(EN) {
                     </details>
                   </li>
                 </ol>
+                </details>
               </div>
               <div id="message-box" class="message" hidden></div>
               <div class="mode-only" data-only="rehearsal">${chips('rehearsal', 'testnet', 'cctp')}</div>
@@ -385,7 +405,7 @@ export function render(EN) {
               ${stepHead(3, 'step3.title')}
               ${t('p', 'step3.body', 'class="step-intro"')}
               <ol class="flow-chips" ${a({ 'aria-label': 'activity.preview' })}>
-                ${[1, 2, 3, 4, 5].map((i) => `<li><span class="mini-num" aria-hidden="true">${i}</span>${i === 4 ? `${t('span', 'how.short4.rehearsal', 'class="mode-only" data-only="rehearsal"')}${t('span', 'how.short4.circle', 'class="mode-only" data-only="circle" hidden')}` : t('span', `how.short${i}`)}</li>`).join('\n                ')}
+                ${[1, 2, 3, 4, 5].map((i) => `<li><span class="mini-num" aria-hidden="true">${i}</span>${i === 4 ? `${t('span', 'how.short4.rehearsal', 'class="mode-only" data-only="rehearsal"')}${t('span', 'how.short4.circle', 'class="mode-only" data-only="circle" hidden')}` : t('span', `how.short${i}`, i === 1 ? 'id="chip-account"' : '')}</li>`).join('\n                ')}
               </ol>
               <p class="hint with-icon">${ICON.shield}${t('span', 'step3.checks')}</p>
               <div class="mode-only" data-only="circle" hidden>${n('p', 'step3.circle', {}, 'class="hint"')}</div>
@@ -690,7 +710,7 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
 
   <dialog id="newkey-dialog" class="dialog" aria-labelledby="newkey-title">
     ${t('h2', 'newkey.title', 'id="newkey-title" class="dialog-title"')}
-    ${t('p', 'newkey.text')}
+    ${t('p', 'newkey.text', 'id="newkey-text"')}
     <div class="dialog-actions">
       ${t('button', 'newkey.keep', 'type="button" class="btn btn-primary" id="newkey-keep" autofocus')}
       ${t('button', 'newkey.make', 'type="button" class="btn btn-secondary" id="newkey-make"')}

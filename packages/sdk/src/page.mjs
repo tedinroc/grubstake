@@ -38,7 +38,7 @@ import {
   quoteAdvance,
   quoteFee,
 } from './quote.mjs';
-import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, instanceRelayer, requireNetReceipt, walletExpect, walletLimits } from './wallet.mjs';
+import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, feeCovered, instanceRelayer, requireNetReceipt, walletExpect, walletLimits } from './wallet.mjs';
 
 // ---------------------------------------------------------------- formatting
 
@@ -485,16 +485,23 @@ export async function remeasureLanding({ m, signed, kp, pinned, rpcFetch = globa
  */
 export function requoteText(e, was, asset) {
   const now = e.terms.breakdown;
-  return `Network costs rose: the network fee is now ${fmt7(now.networkFeeStroops, 0)} XLM (was ${fmt7(was.terms.breakdown.networkFeeStroops, 0)}), so the fee is now ${fmt7(e.terms.fee7)} ${asset} (was ${fmt7(was.terms.fee7)} ${asset}). Nothing was signed or sent by the relayer; sign the new terms to land.`;
+  const next = 'Nothing was signed or sent by the relayer; sign the new terms to land.';
+  if (now.networkFeeCovered === true) return `${coveredText(e, was, asset)} ${next}`;
+  return `Network costs rose: the network fee is now ${fmt7(now.networkFeeStroops, 0)} XLM (was ${fmt7(was.terms.breakdown.networkFeeStroops, 0)}), so the fee is now ${fmt7(e.terms.fee7)} ${asset} (was ${fmt7(was.terms.fee7)} ${asset}). ${next}`;
 }
+
+/** The same for a network fee the relayer pays: the visitor's fee is said beside it, not as its result. */
+const coveredText = (e, was, asset) =>
+  `Network costs rose: the network fee is now ${xlmText(e.terms.breakdown.networkFeeStroops)} (was ${xlmText(was.terms.breakdown.networkFeeStroops)}), which the relayer pays; ${feeWords(BigInt(e.terms.fee7), BigInt(was.terms.fee7), asset)}.`;
 
 /**
  * The title the page gives a re-quote question or refusal: which way the network fee moved, as the
  * decision's text says it. A 409 Requote is the relayer saying the network asks more ("Network costs
  * rose"); a re-quote on this tab's own fresh measurement is lower than the relayer's node asked but may be
- * dearer than what was signed before ("Network costs changed"); a lower re-quote: "Re-quoted lower".
+ * dearer than what was signed before ("Network costs changed"); a lower re-quote: "Re-quoted lower". Terms that
+ * withdraw what the relayer had offered are not about the network: "New terms refused".
  */
-export const REQUOTE_TITLES = Object.freeze({ up: 'Network costs rose', measured: 'Network costs changed', down: 'Re-quoted lower', downRefused: 'Lower quote refused' });
+export const REQUOTE_TITLES = Object.freeze({ up: 'Network costs rose', measured: 'Network costs changed', down: 'Re-quoted lower', downRefused: 'Lower quote refused', refused: 'New terms refused' });
 
 /**
  * What the tab does with the relayer's 409 Requote answer `e`, before asking the visitor anything.
@@ -502,13 +509,18 @@ export const REQUOTE_TITLES = Object.freeze({ up: 'Network costs rose', measured
  * measurement of it, or signForLanding's feeCheck), so it knows whether the new network fee is one it
  * would accept:
  *   { action: 'ask', text, quoted, cap }           the visitor is asked to sign the new terms
+ *   { action: 'sign', text, quoted, was, cap }     the relayer pays the network fee, and for the visitor nothing is
+ *                                                  worse than what was signed before: the same XLM advance for a fee
+ *                                                  no higher. There is nothing to approve, so it is signed again
+ *                                                  without asking; one line says so
  *   { action: 'refuse', code, text, quoted, cap }  nothing is asked: past maxRequotes (TooManyRequotes),
- *                                                  a malformed answer (BadRequote), or a network fee
+ *                                                  a malformed answer or one that no longer pays the network fee
+ *                                                  the relayer had offered to pay (BadRequote), or a network fee
  *                                                  above this tab's own cap (NetworkFeeAboveCheck).
  * A yes still goes through signForLanding again: every check, and a fresh measurement of the new entry.
  */
 export function requoteDecision({ e, was, requotes, lastCheck, asset, maxRequotes = MAX_REQUOTES }) {
-  return { ...requoteDecisionText({ e, was, requotes, lastCheck, asset, maxRequotes }), title: REQUOTE_TITLES.up };
+  return { title: REQUOTE_TITLES.up, ...requoteDecisionText({ e, was, requotes, lastCheck, asset, maxRequotes }) };
 }
 
 function requoteDecisionText({ e, was, requotes, lastCheck, asset, maxRequotes }) {
@@ -516,11 +528,19 @@ function requoteDecisionText({ e, was, requotes, lastCheck, asset, maxRequotes }
     return { action: 'refuse', code: 'TooManyRequotes', text: `Network costs kept rising: the relayer re-quoted ${requotes + 1} times, more than the ${maxRequotes} this tab accepts. Nothing was signed for the new terms; try again in a few minutes.` };
   }
   let quoted;
+  let fee7;
+  let advance;
   try {
     if (!e?.session || !e.entryXdr) throw new Error('no session');
     quoted = BigInt(e.terms.breakdown.networkFeeStroops);
+    fee7 = BigInt(e.terms.fee7);
+    advance = BigInt(e.terms.xlmAdvance);
   } catch {
     return { action: 'refuse', code: 'BadRequote', text: 'The relayer re-quoted without new terms to sign. Nothing was signed for them.' };
+  }
+  const covered = e.terms.breakdown.networkFeeCovered === true;
+  if (!covered && was.terms.breakdown.networkFeeCovered === true) {
+    return { action: 'refuse', code: 'BadRequote', title: REQUOTE_TITLES.refused, text: 'The relayer re-quoted without paying the network fee, which it had offered to pay. Nothing was signed for the new terms.' };
   }
   const cap = BigInt(lastCheck.cap);
   if (quoted > cap) {
@@ -532,9 +552,15 @@ function requoteDecisionText({ e, was, requotes, lastCheck, asset, maxRequotes }
       text: `Network costs rose: the relayer re-quoted the network fee at ${xlmText(quoted)} (was ${xlmText(was.terms.breakdown.networkFeeStroops)}), but ${capBasisWords(lastCheck, ' and accepts up to ')}. Not asking you to sign: nothing was signed for the new terms.`,
     };
   }
+  if (covered && fee7 <= BigInt(was.terms.fee7) && advance === BigInt(was.terms.xlmAdvance)) {
+    return { action: 'sign', quoted, was: BigInt(was.terms.breakdown.networkFeeStroops), cap, text: coveredText(e, was, asset) };
+  }
   const within = capBasisWords(lastCheck, ', so it accepts up to ');
   return { action: 'ask', quoted, cap, text: `${requoteText(e, was, asset)} ${within[0].toUpperCase()}${within.slice(1)}.` };
 }
+
+/** The fee of new terms beside the one signed before, in words: the same fee is not called a new one. */
+const feeWords = (fee7, wasFee7, asset) => (fee7 === wasFee7 ? `the fee stays ${fmt7(fee7)} ${asset}` : `new fee ${fmt7(fee7)} ${asset}, was ${fmt7(wasFee7)} ${asset}`);
 
 /**
  * Where the cap a re-quote is checked against came from, in words, ending in the cap (`join` leads into it):
@@ -584,7 +610,7 @@ function requoteOnMeasurementText({ e, fresh, was, lastCheck, asset }) {
   const wasFee7 = BigInt(was.terms.fee7);
   const wasQuoted = BigInt(was.terms.breakdown.networkFeeStroops);
   const on = `${relayerAsked}; re-quoted on that measurement, the network fee is ${xlmText(quoted)} (was ${xlmText(wasQuoted)})`;
-  if (fee7 <= wasFee7) return { action: 'sign', quoted, was: wasQuoted, cap, text: `${on}; new fee ${fmt7(fee7)} ${asset}, was ${fmt7(wasFee7)} ${asset}.` };
+  if (fee7 <= wasFee7) return { action: 'sign', quoted, was: wasQuoted, cap, text: `${on}; ${feeWords(fee7, wasFee7, asset)}.` };
   return { action: 'ask', quoted, was: wasQuoted, cap, text: `${on}, so the fee is now ${fmt7(fee7)} ${asset} (was ${fmt7(wasFee7)} ${asset}). Nothing was signed or sent by the relayer; sign the new terms to land.` };
 }
 
@@ -638,7 +664,7 @@ function lowerDecisionText({ fresh, was, asset }) {
       text: `Asked for a lower quote, the relayer answered a network fee of ${xlmText(quoted)} (was ${xlmText(wasQuoted)}) and a fee of ${fmt7(fee7)} ${asset} (was ${fmt7(wasFee7)} ${asset}). Nothing was signed for them.`,
     };
   }
-  return { action: 'sign', quoted, was: wasQuoted, text: `The network costs less right now; new fee ${fmt7(fee7)} ${asset}, was ${fmt7(wasFee7)} ${asset}.` };
+  return { action: 'sign', quoted, was: wasQuoted, text: `The network costs less right now; ${feeWords(fee7, wasFee7, asset)}.` };
 }
 
 /**
@@ -689,8 +715,9 @@ export function requoteQuestion(mount) {
  * signed and measured again after lowered(), at most maxDown times per landing.
  * Quoted too low: on a Requote, the tab measures the released entry again (measure), then requoteDecision
  * decides: past maxRequotes or above the cap of that measurement it throws WalletRefusal without asking;
- * otherwise it asks, and signs again only after a yes. A re-measure that gives nothing leaves the cap of the
- * signing measurement (and the question says so).
+ * otherwise it asks, and signs again only after a yes. Where the relayer pays the network fee and nothing else is
+ * worse for the visitor, there is nothing to approve: those terms go through `lowered` instead. A re-measure that
+ * gives nothing leaves the cap of the signing measurement (and the question says so).
  * Measured lower than the relayer's node: when the re-quote is above the cap of the fresh measurement and
  * this landing has not been re-quoted lower yet, the relayer is asked to re-quote the 409's terms on that
  * measurement instead of the tab refusing (requoteOnMeasurement): terms costing no more than those signed
@@ -760,6 +787,13 @@ export async function landWithRequotes({ prep, sign, submit, ask, measure = null
           continue;
         }
       }
+      if (d.action === 'sign') {
+        // the network asks more and the relayer pays it: there is no higher fee to say yes to
+        requotes++;
+        await lowered(d, next);
+        prep = next; // checked again from the start by sign(): every check and a fresh measurement
+        continue;
+      }
       if (d.action !== 'ask') throw new WalletRefusal(d.code, d.text, { quoted: d.quoted, cap: d.cap, requote: true, title: d.title });
       if ((await ask(d, next)) !== true) return { stopped: true, text: d.text, title: d.title, requotes, down, rounds };
       requotes++;
@@ -803,7 +837,8 @@ export function relayerApi({ fetchImpl = globalThis.fetch, base = '' } = {}) {
  *      landing: a first quote over a limit is refused even when a measurement would have brought it under.
  *      When given, reviewFirst must approve the first terms, and a downward revision that is not at least as
  *      good for the recipient (a lower one with nothing else changed goes on without asking again). Upward
- *      revisions still need confirm. Every round uses the same limits and independent checks.
+ *      revisions still need confirm; only one the relayer pays for, with nothing worse for the recipient
+ *      (requoteDecision), is treated like a lower one. Every round uses the same limits and independent checks.
  *   3. landWithRequotes: for each round the price check (priceCheck, checkMarketPrice) and signing with the
  *      tab's own measurement (sign, signForLanding); a quote above that measurement is dropped and re-quoted
  *      lower (POST /api/land/requote, at most maxDown); submit (POST /api/land/submit); on a 409 Requote the
@@ -835,6 +870,8 @@ export const BUSY_RETRY_MAX_SEC = 30;
 // Build the review from the local message, never from the relayer's reported
 // net value. Before showing a price, reconcile the values shown in the receipt.
 // walletExpect independently recalculates the published price before signing.
+// networkFeeCovered (the relayer pays the network fee itself): the network fee is checked as always and stays in
+// the review, but it must not be part of the total.
 export function reviewReceipt(m, prep, instance, limits, policy) {
   const t = prep?.terms;
   const b = t?.breakdown;
@@ -843,11 +880,12 @@ export function reviewReceipt(m, prep, instance, limits, policy) {
     if ((typeof x !== 'bigint' && typeof x !== 'string') || !/^(0|[1-9]\d{0,18})$/.test(String(x))) mismatch();
     return BigInt(x);
   };
+  const covered = feeCovered(b);
   if (!b || t.asset !== instance.asset || prep.recipient !== m.parsed.recipient ||
       prep.contract !== instance.contract || (prep.bind !== undefined && prep.bind !== m.parsed.nonce) ||
       !Number.isSafeInteger(prep.validUntilLedger) || prep.validUntilLedger < 1 ||
       units(t.arrival7) !== m.parsed.arrival7 || units(t.xlmAdvance) !== units(b.xlmAdvance7) ||
-      units(b.advanceValue7) + units(b.networkFee7) + units(b.margin7) !== units(t.fee7)) mismatch();
+      units(b.advanceValue7) + (covered ? 0n : units(b.networkFee7)) + units(b.margin7) !== units(t.fee7)) mismatch();
   const net = requireNetReceipt(m.parsed.arrival7, units(t.fee7), limits);
   if (units(t.net7) !== net.net7 || (b.keep7 !== undefined && units(b.keep7) !== net.net7)) mismatch();
   // A correct total can conceal the wrong breakdown. Price all components
@@ -862,12 +900,13 @@ export function reviewReceipt(m, prep, instance, limits, policy) {
   let q;
   try {
     q = quoteFee({ arrival7: net.arrival7, xlmAdvance7: advance, xlmUsd: b.price.xlmUsd,
-      networkFeeStroops: network, marginBps: bps, minFee7: min });
+      networkFeeStroops: network, marginBps: bps, minFee7: min, networkFeeCovered: covered });
   } catch { mismatch(); }
   if (Object.entries(q.breakdown).some(([k, v]) => units(b[k]) !== v)) mismatch();
   return Object.freeze({ ...net, asset: instance.asset, recipient: m.parsed.recipient,
     nonce: m.parsed.nonce, xlmAdvance7: advance, relayer: instance.relayer, contract: instance.contract,
-    validUntilLedger: prep.validUntilLedger, networkFeeStroops: network, xlmUsd: b.price.xlmUsd, ...q.breakdown });
+    validUntilLedger: prep.validUntilLedger, networkFeeStroops: network, networkFeeCovered: covered,
+    xlmUsd: b.price.xlmUsd, ...q.breakdown });
 }
 
 export async function landFlow({
@@ -1126,13 +1165,13 @@ export function networkFeeBasisText(parts, floor) {
 
 /**
  * The smallest arrival (7 decimals) that leaves the recipient something at the terms' own prices (the XLM
- * advance, the quoted network fee, the XLM price and the margin), computed in the tab; null when the
+ * advance, the quoted network fee unless the relayer pays it, the XLM price and the margin), computed in the tab; null when the
  * terms do not carry what it needs.
  */
 export function neededArrival7(t) {
   const b = t?.breakdown;
   try {
-    return neededArrivalFor({ xlmAdvance7: BigInt(t.xlmAdvance), xlmUsd: b.price.xlmUsd, networkFeeStroops: BigInt(b.networkFeeStroops), marginBps: BigInt(b.marginBps), minFee7: BigInt(b.minFee7) });
+    return neededArrivalFor({ xlmAdvance7: BigInt(t.xlmAdvance), xlmUsd: b.price.xlmUsd, networkFeeStroops: BigInt(b.networkFeeStroops), marginBps: BigInt(b.marginBps), minFee7: BigInt(b.minFee7), networkFeeCovered: feeCovered(b) });
   } catch {
     return null;
   }
@@ -1146,15 +1185,16 @@ export function termsLines(t, asset, { floor }) {
   const b = t.breakdown;
   const xlm = BigInt(t.xlmAdvance);
   const usd = (v) => `${fmt7(v)} ${asset}`;
+  const covered = feeCovered(b);
   const basis = `${networkFeeBasisText(b.networkFeeParts, floor)}; the signed landing is checked against it before the relayer sends it, and re-quoted if the network asks more`;
   const rows = [
     ['Arrives', usd(t.arrival7)],
     xlm > 0n
       ? ['XLM advance', `${fmt7(xlm, 0)} XLM from the relayer, worth ${usd(b.advanceValue7)} at ${fmt7(parsePrice7(b.price.xlmUsd))} USD per XLM`]
       : ['XLM advance', 'none needed: the account already holds enough XLM'],
-    ['Network fee', `${fmt7(b.networkFeeStroops, 0)} XLM quoted, worth ${usd(b.networkFee7)}; ${basis}`],
+    ['Network fee', `${fmt7(b.networkFeeStroops, 0)} XLM quoted, worth ${usd(b.networkFee7)}${covered ? ', paid by the relayer and not part of the fee' : ''}; ${basis}`],
     ['Service fee', `${usd(b.margin7)} (${BigInt(b.marginBps) === 0n ? 'flat' : `${Number(b.marginBps) / 100}% of the arrival, at least ${fmt7(b.minFee7)}`})`],
-    ['Fee', `${usd(t.fee7)} = advance + network fee + service fee`],
+    ['Fee', `${usd(t.fee7)} = advance + ${covered ? '' : 'network fee + '}service fee`],
   ];
   if (BigInt(t.fee7) <= BigInt(t.arrival7)) rows.push(['You keep', `${usd(t.net7)}${xlm > 0n ? ` and the ${fmt7(xlm, 0)} XLM` : ''}`]);
   else {

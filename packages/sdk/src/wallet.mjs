@@ -33,6 +33,17 @@ const big = (v, what) => {
   }
 };
 
+/**
+ * Whether a quote's breakdown says the relayer pays this landing's network fee itself. Only a literal true says so;
+ * absent or false is a landing like any other, and anything else is not a quote (BadQuote).
+ */
+export function feeCovered(breakdown) {
+  const v = breakdown?.networkFeeCovered;
+  if (v === undefined || v === false) return false;
+  if (v !== true) throw new WalletRefusal('BadQuote', 'networkFeeCovered is neither true nor false');
+  return true;
+}
+
 const LIMITS = Object.freeze(['minNet7', 'maxFee7', 'maxFeeBps']);
 /**
  * A wallet's limits on what a landing may cost, as a frozen copy: minNet7 (the least that must be left), maxFee7 (the
@@ -106,7 +117,10 @@ export function assertConfigPinned(config, pinned) {
  *   (quote.mjs quoteNetworkFee with the published multipliers, at a floor no higher than the pinned
  *   network's);
  * - PolicyAbovePublished: a margin above the published one (quote.mjs);
- * - FeeNotPublished: the fee does not follow the published formula at the quoted network fee;
+ * - FeeNotPublished: the fee does not follow the published formula at the quoted network fee. A breakdown that
+ *   says networkFeeCovered (the relayer pays the network fee of this landing itself) must have a fee of exactly
+ *   the advance and the service fee: the flag can only lower a fee, and one that is set while the network fee
+ *   is charged anyway is refused like any other wrong fee. Every check on the network fee itself stays;
  * - ValidTooLong: a signature window longer than maxValidity ledgers past `latestLedger`;
  * - WindowTooShort: a signature that expires within minWindow ledgers of `latestLedger` (or already has);
  * - LedgerUnknown: no `latestLedger` of the wallet's own (absent, NaN, not a positive integer): the
@@ -186,7 +200,7 @@ export function walletExpect({ parsed, prep, pinned, instance, recipient, relaye
     throw new WalletRefusal('PolicyAbovePublished', `the relayer's margin (${bps} bps, at least ${min7}) is above the published one (${DEFAULT_MARGIN_BPS} bps, at least ${DEFAULT_MIN_FEE7})`);
   }
   // The published formula, on the amount this tab read from the message itself.
-  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd: b.price.xlmUsd, networkFeeStroops: n, marginBps: bps, minFee7: min7 });
+  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd: b.price.xlmUsd, networkFeeStroops: n, marginBps: bps, minFee7: min7, networkFeeCovered: feeCovered(b) });
   if (!q.ok || q.fee7 !== fee) {
     throw new WalletRefusal('FeeNotPublished', `the fee ${fee} does not follow the published policy (${q.ok ? q.fee7 : 'refused'})`);
   }

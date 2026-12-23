@@ -42,6 +42,17 @@ fee = ceil(xlmAdvance x price)          what the XLM advance is worth
 - When the fee would exceed the arrival, the landing is refused (`ArrivalTooSmall`, with the least amount that must
   arrive). The fee is never capped.
 
+**When the relayer pays the network fee.** One kind of landing leaves the middle line out: a transfer the relayer burned from
+[its own practice wallet](how-it-works.md#a-real-circle-transfer-in-one-click). Its terms say `networkFeeCovered: true`, and
+
+```
+fee = ceil(xlmAdvance x price) + 0.05
+```
+
+The network fee is still quoted, checked against the page's own measurement and shown, as what the relayer pays. If it rises after
+the quote, the fee stays the same. The page accepts these terms only with exactly this fee, so the flag can only lower
+what a recipient signs. Every other landing pays the fee above.
+
 ### Example
 
 At 0.1111375 USD per XLM and a network fee of 197,879 stroops, read on Stellar testnet on 2026-12-21 at 15:42 UTC,
@@ -94,7 +105,8 @@ it. The parameters are published at `GET /api/config`.
    capped by the simulation estimate. It is lowered to the history ceiling (what a page checking the relayer's
    public landings accepts) when that still covers the ask. It never uses the recent cost, and it keeps the XLM price
    of the terms already signed. The page measures the landing again and asks the recipient to sign the new terms only
-   if they are within 1.5 x that fresh measurement.
+   if they are within 1.5 x that fresh measurement. When the relayer pays the network fee, the recipient's fee stays as
+   it was, so there is nothing to ask: the page makes the same checks, says what changed and signs the new terms.
 
    If they are above it, the page's own node reads the landing lower than the relayer's did. Unless this landing was
    already re-quoted lower, the relayer re-quotes on the fresh measurement as in step 3, and the page signs those
@@ -134,9 +146,9 @@ In [`packages/sdk/src/page.mjs`](../packages/sdk/src/page.mjs) and
   than 5% above it (`PriceAboveMarket`). If the book cannot be read it says the price was not checked.
 - **The network fee.** The page simulates the signed landing on the public testnet RPC. It does not release the
   signature for a quoted network fee above max(floor, ceil(1.5 x measured resource fee) + 100 + 223), or for a landing
-  that would fail (`LandingWouldFail`). Only when that RPC cannot be reached does it fall back: to the same cap on its
-  own earlier measurement of this landing when it has one, otherwise to a cap from the relayer's public landings. It
-  says so, also when it asks about a re-quote.
+  that would fail (`LandingWouldFail`). Only when that RPC cannot be reached (a lost connection is tried once more)
+  does it fall back: to the same cap on its own earlier measurement of this landing when it has one, otherwise to a cap
+  from the relayer's public landings. It says so, also when it asks about a re-quote.
 - **The time.** The signature window must be 6 to 200 ledgers from the latest ledger the page reads itself
   (`WindowTooShort`, `ValidTooLong`).
 

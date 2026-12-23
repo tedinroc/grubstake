@@ -13,6 +13,8 @@ export const HOOK_LEN_OFF = HOOK_OFF + 28;
 export const STRKEY_OFF = HOOK_OFF + 32; // 408
 export const AMOUNT_OFF = HEADER_LEN + 68; // uint256 BE, 6 decimals
 export const MINT_RECIPIENT_OFF = HEADER_LEN + 36;
+/** Who called Circle's depositForBurn on the source chain (32 bytes; an EVM address is left-padded with zeros). */
+export const MESSAGE_SENDER_OFF = HEADER_LEN + 100;
 export const MAX_FEE_OFF = HEADER_LEN + 132;
 export const FEE_EXECUTED_OFF = HEADER_LEN + 164;
 export const EXPIRATION_OFF = HEADER_LEN + 196;
@@ -78,6 +80,8 @@ export function parseMessage(input) {
     mintRecipient: hex(b.subarray(MINT_RECIPIENT_OFF, MINT_RECIPIENT_OFF + 32)),
     /** Gross amount burned (6 decimals). Not what arrives: see arrival7. */
     amount6,
+    /** The burn's messageSender as 32 bytes of hex. Anyone can write one: it means something only once Circle's attestation is checked. */
+    messageSender: hex(b.subarray(MESSAGE_SENDER_OFF, MESSAGE_SENDER_OFF + 32)),
     maxFee6: u256(MAX_FEE_OFF),
     /** Circle's fee on a Fast transfer (6 decimals); 0 on Standard. */
     feeExecuted6,

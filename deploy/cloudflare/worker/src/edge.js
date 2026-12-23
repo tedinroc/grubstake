@@ -66,7 +66,10 @@ export function starting(request, retryAfterSec) {
  */
 export const KEEPER_IDLE_MIN = 150;
 
-/** The container's environment: the two relayer keys (Worker secrets) and fixed settings, nothing else. */
+/**
+ * The container's environment: the two relayer keys (Worker secrets), the practice wallet's key when that secret is set
+ * (without it the relayer runs the same and offers no practice transfers), and fixed settings, nothing else.
+ */
 export function containerEnv(env) {
   for (const k of ['RELAYER_SECRET', 'REHEARSAL_RELAYER_SECRET']) {
     if (typeof env[k] !== 'string' || env[k].length === 0) throw Object.assign(new Error(`the Worker secret ${k} is not set`), { retryAfterSec: 60 });
@@ -74,6 +77,7 @@ export function containerEnv(env) {
   return {
     RELAYER_SECRET: env.RELAYER_SECRET,
     REHEARSAL_RELAYER_SECRET: env.REHEARSAL_RELAYER_SECRET,
+    ...(typeof env.PRACTICE_EVM_SECRET === 'string' && env.PRACTICE_EVM_SECRET.length > 0 ? { PRACTICE_EVM_SECRET: env.PRACTICE_EVM_SECRET } : {}),
     HOST: '0.0.0.0', // the Durable Object reaches the container over its network interface; nothing else can
     PORT: String(PORT),
     TRUST_PROXY: '1',

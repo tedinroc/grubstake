@@ -143,6 +143,7 @@ export class GrubstakeRelayer extends DurableObject {
       }
       const body = await r.json();
       if (body?.price?.source === 'fallback') console.warn('health: the fee uses the fixed fallback XLM price (the mainnet order book could not be read)');
+      if (body?.practice?.available === false) console.warn(`health: no one-click Circle transfers now (${body.practice.reason}; empty: the practice wallet needs test USDC or ETH)`);
     } catch (e) {
       console.error(`health: ${e?.message ?? e}`);
     }

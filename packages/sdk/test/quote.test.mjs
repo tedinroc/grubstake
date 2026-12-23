@@ -381,6 +381,33 @@ test("measuredNetworkFeeCap: max(floor, ceil(the tab's own measured resource fee
   assert.throws(() => measuredNetworkFeeCap({ measuredResourceFee: 1n }), /floor .* is required/);
 });
 
+test('quoteFee with networkFeeCovered: the fee is advance + service fee exactly; the network fee is still computed and shown', () => {
+  for (const networkFeeStroops of [0n, 1n, 150_000n, 200_000n, 62_500_000n, 1_462_500_000n]) {
+    for (const [arrival7, marginBps] of [[10_000_000n, 0n], [1_000_000_000n, 0n], [1_000_000_000n, 200n]]) {
+      const terms = { arrival7, xlmAdvance7: 16_000_000n, xlmUsd: '0.12', networkFeeStroops, marginBps };
+      const paid = quoteFee({ ...terms, networkFeeCovered: true });
+      const usual = quoteFee(terms);
+      assert.deepEqual(paid.breakdown, usual.breakdown);
+      assert.equal(paid.fee7, paid.breakdown.advanceValue7 + paid.breakdown.margin7);
+      assert.equal(usual.fee7, sum(usual));
+      // it only ever lowers the fee, by the network fee and nothing else
+      assert.equal(usual.fee7 - paid.fee7, usual.breakdown.networkFee7);
+      assert.equal(paid.keep7, arrival7 - paid.fee7);
+      assert.deepEqual([paid.ok, paid.coversCost, paid.shortfall7], [true, true, 0n]);
+      assert.deepEqual(quoteFee({ ...terms, networkFeeCovered: false }), usual);
+    }
+  }
+  // too small is still too small: the advance and the service fee must arrive
+  const short = quoteFee({ arrival7: 2_419_999n, xlmUsd: '0.12', ...NEW_ACCOUNT, networkFeeCovered: true });
+  assert.deepEqual([short.ok, short.reason, short.shortfall7], [false, 'ArrivalTooSmall', 1n]);
+  assert.equal(quoteFee({ arrival7: 2_420_000n, xlmUsd: '0.12', ...NEW_ACCOUNT, networkFeeCovered: true }).ok, true);
+  // only a boolean: a string from an answer is not guessed at
+  for (const networkFeeCovered of ['true', 'false', 1, 0, null]) {
+    assert.throws(() => quoteFee({ arrival7: 10_000_000n, xlmUsd: '0.12', ...NEW_ACCOUNT, networkFeeCovered }), TypeError);
+    assert.throws(() => minimumArrival7({ xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n, networkFeeCovered }), TypeError);
+  }
+});
+
 test('minimumArrival7: the least arrival the published formula accepts at these costs, exact at every edge', () => {
   const at = (o) => minimumArrival7({ xlmAdvance7: 16_000_000n, xlmUsd: '0.1200000', networkFeeStroops: 150_000n, ...o });
   // 0.192 + 0.0018 + the flat 0.05 = 0.2438, and one more unit of cost is one more unit of arrival
@@ -400,6 +427,13 @@ test('minimumArrival7: the least arrival the published formula accepts at these 
     }
   }
   assert.equal(minimumArrival7({ xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n }), 500_000n); // only the minimum margin
+  // the network fee paid by the relayer: whatever it is, the advance and the service fee are what must arrive
+  for (const networkFeeStroops of [0n, 150_000n, 3_000_000_000n]) {
+    assert.equal(at({ networkFeeStroops, networkFeeCovered: true }), 2_420_000n);
+    assert.equal(fits(2_420_000n, { networkFeeStroops, networkFeeCovered: true }), true);
+    assert.equal(fits(2_419_999n, { networkFeeStroops, networkFeeCovered: true }), false);
+    assert.equal(neededArrivalFor({ xlmAdvance7: 16_000_000n, xlmUsd: '0.12', networkFeeStroops, networkFeeCovered: true }), 2_420_010n);
+  }
   assert.throws(() => minimumArrival7({ xlmAdvance7: 0n, xlmUsd: '1', networkFeeStroops: 0n, marginBps: 10_000n }), RangeError);
 });
 

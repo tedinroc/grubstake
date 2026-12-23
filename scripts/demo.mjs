@@ -248,6 +248,9 @@ export async function main({
     delete env[k];
     log(`${k} is set in this shell: ignored (npm run demo runs on its own keys in ${name(files.dir)}/)`);
   }
+  // a practice wallet's key (optional; docs/hosting.md) is the relayer's to use: it stays in `rest`, which the relayer
+  // clears once read, and not in this process's own environment
+  delete env.PRACTICE_EVM_SECRET;
   const relayer = await startRelayer({
     env: {
       ...rest,

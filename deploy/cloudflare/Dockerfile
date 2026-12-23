@@ -9,17 +9,19 @@
 # No key is ever in the image or its build context: the context's root .dockerignore (the only one Docker reads
 # when the Dockerfile comes on stdin; the staged copy has the same one) lets in only the files below, and the
 # staged copy holds nothing else. The two relayer keys arrive at start as RELAYER_SECRET and
-# REHEARSAL_RELAYER_SECRET (or as *_FILE paths on other hosts); the relayer drops them from process.env once read
+# REHEARSAL_RELAYER_SECRET, and the practice wallet's testnet key, if there is one, as PRACTICE_EVM_SECRET (or all
+# three as *_FILE paths on other hosts); the relayer drops them from process.env once read
 # (the container's start environment still holds them: readable only from inside the container). SIGTERM drains:
-# landings already taken in finish (at most 90 s), then it exits; give it that long (docker stop -t 100; Docker's
-# default is 10 s).
+# landings already taken in, and a practice burn being sent, finish (at most 90 s), then it exits; give it that long
+# (docker stop -t 100; Docker's default is 10 s).
 # node:22-bookworm-slim, pinned by digest (the multi-platform index as published on 2026-12-19, Node 22.24.0).
 FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-# @stellar/stellar-sdk, @stellar/varial-sdk and their dependencies are plain JavaScript: no install scripts are needed.
+# @stellar/stellar-sdk, @stellar/varial-sdk, @noble/hashes, @noble/secp256k1 and their dependencies are plain JavaScript:
+# no install scripts are needed.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
 # What apps/relayer/server.mjs imports, reads and serves; nothing else.

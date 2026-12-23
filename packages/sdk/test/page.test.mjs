@@ -132,12 +132,13 @@ function entryFor({ contract, token, fee, xlm, bind = NONCE, relayer = RELAYER }
 /**
  * An honest /api/land/prepare answer for message `m` on `instance`, the network fee quoted from a
  * recording simulation of `minResourceFee`, the floor and a recent cost (and ceiling). `entry`
- * overrides the entry's terms (what a hostile relayer would put in the entry to sign).
+ * overrides the entry's terms (what a hostile relayer would put in the entry to sign); `covered`: the relayer pays
+ * the network fee.
  */
-function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 150_000n, recentCost = 0n, recentSource = 'landing', ceiling = null, hint = null, asked = null, xlm = 16_000_000n, session = 'abc', entry = {} } = {}) {
+function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 150_000n, recentCost = 0n, recentSource = 'landing', ceiling = null, hint = null, asked = null, xlm = 16_000_000n, session = 'abc', entry = {}, covered = false } = {}) {
   const inst = PINNED.instances[instance];
   const nf = quoteNetworkFee({ minResourceFee, floor, recentCost, recentSource, ceiling, hint, asked });
-  const q = quoteFee({ arrival7: m.parsed.arrival7, xlmAdvance7: xlm, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n });
+  const q = quoteFee({ arrival7: m.parsed.arrival7, xlmAdvance7: xlm, xlmUsd: '0.1200000', networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n, networkFeeCovered: covered });
   return json({
     session,
     instance,
@@ -163,6 +164,7 @@ function prepFor(m, { instance = m.instance, minResourceFee = 909_249n, floor = 
         networkFeeStroops: nf.networkFeeStroops,
         networkFeeParts: nf.parts,
         networkFee7: q.breakdown.networkFee7,
+        ...(covered ? { networkFeeCovered: true } : {}),
         margin7: q.breakdown.margin7,
         marginBps: 0n,
         minFee7: 500_000n,
@@ -745,6 +747,22 @@ test('termsLines: each line of the quote, with why the network fee is what it is
   assert.equal(neededArrival7({ breakdown: {} }), null);
 });
 
+test('termsLines and neededArrival7 with a network fee the relayer pays: shown with its worth, out of the fee and of what must arrive', () => {
+  const m = circleM();
+  const floor = pinnedNetworkFloor(PINNED);
+  const t = prepFor(m, { covered: true, recentCost: 646_355n }).terms;
+  const rows = Object.fromEntries(termsLines(t, 'USDC', { floor }).rows);
+  assert.match(rows['Network fee'], /^0\.0807944 XLM quoted, worth 0\.0096954 USDC, paid by the relayer and not part of the fee; 1\.25 x the median fee/);
+  assert.equal(rows.Fee, '0.242 USDC = advance + service fee');
+  assert.equal(neededArrival7(t), 2_420_010n);
+  // a refused one: what is missing does not include it either
+  const small = { ...t, arrival7: '1000000', breakdown: { ...t.breakdown, shortfall7: '1420000' } };
+  assert.match(Object.fromEntries(termsLines(small, 'USDC', { floor }).rows).Missing, /needs at least 0\.242001 USDC to arrive$/);
+  // a flag that is not a boolean is never read as "covered"
+  assert.throws(() => termsLines({ ...t, breakdown: { ...t.breakdown, networkFeeCovered: 'true' } }, 'USDC', { floor }), (e) => e.code === 'BadQuote');
+  assert.equal(neededArrival7({ ...t, breakdown: { ...t.breakdown, networkFeeCovered: 'true' } }), null);
+});
+
 test('requoteText: the network fee and the fee, now and before (from the tab\'s own copy of the earlier terms)', () => {
   const m = circleM();
   const was = prepFor(m, { recentCost: 140_000n });
@@ -806,6 +824,122 @@ test('requoteDecision: asks only for a re-quote within the cap of its last measu
   for (const broken of [{ ...within, session: undefined }, { ...within, entryXdr: undefined }, { ...within, terms: { breakdown: {} } }, {}]) {
     assert.deepEqual(requoteDecision({ e: requoteError(broken), was, requotes: 0, lastCheck: measured(MEASURED_CAP), asset: 'USDC' }).code, 'BadRequote');
   }
+});
+
+test('requoteDecision: a re-quote that leaves the fee as it was (the relayer pays the network fee) is signed without asking, with one true line; every bound stays', () => {
+  const m = circleM();
+  const was = prepFor(m, { covered: true, recentCost: 140_000n }); // 175,000
+  const within = prepFor(m, { covered: true, recentCost: 160_000n }); // 200,000
+  assert.equal(within.terms.fee7, was.terms.fee7);
+  const decide = (e, over = {}) => requoteDecision({ e: requoteError(e), was, requotes: 0, lastCheck: measured(MEASURED_CAP), asset: 'USDC', ...over });
+  let d = decide(within);
+  assert.deepEqual([d.action, d.quoted, d.was, d.cap], ['sign', 200_000n, 175_000n, MEASURED_CAP]);
+  assert.equal(d.text, 'Network costs rose: the network fee is now 0.02 XLM (was 0.0175 XLM), which the relayer pays; the fee stays 0.242 USDC.');
+  assert.doesNotMatch(d.text, /higher|so the fee is now|sign the new terms/);
+  // the tab's cap and the number of re-quotes hold all the same: what is signed may cost the relayer no more than measured
+  d = decide(prepFor(m, { covered: true, recentCost: 170_000n }));
+  assert.deepEqual([d.action, d.code], ['refuse', 'NetworkFeeAboveCheck']);
+  assert.deepEqual([decide(within, { requotes: MAX_REQUOTES }).code, decide({ ...within, entryXdr: undefined }).code], ['TooManyRequotes', 'BadRequote']);
+  assert.equal(decide({ ...within, terms: { ...within.terms, fee7: 'x' } }).code, 'BadRequote');
+  d = decide({ ...within, terms: { ...within.terms, fee7: '2400000' } });
+  assert.equal(d.action, 'sign');
+  assert.match(d.text, /, which the relayer pays; new fee 0\.24 USDC, was 0\.242 USDC\.$/);
+  // a higher fee is asked about, and not said to be the network fee's doing: the relayer pays that
+  d = decide({ ...within, terms: { ...within.terms, fee7: '2420100' } });
+  assert.deepEqual([d.action, d.title], ['ask', REQUOTE_TITLES.up]);
+  assert.equal(d.text, 'Network costs rose: the network fee is now 0.02 XLM (was 0.0175 XLM), which the relayer pays; new fee 0.24201 USDC, was 0.242 USDC. Nothing was signed or sent by the relayer; sign the new terms to land. This tab measured the landing at 0.0135552 XLM, so it accepts up to 0.0203167 XLM.');
+  // so is any other XLM advance, whatever the fee: less of it is worth less than what was signed
+  d = decide(prepFor(m, { covered: true, recentCost: 160_000n, xlm: 5_000_000n }));
+  assert.equal(d.action, 'ask');
+  // the offer to pay the network fee withdrawn: refused, and not as something the network did
+  for (const recentCost of [160_000n, 170_000n, 140_000n]) {
+    d = decide(prepFor(m, { recentCost }));
+    assert.deepEqual([d.action, d.code, d.title], ['refuse', 'BadRequote', REQUOTE_TITLES.refused]);
+    assert.equal(d.text, 'The relayer re-quoted without paying the network fee, which it had offered to pay. Nothing was signed for the new terms.');
+  }
+  // down: the same words
+  const low = prepFor(m, { covered: true, hint: 100_000n, session: 'low' });
+  d = lowerDecision({ fresh: low, was, asset: 'USDC' });
+  assert.deepEqual([d.action, d.text], ['sign', 'The network costs less right now; the fee stays 0.242 USDC.']);
+  d = requoteOnMeasurement({ e: requoteError(prepFor(m, { covered: true, asked: 216_366n, session: 'up' })), fresh: low, was, lastCheck: measured(150_000n, 100_323n), asset: 'USDC' });
+  assert.equal(d.action, 'sign');
+  assert.match(d.text, /the network fee is 0\.0125323 XLM \(was 0\.0175 XLM\); the fee stays 0\.242 USDC\.$/);
+});
+
+test('requoteDecision: without a network fee the relayer pays, every upward re-quote is asked about, as before there was one', () => {
+  const m = circleM();
+  const was = prepFor(m, { recentCost: 140_000n });
+  const decide = (e) => requoteDecision({ e: requoteError(e), was, requotes: 0, lastCheck: measured(MEASURED_CAP), asset: 'USDC' });
+  // less XLM for a smaller fee, and a fee that did not move
+  const cut = prepFor(m, { recentCost: 160_000n, xlm: 5_000_000n });
+  assert.ok(BigInt(cut.terms.fee7) < BigInt(was.terms.fee7));
+  const same = prepFor(m, { recentCost: 160_000n });
+  same.terms.fee7 = was.terms.fee7;
+  for (const e of [cut, same]) assert.deepEqual([decide(e).action, decide(e).title], ['ask', REQUOTE_TITLES.up]);
+});
+
+test('landFlow: a 409 re-quote that cuts the XLM advance is confirmed by the visitor, also when the relayer pays the network fee', async () => {
+  const m = circleM();
+  for (const covered of [false, true]) {
+    let asked = 0;
+    let submits = 0;
+    const out = await landFlow({
+      m, config: config(), kp, pinned: PINNED,
+      fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+      priceCheck: async () => ({ checked: false, note: '' }),
+      reviewFirst: async () => true,
+      confirm: async () => (asked++, false),
+      api: async (path) => {
+        if (path === LAND_PATHS.prepare) return prepFor(m, { covered, recentCost: 140_000n });
+        submits++;
+        throw requoteError(prepFor(m, { covered, recentCost: 160_000n, xlm: 5_000_000n, session: 'up' }));
+      },
+    });
+    assert.deepEqual([out.stopped, asked, submits], [true, 1, 1]);
+  }
+});
+
+test('landWithRequotes: an unchanged fee is signed again without a question, told once per re-quote, and still at most MAX_REQUOTES times', async () => {
+  const m = circleM();
+  const at = (recentCost, session) => prepFor(m, { covered: true, recentCost, session });
+  const run = (answers) => {
+    const log = [];
+    let i = 0;
+    const out = landWithRequotes({
+      prep: at(140_000n, 'a'),
+      asset: 'USDC',
+      sign: async (p, round) => {
+        log.push(`sign ${p.session}`);
+        return { signedEntryXdr: `entry-${round}`, feeCheck: measured(MEASURED_CAP) };
+      },
+      submit: async (p) => {
+        log.push(`submit ${p.session}`);
+        const a = answers[i++];
+        if (a instanceof Error) throw a;
+        return a;
+      },
+      ask: async () => assert.fail('there is no higher fee to approve'),
+      lowered: (d) => log.push(d.text),
+    });
+    return { log, out };
+  };
+  const done = { hash: 'ef'.repeat(32), ledger: 5002 };
+  let r = run([requoteError(at(150_000n, 'b')), requoteError(at(160_000n, 'c')), done]);
+  const out = await r.out;
+  assert.deepEqual([out.landed, out.requotes, out.down, out.rounds.length], [done, 2, 0, 3]);
+  assert.deepEqual(r.log, [
+    'sign a',
+    'submit a',
+    'Network costs rose: the network fee is now 0.01875 XLM (was 0.0175 XLM), which the relayer pays; the fee stays 0.242 USDC.',
+    'sign b',
+    'submit b',
+    'Network costs rose: the network fee is now 0.02 XLM (was 0.01875 XLM), which the relayer pays; the fee stays 0.242 USDC.',
+    'sign c',
+    'submit c',
+  ]);
+  r = run([requoteError(at(150_000n, 'b')), requoteError(at(160_000n, 'c')), requoteError(at(161_000n, 'd'))]);
+  await assert.rejects(r.out, (e) => e.code === 'TooManyRequotes');
+  assert.ok(!r.log.includes('sign d'));
 });
 
 /** Drives landWithRequotes with a scripted relayer; records every call in order. */
@@ -1731,7 +1865,7 @@ test("app.js's footer (A02): the limits as the relayer words them (limits.text),
 });
 
 test('the title of a re-quote question or refusal follows the direction: rose (a 409), changed (on this tab\'s measurement), lower', () => {
-  assert.deepEqual(REQUOTE_TITLES, { up: 'Network costs rose', measured: 'Network costs changed', down: 'Re-quoted lower', downRefused: 'Lower quote refused' });
+  assert.deepEqual(REQUOTE_TITLES, { up: 'Network costs rose', measured: 'Network costs changed', down: 'Re-quoted lower', downRefused: 'Lower quote refused', refused: 'New terms refused' });
   assert.ok(Object.isFrozen(REQUOTE_TITLES));
   const r = rehearsalM();
   const was = prepFor(r, { recentCost: 140_000n }); // 175,000
@@ -1884,6 +2018,37 @@ test('an inconsistent receipt, including a one-unit difference, stops before rev
       m, config: config(), kp, pinned: PINNED, api: async () => prep, confirm: unexpected,
       reviewFirst: unexpected, priceCheck: unexpected, sign: unexpected,
     }), (e) => e.code === 'ReceiptMismatch' && e.released === 0);
+  }
+});
+
+test('a receipt whose network fee the relayer pays: reviewed with that said, and refused when the total does not agree with it', async () => {
+  const m = circleM();
+  const run = (prep, reviewFirst) => landFlow({
+    m, config: config(), kp, pinned: PINNED, api: async (path) => (path === LAND_PATHS.prepare ? prep : { ledger: 5001 }),
+    fetchImpl: horizonWith(REAL_HISTORY).fetchImpl, rpcFetch: publicRpc().fetchImpl,
+    priceCheck: async () => ({ checked: false, note: '' }), confirm: () => assert.fail('no re-quote'), reviewFirst,
+  });
+  let seen;
+  const see = async (r) => {
+    seen = r;
+    return true;
+  };
+  assert.equal((await run(prepFor(m, { covered: true }), see)).landed.ledger, 5001);
+  assert.deepEqual([seen.networkFeeCovered, seen.fee7, seen.networkFee7, seen.margin7], [true, 2_420_000n, 18_000n, 500_000n]);
+  assert.equal(seen.net7, m.parsed.arrival7 - 2_420_000n);
+  assert.equal((await run(prepFor(m), see)).landed.ledger, 5001);
+  assert.deepEqual([seen.networkFeeCovered, seen.fee7], [false, 2_438_000n]);
+  // either way the total and the flag must agree
+  for (const [covered, change, code] of [
+    [true, (t) => delete t.breakdown.networkFeeCovered, 'ReceiptMismatch'],
+    [true, (t) => ((t.fee7 = '2438000'), (t.net7 = String(m.parsed.arrival7 - 2_438_000n))), 'ReceiptMismatch'],
+    [true, (t) => (t.breakdown.networkFee7 = '0'), 'ReceiptMismatch'],
+    [true, (t) => (t.breakdown.networkFeeCovered = 'true'), 'BadQuote'],
+    [false, (t) => (t.breakdown.networkFeeCovered = true), 'ReceiptMismatch'],
+  ]) {
+    const prep = prepFor(m, { covered });
+    change(prep.terms);
+    await assert.rejects(run(prep, () => assert.fail('not shown')), (e) => e.code === code && e.released === 0, code);
   }
 });
 

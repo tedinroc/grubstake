@@ -243,9 +243,11 @@ export function phrases() {
     [REQUOTE_TITLES.measured]: 'requote.title.measured',
     [REQUOTE_TITLES.down]: 'requote.title.down',
     [REQUOTE_TITLES.downRefused]: 'requote.title.downRefused',
+    [REQUOTE_TITLES.refused]: 'requote.title.refused',
     [REQUOTE_CHOICES.find((c) => c.answer === true).label]: 'requote.sign',
     [REQUOTE_CHOICES.find((c) => c.answer === false).label]: 'requote.stop',
     'The relayer re-quoted without new terms to sign. Nothing was signed for them.': 'requote.noTerms',
+    'The relayer re-quoted without paying the network fee, which it had offered to pay. Nothing was signed for the new terms.': 'requote.notCovered',
     'The relayer answered the request for a lower quote without new terms to sign. Nothing was signed for them.': 'lower.noTerms',
     Relayer: 'footer.relayer',
     'Relayer (Circle-bound)': 'footer.relayerCircle',
@@ -297,6 +299,10 @@ const MORE = [
 ];
 const ASKED = `^The relayer re-quoted the network fee at (?<asked>${XLM}) on what its node asked, but (?<cap>[\\s\\S]+?); re-quoted on that measurement, the network fee is (?<quoted>${XLM})`;
 
+/** The fee of new terms beside the one signed before (page.mjs feeWords). */
+const FEE_WORDS = `(?:the fee stays (?<fee>${AMT})|new fee (?<feeNow>${AMT}), was (?<feeWas>${AMT}))`;
+const feeWords = (g) => (g.fee ? k('requote.feeStays', { fee: g.fee }) : k('requote.feeLower', { feeNow: g.feeNow, feeWas: g.feeWas }));
+
 /** Tries a table on `s`: the descriptor (or list), or null. */
 function tryTable(table, s) {
   for (const [rx, f] of table) {
@@ -315,6 +321,11 @@ function requoteParts(s) {
     const g = m.groups;
     return [k('requote.rose', { netNow: g.netNow, netWas: `${g.netWas} XLM`, feeNow: g.feeNow, feeWas: g.feeWas }), sub(CAP, g.cap)];
   }
+  // a network fee the relayer pays: signed again without asking, or a question (then with the rest of one)
+  if ((m = re(`^Network costs rose: the network fee is now (?<quoted>${XLM}) \\(was (?<was>${XLM})\\), which the relayer pays; ${FEE_WORDS}\\.(?: Nothing was signed or sent by the relayer; sign the new terms to land\\. (?<cap>[\\s\\S]+)\\.)?$`).exec(s))) {
+    const g = m.groups;
+    return [k('requote.networkRose', { quoted: g.quoted, was: g.was }), k('requote.relayerPays'), feeWords(g), ...(g.cap ? [k('requote.signNew'), sub(CAP, g.cap)] : [])];
+  }
   if ((m = re(`^Network costs rose: the relayer re-quoted the network fee at (?<quoted>${XLM}) \\(was (?<was>${XLM})\\), but (?<cap>[\\s\\S]+)\\. Not asking you to sign: nothing was signed for the new terms\\.$`).exec(s))) {
     const g = m.groups;
     return [k('requote.aboveCap', { quoted: g.quoted, was: g.was }), sub(CAP, g.cap), k('requote.notAsking')];
@@ -326,9 +337,13 @@ function requoteParts(s) {
     const g = m.groups;
     return [k('requote.nodeAsked', { quoted: g.asked }), sub(CAP, g.cap), k('requote.onMeasurement.stillAbove', { quoted: g.quoted }), k('requote.notAsking')];
   }
-  if ((m = re(`${ASKED} \\(was (?<was>${XLM})\\); new fee (?<feeNow>${AMT}), was (?<feeWas>${AMT})\\.$`).exec(s))) {
+  if ((m = re(`${ASKED} \\(was (?<was>${XLM})\\); ${FEE_WORDS}\\.$`).exec(s))) {
     const g = m.groups;
-    return [k('requote.nodeAsked', { quoted: g.asked }), sub(CAP, g.cap), k('requote.onMeasurement.sign', { quoted: g.quoted, was: g.was, feeNow: g.feeNow, feeWas: g.feeWas })];
+    return [
+      k('requote.nodeAsked', { quoted: g.asked }),
+      sub(CAP, g.cap),
+      g.fee ? k('requote.onMeasurement.stays', { quoted: g.quoted, was: g.was, fee: g.fee }) : k('requote.onMeasurement.sign', { quoted: g.quoted, was: g.was, feeNow: g.feeNow, feeWas: g.feeWas }),
+    ];
   }
   if ((m = re(`${ASKED} \\(was (?<was>${XLM})\\), so the fee is now (?<feeNow>${AMT}) \\(was (?<feeWas>${AMT})\\)\\. Nothing was signed or sent by the relayer; sign the new terms to land\\.$`).exec(s))) {
     const g = m.groups;
@@ -338,15 +353,16 @@ function requoteParts(s) {
     const g = m.groups;
     return [k('lower.notLower', { quoted: g.quoted, was: g.was, fee: g.fee, feeWas: g.feeWas })];
   }
-  if ((m = re(`^The network costs less right now; new fee (?<feeNow>${AMT}), was (?<feeWas>${AMT})\\.$`).exec(s))) {
-    return [k('lower.sign', { feeNow: m.groups.feeNow, feeWas: m.groups.feeWas })];
+  if ((m = re(`^The network costs less right now; ${FEE_WORDS}\\.$`).exec(s))) {
+    const g = m.groups;
+    return [g.fee ? k('lower.stays', { fee: g.fee }) : k('lower.sign', { feeNow: g.feeNow, feeWas: g.feeWas })];
   }
   if ((m = /^(?<text>[\s\S]+) Asked for a quote on that measurement, the relayer did not give one \((?<reason>[\s\S]*)\)\.$/.exec(s))) {
     const inner = requoteParts(m.groups.text);
     return inner ? [...inner, k('requote.onMeasurement.noAnswer', { reason: en(m.groups.reason) })] : null;
   }
   const p = phrases()[s];
-  if (p === 'requote.noTerms' || p === 'lower.noTerms') return [k(p)];
+  if (['requote.noTerms', 'requote.notCovered', 'lower.noTerms'].includes(p)) return [k(p)];
   return null;
 }
 
@@ -430,6 +446,9 @@ export const isEnglishOnly = (parts) => parts.every((p) => p.en !== undefined);
  * [labelKey, descriptor] per row, plus the note. `floor` is the pinned network floor (stroops); `config` the
  * relayer's /api/config (factors). Any basis or price source this does not know is shown from termsLines in
  * English for that row only.
+ *
+ * networkFeeCovered (the relayer pays this landing's network fee itself; on this page, a transfer the demo made): the
+ * network fee is 0 for the visitor and its row says who pays, always with the real number next to it.
  */
 export function termsRows(terms, asset, { floor, config = null, english = null } = {}) {
   const { fmt7, parsePrice7, neededArrival7, BASE_RESERVE } = sdk();
@@ -480,11 +499,14 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
     default:
       basis = null; // a basis this page does not know: the English row
   }
+  const paid = b.networkFeeCovered === true; // the SDK refuses anything but true, false or absent (feeCovered)
+  const networkLabel = paid ? 'terms.networkFee.covered' : 'terms.networkFee';
   const rows = [['terms.arrives', { amount: usd(terms.arrival7) }]];
   rows.push(['terms.advance', xlm > 0n ? k('terms.advance.value', { xlm: xlmOf(xlm), value: usd(b.advanceValue7), price: fmt7(parsePrice7(b.price.xlmUsd)) }) : k('terms.advance.none')]);
-  rows.push(['terms.networkFee', basis ? [k('terms.networkFee.value', { xlm: xlmOf(b.networkFeeStroops), value: usd(b.networkFee7) }), basis, k('terms.networkFee.check')] : en(engRow('Network fee') ?? '')]);
+  const networkValue = { xlm: xlmOf(b.networkFeeStroops), value: usd(b.networkFee7) };
+  rows.push([networkLabel, basis ? [k(paid ? 'terms.networkFee.coveredValue' : 'terms.networkFee.value', networkValue), basis, k('terms.networkFee.check')] : en(engRow('Network fee') ?? '')]);
   rows.push(['terms.margin', BigInt(b.marginBps) === 0n ? k('terms.margin.flat', { margin: usd(b.margin7) }) : k('terms.margin.value', { margin: usd(b.margin7), percent: `${Number(b.marginBps) / 100}%`, min: usd(b.minFee7) })]);
-  rows.push(['terms.fee', k('terms.fee.value', { fee: usd(terms.fee7) })]);
+  rows.push(['terms.fee', k(paid ? 'terms.fee.coveredValue' : 'terms.fee.value', { fee: usd(terms.fee7) })]);
   const covered = BigInt(terms.fee7) <= BigInt(terms.arrival7);
   let need = null;
   if (covered) rows.push(['terms.keep', xlm > 0n ? k('terms.keep.withXlm', { net: usd(terms.net7), xlm: xlmOf(xlm) }) : { amount: usd(terms.net7) }]);
@@ -508,18 +530,30 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
     net: covered ? usd(terms.net7) : null,
     shortfall: covered ? null : usd(b.shortfall7),
     xlm: xlm > 0n ? xlmOf(xlm) : null,
-    // the fee in two parts: what the XLM the recipient keeps is worth, and what the service itself costs
-    // the fee's three parts, [label, amount]: they add up to it
+    // the fee's three parts, [label, amount]: they add up to it. A network fee the relayer pays is 0 of it, and is
+    // shown even when no XLM is advanced; `rent` under it then says what it is quoted at
     split:
-      xlm > 0n
+      xlm > 0n || paid
         ? [
-            [k('receipt.part.xlm', { xlm: xlmOf(xlm) }), { amount: usd(b.advanceValue7) }],
-            [k('terms.networkFee'), k('receipt.part.network', { value: usd(b.networkFee7), xlm: xlmOf(b.networkFeeStroops) })],
+            ...(xlm > 0n ? [[k('receipt.part.xlm', { xlm: xlmOf(xlm) }), { amount: usd(b.advanceValue7) }]] : []),
+            [k(networkLabel), paid ? { amount: `0 ${asset}` } : k('receipt.part.network', networkValue)],
             [k('terms.margin'), { amount: usd(b.margin7) }],
           ]
         : null,
-    rent: BigInt(b.networkFeeStroops) > RENT_NOTE_STROOPS ? k('receipt.rent') : null,
+    rent: rentNote(BigInt(b.networkFeeStroops), { paid, fmt7 }),
   };
+}
+
+/**
+ * The line under the receipt about the network fee, or null: why it is high (above RENT_NOTE_STROOPS), and, when the
+ * demo pays it, about how much was quoted (to two decimals from 1 XLM, else to three; the breakdown has it exactly).
+ */
+function rentNote(stroops, { paid, fmt7 }) {
+  const high = stroops > RENT_NOTE_STROOPS;
+  if (!paid) return high ? k('receipt.rent') : null;
+  const step = high ? 100_000n : 10_000n;
+  const about = ((stroops + step / 2n) / step || 1n) * step;
+  return k(high ? 'receipt.coveredRent' : 'receipt.covered', { xlm: `${fmt7(about, 0)} XLM` });
 }
 
 /** Above this network fee (1 XLM) the receipt says that testnet's storage rent is unusually high. */
@@ -552,6 +586,12 @@ export const ERROR_TABLE = Object.freeze({
   Busy: { funds: 'sent', action: 'landAgain' },
   RelayerLow: { funds: 'sent', action: 'wait' },
   Starting: { funds: null, action: 'wait' },
+  // a transfer from the demo's own wallet (POST /api/practice): each sentence says that nothing was burned
+  PracticeOff: { funds: null, action: 'tryAgain' },
+  PracticeEmpty: { funds: null, action: 'tryAgain' },
+  // the page's own: that burn was reverted on Base Sepolia; the relayer's answer is not a transfer to this address
+  BurnFailed: { funds: null, action: 'tryAgain' },
+  PracticeAnswer: { funds: null, action: 'burnYourself' },
   RelayerUnavailable: { funds: null, action: 'tryAgain', tone: 'check' },
   NoClientAddress: { funds: null, action: 'reload' },
   ExpiredInQueue: { funds: null, action: 'landAgain' },
@@ -664,7 +704,17 @@ export const ERROR_TABLE = Object.freeze({
 const NAMED = new Set(['FeeExceedsArrival', 'NothingArrived', 'AdvanceRequired', 'BindMismatch', 'NegativeAmount', 'EnforcedPause', 'SignerNotAttester', 'NonceAlreadyUsed', 'MessageExpired']);
 const BAD_REQUEST = new Set(['BadRequest', 'BadJson', 'BadHex', 'BadHash', 'BadInstance', 'BadAddress', 'TooLarge', 'UnsupportedMediaType', 'MethodNotAllowed', 'NotFound']);
 const SIGNED_ENTRY = new Set(['BadSignature', 'NotSigned', 'AuthMismatch', 'BadEntry', 'RelayerMismatch', 'SeveralRecipientEntries', 'SignerChangedEntries', 'NonStandardEntry', 'UnexpectedSigner']);
-const RATE_BUCKETS = new Set(['rehearsal', 'land', 'refused', 'badsubmit', 'prepare', 'read']);
+const RATE_BUCKETS = new Set(['rehearsal', 'land', 'refused', 'badsubmit', 'prepare', 'read', 'practice', 'practice:hour', 'practice:day', 'practice:dayOwn']);
+/** The services the relayer paces its requests to, as a 503 Busy names them (upstream.mjs budgets). */
+const SERVICES = Object.freeze({ horizon: 'Horizon', rpc: 'RPC', iris: 'Circle Iris API' });
+/**
+ * Codes that mean something else when a transfer from the demo's own wallet was asked for (ctx.practice) than they do
+ * for a landing. Every refusal of one means that nothing was burned.
+ */
+const PRACTICE = Object.freeze({ InvalidStrkey: 'err.practice.address', Upstream: 'err.practice.upstream', NotFound: 'err.practice.notFound', Offline: 'err.practice.lost', RelayerUnavailable: 'err.practice.lost' });
+
+/** The limits of a 503 Busy whose sentence already says that nothing was burned. */
+const PRACTICE_BUSY = new Set(['practice', 'gasPrice']);
 
 /** The plain errors (no code) by their fixed English start. */
 function plainKind(message) {
@@ -679,7 +729,8 @@ function plainKind(message) {
 
 /**
  * The headline of an error, as descriptors. `ctx`: { pinned (landing contracts), config (rehearsal bounds),
- * instance (the landing's), t (to check which keys exist) }.
+ * instance (the landing's), practice (true: a transfer from the demo's own wallet was asked for), t (to check which
+ * keys exist) }.
  */
 export function errorHeadline(e, ctx = {}) {
   const has = ctx.t?.has ?? ((key) => Object.hasOwn(EN, key));
@@ -690,6 +741,7 @@ export function errorHeadline(e, ctx = {}) {
     if (q) return { parts: q, kind: code ?? 'BadRequote', fromRequote: true };
   }
   const { fmt7 } = SDK ?? { fmt7: (v) => String(v) };
+  if (ctx.practice && Object.hasOwn(PRACTICE, code ?? '')) return { parts: [k(PRACTICE[code])], kind: code, noFunds: true };
   switch (code) {
     case 'NoNetReceipt':
     case 'BelowMinimum':
@@ -722,7 +774,7 @@ export function errorHeadline(e, ctx = {}) {
       return { parts: [k('err.offline')], kind: code };
     case 'Busy': {
       const key = e.limit && has(`err.Busy.${e.limit}`) ? `err.Busy.${e.limit}` : 'err.Busy';
-      return { parts: [k(key, { service: e.upstream === 'rpc' ? 'RPC' : 'Horizon' })], kind: code };
+      return { parts: [k(key, { service: SERVICES[e.upstream] ?? SERVICES.horizon })], kind: code, noFunds: PRACTICE_BUSY.has(e.limit) };
     }
     case 'RateLimited': {
       const bucket = String(e.bucket ?? '').replace(/48$/, '');
@@ -816,6 +868,12 @@ export function errorView(e, ctx = {}) {
   if (e?.hash || e?.explorer) tone = 'check';
   const wait = Number(e?.retryAfterSec);
   let action = row?.action ?? 'tryAgain';
+  if (ctx.practice) {
+    // nothing of the visitor's was moving: no word about a landing, and the same address can always be asked for again
+    if (!row || row.funds === 'check') funds = null;
+    tone = 'safe';
+    if (action === 'reload') action = 'tryAgain';
+  }
   if (action === 'wait' && !(wait > 0)) action = 'tryAgain';
   const nonce = e?.code === 'MessageExpired' || h.kind === 'MessageExpired' ? e?.nonce ?? null : null;
   return {

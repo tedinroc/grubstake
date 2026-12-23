@@ -55,6 +55,18 @@ Two parts: [what Grubstake does not do yet, or cannot do](#known-limits), and
   rehearsal instance stops at 200 XLM (503 `RelayerLow`, nothing signed) until a top-up succeeds. The Circle-bound
   instance has its own account. The rehearsal keeper adds at most about 10 landings a day, only after 2.5 hours without
   one, and none while the account is under its top-up threshold.
+- **Practice transfers are a gift with a budget.** When the relayer has a
+  [practice wallet](hosting.md#the-practice-wallet), each one-click transfer costs it 1 test USDC, a little test ETH and,
+  once landed, the network fee of the landing. At most 10 are made an hour and 40 a day, for everyone together. A visitor
+  gets 2 an hour and 4 a day, so it takes a party with several addresses to use up the hour or the day for the others: the
+  button is then off and says so, and the steps for your own burn still work. While the relayer account that would land them
+  is low on XLM, none are made. The burns, and these counts, are kept in memory. After a restart the counts start again. The relayer then
+  finds the burns of the last 15 minutes on Base Sepolia, but an address that asks again later than that can be sent a second
+  transfer. A burn already made can still be followed and landed: the page keeps its hash, and the relayer finds it at Circle.
+- **A practice transfer is a Fast Transfer.** Circle takes its fee from the 1 USDC (0.00013 at the rate read on 22 December
+  2026; the burn allows at most 0.001). Its attestation expires like any other.
+- **The practice wallet's key belongs to one relayer process.** Two processes, or someone sending from the same
+  account by hand while a burn is under way, would compete for its nonces. One of the two is then refused.
 - **Limits are per visitor address and per /48.** Beyond 16 IPv4 addresses and four /48s, a party can take more of an
   instance's 720 landings an hour. The queue still takes groups in turn, but each waiting group adds about 5 s to a
   round. With more than about 34 groups waiting, an honest landing can take longer than 3 minutes. With about 57, a new
@@ -101,6 +113,7 @@ account, send queue, session table and limits. Per hour:
 | bad submissions | 20 per visitor, 40 per /48 | submissions that name no open session or are malformed (both instances together); past the limit the relayer answers 429 before reading the body. A body that was being read meanwhile is checked again once read, and counted only while its visitor and /48 are under the limit |
 | prepares | 30 per visitor, 60 per /48 | landing sessions asked for |
 | rehearsal messages | 30 per visitor, 60 per /48 | test messages issued |
+| practice transfers (with a practice wallet) | 2 per visitor, 4 per /48, 10 for everyone together; a day: 4, 8 and 40 | burns made. Asking again for an address that has its burn takes none, and neither does a refusal: every refusal means that nothing was burned |
 | reads | 60 per visitor, 120 per /48 | account and transaction lookups. The relayer reuses an account it read in the last 5 s, and a transaction Horizon already had, without asking Horizon again. Each page load reads its own account once, so about 60 loads an hour from one address (120 from one /48) use them up; the badge then says when to try again |
 | upstream requests | testnet Horizon: 3,000 in all, 2,400 for visitors' work, 60 per group; 0.83 a second with bursts of 20, 8 in flight. Testnet RPC: 7,200 in all, 6,000 for visitors' work, 150 per group; 4 a second with bursts of 20, 16 in flight. A group: 2 in flight, 4 waiting | every request the relayer makes to them, its own included ([below](#upstream-requests)). Past a group's share or the visitors' total, or after 20 s waiting for its turn, prepare and reads answer 503 `Busy` with a wait, before anything is signed or read |
 | prepares in progress | 2 per group (both instances together) | prepares and lower re-quotes being worked on; past it, 503 `Busy` |
@@ -165,25 +178,34 @@ nothing, and the page says the signed entry was released but nothing was sent.
   signed; the other instance keeps landing. When landings are expensive both thresholds rise: to 20 landings and 2 landings
   at their current cost, whichever is more. `node scripts/testnet-health.mjs` warns and fails at the same two thresholds.
 - **Restarts let landings already taken in finish, for up to 90 s.** On SIGTERM (or Ctrl-C) the relayer stops taking new
-  work. Prepares, rehearsal messages, submissions and re-quotes are answered 503 `Busy` (`restarting`: the relayer did not
-  sign or submit a transaction). Landings already in verification or the send queue go on, for at most 90 s. Then it closes
+  work. Prepares, rehearsal messages, submissions, re-quotes and practice transfers are answered 503 `Busy` (`restarting`:
+  the relayer did not sign or submit a transaction). Landings already in verification or the send queue go on, and so does a
+  practice burn already being sent, for at most 90 s. Then it closes
   its connections and exits. A landing still waiting when the 90 s run out (for example behind a long pause Horizon asked
   for), or one in progress when the process is killed or crashes, loses its answer: its transaction may or may not have
   been sent, so look the recipient up on an explorer before trying again.
 - **Health.** `GET /healthz` answers from memory (`{ ok, draining, uptimeSec }`, 503 while draining) without asking testnet
   anything, for a host's readiness check. Asked from the relayer's own machine (or, behind a trusted proxy, without
   `X-Forwarded-For`, as the hosting's own status request is), it also carries the rehearsal keeper's status when
-  `KEEPER_IDLE_MIN` is set. A visitor's never does.
+  `KEEPER_IDLE_MIN` is set and, with a practice wallet, what that wallet holds, how many burns it made and how long the
+  oldest one not mined yet has waited. A visitor's never does.
 
 ## Upstream requests
 
-Every request the relayer makes is counted over a sliding hour and paced over seconds:
+Every request the relayer makes to these services is counted over a sliding hour and paced over seconds:
 
 - testnet Horizon (balances, recent landings, top-ups, visitors' reads and lookups): at most 3,000 an hour, below public
   Horizon's 3,600 per address, and at most 0.83 a second with bursts of 20 and 8 in flight. Public Horizon allows one a
   second with bursts of 100;
 - the testnet RPC (simulations, sends, polls): at most 7,200 an hour, 4 a second with bursts of 20 and 16 in flight;
-- mainnet Horizon (the XLM price only): at most 240 an hour.
+- mainnet Horizon (the XLM price only): at most 240 an hour;
+- Circle's sandbox attestation API (only with a practice wallet): at most 3,600 an hour and 4 a second, with bursts of 20 and 8 in
+  flight. Circle allows 35 a second. A burn this relayer made is looked up at most every 2 s, however many pages wait for it.
+
+The practice wallet's requests to the Base Sepolia nodes are in none of these budgets. They are few because of what they are for:
+burns are prepared one at a time, with at most three waiting. A burn without a receipt is sent again and looked up every 2 s for a
+minute, then at most every 2 s while a page follows it and every 10 s while pages read the settings. The balances are read again
+around a burn, and otherwise at most once a minute. A node that answers 429 or not at all is asked after the others for 30 s.
 
 Of the 3,000 and 7,200, 600 and 1,200 are kept for the relayer's own requests. Each group (an IPv4 address or an IPv6 /48)
 may use 1/40 of the rest, so 16 IPv4 addresses and four /48s can take at most half. A prepare also counts the 8 RPC requests

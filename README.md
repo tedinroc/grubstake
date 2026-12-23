@@ -7,7 +7,10 @@ account first, and pay for it, before Circle can deliver. Grubstake opens it whe
 transaction as Circle's delivery, and repays whoever fronted the XLM out of the deposit. If delivery fails, no account
 is left behind.
 
-[Try it with test tokens](https://grubstake-demo.pages.dev) · [Proof on chain](#see-it-on-chain) · [Wallet example](examples/wallet-first-receipt/README.md) · [All docs](#more-detail)
+[Try it live](https://grubstake-demo.pages.dev) · [Proof on chain](#see-it-on-chain) · [Wallet example](examples/wallet-first-receipt/README.md) · [All docs](#more-detail)
+
+On the live page, one click sends 1 real Circle testnet USDC to a brand-new address. You review the terms and sign, and it
+lands in the account it opens. No wallet, no faucet.
 
 *Stellar testnet only. Not audited.*
 
@@ -87,9 +90,9 @@ refuses a fee above it. It has no admin, no upgrade path, and holds no funds.
 
 ## Who it is for
 
-**Self-custody wallets whose users receive USDC from Base.** The wallet, or a relayer it works with, fronts 1.6 XLM only
-once the money has arrived, and gets its value back in the same transaction. Senders change nothing: it is a standard CCTP
-burn.
+**Self-custody wallets whose users receive USDC from Base.** The wallet, or a relayer it works with, fronts 1.6 XLM in the
+transaction that delivers the money, and gets its value back in that same transaction. Senders change nothing: it is a
+standard CCTP burn.
 
 The relayer and the recipient do not have to trust each other. The XLM moves only in the transaction that repays it, and the
 relayer cannot change the fee the recipient signed. The relayer's own risk is the network fee of a landing that fails. Open
@@ -164,8 +167,11 @@ npm run demo        # the page and a relayer on your machine, on Stellar testnet
 `npm run verify` adds the contract: 70 tests, a reproducible Wasm build and 26 deliberate breakages that must be caught.
 It needs Rust and stellar-cli 30.1.0. [Checking the code](docs/testing.md) · [Running and hosting](docs/hosting.md).
 
-The page's rehearsal uses a test token, TESTUSD, and a mock forwarder. It is not Circle. The page's Circle panel lands
-real Circle testnet messages.
+**Two ways to try it on the page.** The rehearsal uses a test token, TESTUSD, and a mock forwarder. It is not Circle. The
+Circle panel lands real Circle testnet messages. When the relayer has a Base Sepolia wallet of its own,
+as the live demo's does ([setting one up](docs/hosting.md#the-practice-wallet)), one click there burns 1 test USDC from that wallet to your new
+address through Circle, and the relayer also pays that landing's network fee. The page then opens on that panel. You still sign the fee for the XLM and the
+service. Without such a wallet the panel shows how to make your own burn.
 
 ## Prior art
 
@@ -192,7 +198,8 @@ that calls Circle's forwarder. [What we searched, and how each differs](docs/pri
 - A small deposit can be refused: it must cover the XLM, the network fee and 0.05.
 - If a landing fails, Stellar rolls back but the burn on Base does not. The same message can be tried again. Never burn
   twice.
-- The page cannot burn USDC. Use Circle's tools or `scripts/burn-and-attest.mjs`.
+- The page cannot burn your USDC. Use Circle's tools or `scripts/burn-and-attest.mjs`. The one-click transfer is test USDC
+  from the relayer's own wallet, 1 at a time and limited per hour and per day.
 
 [All known limits](docs/limits.md)
 

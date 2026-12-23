@@ -9,8 +9,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../extend-ttl.mjs';
 import { IRIS_SANDBOX } from '../../packages/sdk/src/iris.mjs';
+import { BASE_SEPOLIA_EXPLORER } from '../../apps/relayer/practice.mjs';
 import EN from '../../apps/web/i18n-en.mjs';
-import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
+import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
 import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
 
@@ -138,9 +139,9 @@ test("app.js landMessage: the visitor's own stop (in the review or in the wallet
   assert.equal(phasesAfter(phasesAfter(NO_PHASES, 1, 'ok'), 2, 'skip')[2], 'stopped');
 });
 
-test('app.js: what the demo works without is wired last and cannot stop it: the review, the limits, the wallet, the hero button', () => {
+test('app.js: what the demo works without is wired last and cannot stop it: the review, the limits, the wallet', () => {
   assert.match(fn(APP, 'start'), /wire\(\);\s*try \{\s*wireExtras\(\);\s*\} catch/);
-  assert.doesNotMatch(fn(APP, 'wire'), /review-|use-wallet|receipt-limits|hero-try/);
+  assert.doesNotMatch(fn(APP, 'wire'), /review-|use-wallet|receipt-limits/);
   // the wallet's client is only looked at in the click that asks for it, and no key of its is kept
   assert.equal(APP.match(/freighterApi/g).length, 1);
   assert.match(fn(APP, 'useWallet'), /globalThis\.freighterApi/);
@@ -425,7 +426,7 @@ test('app.js: the footer says the relayer does not match only after it answered 
 test('index.html: two buttons in the hero and a quiet link; the limits are optional and below the button; long reference parts are folded', () => {
   const hero = HTML.slice(HTML.indexOf('<div class="hero'), HTML.indexOf('class="hero-steps') > 0 ? HTML.indexOf('class="hero-steps') : HTML.indexOf('<section', HTML.indexOf('<div class="hero')));
   assert.equal([...hero.matchAll(/class="btn /g)].length, 2);
-  assert.match(hero, /<a id="hero-try"[^>]*href="#step-2"/);
+  assert.match(hero, /<a id="hero-try"[^>]*href="#try"/);
   assert.match(HTML, /REPO_URL\/blob\/main\/packages\/sdk\/README\.md"[^>]*data-publish="ready" hidden/);
   for (const mode of ['rehearsal', 'circle']) {
     const at = HTML.indexOf(`id="${mode}-limits"`);
@@ -440,4 +441,123 @@ test('index.html: two buttons in the hero and a quiet link; the limits are optio
   }
   // links the page itself makes to a part of it: each has its target
   for (const m of HTML.matchAll(/href="#([^"]+)"/g)) assert.ok(HTML.includes(`id="${m[1]}"`), `#${m[1]}`);
+});
+
+// ---------------------------------------------------------------- a Circle transfer from the demo's own wallet (practice)
+
+test('ui-state practiceWait: every 2 s for a minute, then every 5 s, never sooner than a Retry-After, and no more after 10 minutes', () => {
+  let looks = 0;
+  let inFirst = 0;
+  let at = 0;
+  for (let wait = practiceWait(0); wait !== null; wait = practiceWait(at)) {
+    assert.equal(wait, at < 60 ? 2 : 5, `after ${at} s`);
+    at += wait;
+    looks++;
+    if (at <= 60) inFirst++;
+  }
+  assert.deepEqual([inFirst, looks, at], [30, 30 + 108, 600]);
+  assert.equal(practiceWait(10, 7.2), 8);
+  assert.equal(practiceWait(10, 1), 2);
+  for (const junk of [undefined, null, NaN, 'x', -5]) assert.equal(practiceWait(10, junk), 2);
+  assert.equal(practiceWait(300, 120), 120);
+  assert.equal(practiceWait(300, 301), null, 'a wait past the end of the round ends it');
+  assert.equal(practiceWait(600), null);
+  assert.equal(practiceWait(NaN), null, 'never a tight loop');
+});
+
+test('ui-state practiceRetry: asked again by itself only while the answer may have been lost, a few times, further and further apart', () => {
+  const waits = (e) => Array.from({ length: 7 }, (_, i) => practiceRetry(e, i));
+  assert.deepEqual(waits({ code: 'Offline' }), [2, 4, 8, 15, 30, null, null]);
+  for (const e of [{ code: 'RelayerUnavailable', status: 502 }, { code: 'Starting', status: 503 }, { status: 502 }, { status: 504 }, { status: 520 }]) assert.equal(practiceRetry(e), 2, JSON.stringify(e));
+  assert.equal(practiceRetry({ code: 'Starting', status: 503, retryAfterSec: 10 }), 10);
+  assert.equal(practiceRetry({ code: 'Starting', status: 503, retryAfterSec: 900 }), 60, 'bounded');
+  // an answer: the visitor decides. Each of these says that nothing was burned
+  for (const [code, status] of [['PracticeEmpty', 503], ['PracticeOff', 503], ['Busy', 503], ['RateLimited', 429], ['Upstream', 502], ['NotNeeded', 409], ['InvalidStrkey', 400], ['BadRequest', 400], ['Internal', 500], ['PracticeAnswer', undefined]]) {
+    assert.equal(practiceRetry({ code, status, retryAfterSec: 5 }), null, code);
+  }
+  assert.equal(practiceRetry({ status: 404 }), null);
+  assert.equal(practiceRetry(new TypeError('a bug of the page')), null);
+});
+
+test('ui-state: the card\'s lines, and what it offers', () => {
+  assert.deepEqual(practiceLines('asking'), ['active', 'todo', 'todo']);
+  assert.deepEqual(practiceLines('burning'), ['active', 'todo', 'todo']);
+  assert.deepEqual(practiceLines('attesting'), ['done', 'active', 'todo']);
+  assert.deepEqual(practiceLines('complete'), ['done', 'done', 'done']);
+  assert.deepEqual(practiceLines('failed'), ['failed', 'todo', 'todo']);
+  assert.deepEqual(practiceLines('attesting', true), ['done', 'stopped', 'todo'], 'a page that stopped looking shows nothing in motion');
+  assert.deepEqual(practiceLines('something new'), ['todo', 'todo', 'todo']);
+  const lines = practiceLines('complete');
+  lines[0] = 'x';
+  assert.equal(practiceLines('complete')[0], 'done');
+  for (const s of ['todo', 'active', 'done', 'stopped', 'failed']) assert.ok(EN[`phase.state.${s}`], s);
+  const on = { available: true, reason: null };
+  assert.equal(practiceOffer(on, undefined), 'send');
+  assert.equal(practiceOffer(on, true), 'send', 'an account without the USDC trustline: after a rehearsal, say');
+  assert.equal(practiceOffer(on, false), 'notNeeded');
+  for (const reason of ['empty', 'limit', 'busy', 'unread']) {
+    assert.equal(practiceOffer({ available: false, reason }), reason);
+    assert.ok(EN[`practice.${reason}`], reason);
+  }
+  assert.equal(practiceOffer({ available: false, reason: 'low' }), 'low', 'said with err.RelayerLow');
+  assert.equal(practiceOffer({ available: false, reason: 'new' }), 'unread');
+  assert.equal(practiceOffer({ available: 'yes' }), 'unread', 'only true is yes');
+  assert.equal(burnUrl(`0x${'a'.repeat(64)}`), `https://sepolia.basescan.org/tx/0x${'a'.repeat(64)}`);
+  assert.equal(CIRCLE_BURN.explorer, BASE_SEPOLIA_EXPLORER, 'the explorer the relayer names');
+  for (const bad of ['', '0x12', `0x${'a'.repeat(63)}"`, null, undefined, 'javascript:alert(1)']) assert.equal(burnUrl(bad), null);
+});
+
+test('index.html: on the Circle tab the card comes first, then the recorded landing, then the manual steps in a fold that is open until the page knows better', () => {
+  const at = (s) => {
+    const i = HTML.indexOf(s);
+    assert.ok(i > 0, s);
+    return i;
+  };
+  const order = ['id="practice"', 'id="recorded-landing"', 'id="manual-steps"', 'id="keep-open"', 'class="sub-steps"', 'id="burn-hash"', 'id="circle-message"', 'id="circle-attestation"', 'id="message-box"'].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.match(HTML, /<section id="practice"[^>]* aria-labelledby="practice-title" hidden>/, 'no card before the relayer said it has a wallet');
+  assert.match(HTML, /<details id="manual-steps" class="fold manual" open>\s*<summary[^>]* hidden>Burn it yourself instead<\/summary>/);
+  const card = HTML.slice(at('id="practice"'), at('id="recorded-landing"'));
+  assert.equal([...card.matchAll(/<li class="phase" data-line="\d" data-state="todo">/g)].length, 3);
+  assert.deepEqual([...card.matchAll(/class="phase-name">([^<]+)</g)].map((m) => m[1]), ['1 USDC burn on Base Sepolia', "Circle's signature", 'Ready to land']);
+  assert.match(card, /id="practice-live" class="vh" aria-live="polite"/);
+  assert.match(card, /<button[^>]*id="practice-send"[^>]*>Send me 1 real test USDC<\/button>/);
+  assert.match(card, /id="practice-alert"[^>]*role="alert"/);
+  // a real transfer: nothing on the card calls it a rehearsal, in any language
+  for (const [k, v] of Object.entries(EN)) if (k.startsWith('practice.')) assert.doesNotMatch(v, /rehears|practice/i, k);
+});
+
+test('app.js: one click asks for one burn: only a lost answer is asked for again, for the same address, and a known burn is only looked at', () => {
+  assert.equal(APP.match(/pi\('\/api\/practice',/g).length, 1, 'one place asks for a burn');
+  const ask = fn(APP, 'askForBurn');
+  assert.match(ask, /askApi\('\/api\/practice', \{ recipient: run\.address \}\)/);
+  assert.match(ask, /practiceRetry\(e, attempt\)/);
+  assert.equal(APP.match(/askForBurn\(run\)/g).length, 2, 'its definition and one caller');
+  assert.match(fn(APP, 'runPractice'), /if \(!burnTx\) \{[\s\S]*?askForBurn\(run\)/);
+  assert.doesNotMatch(fn(APP, 'watchBurn'), /recipient|sendPractice|askForBurn/);
+  assert.doesNotMatch(fn(APP, 'resumePractice'), /sendPractice|askForBurn/);
+  // the button and the panel's "Try again": nothing else starts one
+  assert.equal(APP.match(/\bsendPractice\b/g).length, 3);
+  assert.match(fn(APP, 'wire'), /\$\('practice-send'\)\.addEventListener\('click', sendPractice\)/);
+});
+
+test('app.js: Circle\'s answer is checked like a pasted one before the fields are filled; nothing is signed or landed without the visitor', () => {
+  const ready = fn(APP, 'practiceReady');
+  assert.match(ready, /circleMessageFor\(\{ messageHex: message, attestationHex: attestation, recipient: run\.address, pinned: PINNED \}\)/);
+  const [checked, filled] = [ready.indexOf('circleMessageFor('), ready.indexOf('fillFields(run,')];
+  assert.ok(checked > 0 && filled > checked, 'the check comes first');
+  assert.doesNotMatch(APP.slice(APP.indexOf('(practice)\n'), APP.indexOf('// ---------------------------------------------------------------- Circle helpers')), /landCircle|landMessage|startWithLimits/);
+});
+
+test('app.js: a new key or a reload while such a burn is under way asks first; the page keeps only its hash, next to the key', () => {
+  const ask = fn(APP, 'askNewKey');
+  assert.match(ask, /practiceUnderWay\(\)/);
+  assert.match(ask, /const own = loadKey\(\)\.publicKey\(\);\s*const burned = lost && !!savedBurn\(own\);/);
+  assert.match(ask, /showModal\(\)/);
+  const draw = fn(APP, 'drawPractice');
+  assert.match(draw, /const keyNeeded = practiceUnderWay\(\) \|\| [^\n]*savedBurn\(loadKey\(\)\.publicKey\(\)\)/, 'also while a wallet is connected');
+  assert.match(draw, /keyNeeded \? 'addEventListener' : 'removeEventListener'\]\('beforeunload', askBeforeLeaving\)/);
+  assert.match(fn(APP, 'saveBurn'), /sessionStorage\.setItem\(burnStore\(address\), burnTx\)/);
+  assert.doesNotMatch(APP, /localStorage\.setItem\(burnStore/);
+  assert.match(fn(APP, 'savedBurn'), /isTxHash\(v\) \? v : null/);
 });

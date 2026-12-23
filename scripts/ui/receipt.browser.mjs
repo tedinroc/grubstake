@@ -9,8 +9,10 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { PINNED, CIRCLE_ATT, circleMessageHex, simRelayer } from '../../apps/relayer/test/sim.mjs';
 import { horizonAccount } from '../../apps/relayer/test/fakes.mjs';
+import { burnMessage, fakeBase, fakeIris } from '../../apps/relayer/test/fake-base.mjs';
+import { evmKey } from '../../apps/relayer/practice.mjs';
 import { MAINNET_USDC_ISSUER } from '../../packages/sdk/src/quote.mjs';
-import { DESTINATION_CALLER_OFF } from '../../packages/sdk/src/message.mjs';
+import { DESTINATION_CALLER_OFF, hex } from '../../packages/sdk/src/message.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -26,8 +28,30 @@ const browser = await chromium.launch({ headless: true, executablePath });
 const root = mkdtempSync(join(tmpdir(), 'grubstake-ui-'));
 const pinFile = join(root, 'deployment.mjs');
 writeFileSync(pinFile, 'export const PINNED = ' + JSON.stringify(PINNED) + ';\n');
-const sim = simRelayer({ paced: false, pinFile, indexEffects: true });
-const server = createServer(sim.app.handler);
+/** A simulated relayer and its server, on a loopback port once listen() has run. */
+function world(options) {
+  const sim = simRelayer({ paced: false, pinFile, indexEffects: true, ...options });
+  const server = createServer(sim.app.handler);
+  return {
+    sim,
+    async listen() {
+      await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+      await sim.clock.runUntil(sim.clock.now() + 1);
+      this.origin = 'http://127.0.0.1:' + server.address().port;
+    },
+    close() {
+      sim.clock.stop();
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+const plain = world();
+// the same with a wallet of its own on a fake Base Sepolia, and a fake of Circle's API: a test key, on no network
+const demoKey = evmKey('0x' + '6d'.repeat(32));
+const base = fakeBase({ wallet: demoKey.address });
+const iris = fakeIris();
+const funded = world({ practice: { key: demoKey, fetchImpl: (u, init) => (base.handles(u) ? base : iris).fetchImpl(u, init) } });
 const failures = [];
 
 /**
@@ -74,10 +98,10 @@ const book = {
   bids: [{ price: '0.1190000', price_r: { n: 119, d: 1000 } }],
 };
 try {
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  await sim.clock.runUntil(sim.clock.now() + 1);
-  const origin = 'http://127.0.0.1:' + server.address().port;
-  for (const mode of ['rehearsal', 'circle', 'varial', 'surge', 'recover', 'signer']) {
+  await plain.listen();
+  await funded.listen();
+  for (const mode of ['rehearsal', 'circle', 'varial', 'surge', 'recover', 'signer', 'practice', 'practice-wallet']) {
+    const { sim, origin } = mode.startsWith('practice') ? funded : plain;
     const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     let prepares = 0;
     let submits = 0;
@@ -106,7 +130,7 @@ try {
       }
       return route.fulfill({ headers, status: response.status, body: await response.text() });
     });
-    if (mode === 'varial') await ctx.addInitScript(fakeVarial);
+    if (mode === 'varial' || mode === 'practice-wallet') await ctx.addInitScript(fakeVarial);
     const page = await ctx.newPage();
     page.setDefaultTimeout(8_000);
     page.on('pageerror', (e) => failures.push(e.message));
@@ -118,6 +142,8 @@ try {
         // CDP can report completion before the new layout viewport is active.
         await page.waitForFunction((w) => window.innerWidth === w, width);
         await page.evaluate(() => document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+        // On a busy machine the narrow layout can still be a moment away. What never fits is measured by the caller.
+        await page.waitForFunction(() => document.documentElement.scrollWidth - innerWidth <= 1, null, { timeout: 2_000 }).catch(() => {});
       };
       const field = (suffix) => page.locator('#' + mode + '-' + suffix);
       const button = mode === 'circle' ? '#circle-land' : '#land';
@@ -272,6 +298,138 @@ try {
         await page.waitForSelector('#newkey-dialog', { state: 'hidden' });
         assert.notEqual(await stored(), key);
         console.log('PASS wallet · stand-in extension: not installed, wrong network, declined twice, account changed, one rehearsal and one Circle-mode landing signed by it (both simulated); the key made in the tab is not thrown away unasked');
+        continue;
+      }
+      if (mode === 'practice') {
+        // A rehearsal first; its result offers the real thing, burned by the demo's own wallet for the same address.
+        sim.app.practice.start(); // its balances, as startRelayer reads them
+        await sim.clock.runUntil(sim.clock.now() + 1000);
+        await page.reload({ waitUntil: 'networkidle' });
+        assert.equal(await page.locator('#tab-circle').getAttribute('aria-selected'), 'true', 'the page opens on what the demo can send');
+        await click('#tab-rehearsal');
+        await page.fill('#rehearsal-amount', '25');
+        await click('#send-rehearsal');
+        await click('#land');
+        await awaitReceipt();
+        // The fake ledger keeps no new accounts. This is what the rehearsal left: 1.6 XLM and one trustline, so the
+        // next trustline needs 0.5 XLM more.
+        sim.horizon.accounts.set(pubkey, horizonAccount(pubkey, { lines: [[PINNED.instances.rehearsal.asset, '24.7562']] }));
+        const next = page.locator('#result .result-next .btn').first();
+        assert.match(await next.innerText(), /Try it with Circle testnet USDC/);
+        assert.match(await next.getAttribute('class'), /btn-primary/);
+        assert.equal(await page.locator('#result .btn-primary').count(), 1, 'one next step stands out');
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        // the network costs what it did in a storage-rent spike: 21 XLM quoted for this landing
+        sim.rpc.st.recordFee = 1_400_000_000;
+        sim.rpc.st.enforceFee = 160_000_000;
+        await next.click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'practice-send');
+        await click('#practice-send');
+        await page.waitForSelector('#practice-steps [data-line="1"] a');
+        assert.equal(base.mine(), 1);
+        const [burn] = base.burns;
+        assert.deepEqual([burn.recipient, burn.amount6, base.delivered.length], [pubkey, 1_000_000n, 1]);
+        assert.equal(await page.inputValue('#burn-hash'), burn.hash);
+        // time for the relayer; the page looks again by itself
+        const until = async (line) => {
+          for (let i = 0; i < 40 && !await page.locator('#practice-steps [data-line="' + line + '"][data-state="done"]').count(); i++) {
+            await sim.clock.runUntil(sim.clock.now() + 3000);
+            await page.waitForTimeout(200);
+          }
+          await page.waitForSelector('#practice-steps [data-line="' + line + '"][data-state="done"]');
+        };
+        await until(1);
+        iris.attest(burn.hash, burnMessage({ recipient: pubkey, sender: demoKey.address, forwarderHex: PINNED.instances.circle.forwarderHex }));
+        await until(3);
+        assert.deepEqual([prepares, submits], [1, 1], 'the page has not asked for a landing by itself');
+        const sent = sim.rpc.calls.send.length;
+        await click('#circle-land');
+        await page.waitForSelector('#review-dialog[open]');
+        // 0.99987 USDC arrives; the fee is the XLM and the service fee, and the network fee is the demo's
+        const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
+        assert.deepEqual(parts, [['Value of the 0.5 XLM you keep', '0.06 USDC'], ['Network fee (paid by this demo)', '0 USDC'], ['Service fee', '0.05 USDC']]);
+        const summary = await page.innerText('#review-summary');
+        assert.match(summary, /Testnet storage rent is unusually high now\. The demo pays the network fee of this landing, quoted at about 21\sXLM\./);
+        assert.match(await page.locator('#review-detail').textContent(), /0 for you\. The demo pays it: 21\.0000041\sXLM quoted, worth 2\.5200005\sUSDC, and not part of your fee/);
+        for (const lang of ['zh-TW', 'zh-CN', 'es', 'pt-BR', 'en']) {
+          await click('#review-stop');
+          await page.waitForSelector('#circle-land:enabled');
+          await sim.clock.runUntil(sim.clock.now() + 5000);
+          await page.selectOption('#lang-select', lang);
+          await click('#circle-land');
+          await page.waitForSelector('#review-dialog[open]');
+          await click('#review-dialog summary');
+          for (const width of [320, 390, 1440]) {
+            await resize(width);
+            const overflow = await page.locator('#review-dialog').evaluate((e) => e.scrollWidth - e.clientWidth);
+            assert.ok(overflow <= 1, 'practice ' + lang + ' ' + width + 'px overflow ' + overflow);
+          }
+          assert.doesNotMatch(await page.innerText('#review-dialog'), /[{}]|undefined|NaN/);
+        }
+        await click('#review-approve');
+        await awaitReceipt();
+        assert.deepEqual([submits, sim.rpc.calls.send.length], [2, sent + 1]);
+        assert.match(await page.innerText('#result .result-sum'), /paid by this demo[\s\S]*quoted at about 21\sXLM/);
+        // what the transaction did, in the same card: not a cent more than arrived
+        const did = (await page.innerText('#result .result-fx')).replace(/\u00a0/g, ' ');
+        assert.match(did, /(?<![\d.])0\.99987 USDC delivered/);
+        assert.doesNotMatch(did, /1\.00 USDC/);
+        assert.match(await page.innerText('#timeline'), /Circle's message received/);
+        // Landed: nothing is waiting for this key any more, so starting over does not ask.
+        assert.equal(await page.inputValue('#burn-hash'), '');
+        await page.locator('#result .result-next .btn-primary').click();
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        assert.equal(await page.locator('#newkey-dialog[open]').count(), 0);
+        assert.equal(base.burns.length, 1);
+        console.log('PASS practice · after a rehearsal, one click, one burn on a fake Base Sepolia, Circle\'s answer checked, the network fee shown as paid by the demo in five languages, one simulated landing');
+        continue;
+      }
+      if (mode === 'practice-wallet') {
+        // The tab's own address waits for a burn while the visitor's wallet is connected, and is found again.
+        sim.rpc.st.recordFee = 909_249;
+        sim.rpc.st.enforceFee = 135_229;
+        const step = async (ms = 3000) => {
+          await sim.clock.runUntil(sim.clock.now() + ms);
+          await page.waitForTimeout(200);
+        };
+        /** What closing the tab would do: whether the page asks first. */
+        const asksBeforeLeaving = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+        const focus = () => page.evaluate(() => document.activeElement.id);
+        assert.equal(await asksBeforeLeaving(), false);
+        await click('#tab-circle');
+        const burned = base.delivered.length;
+        await click('#practice-send');
+        await page.waitForSelector('#practice-steps [data-line="1"] a');
+        await click('#tab-rehearsal');
+        await page.evaluate(() => { window.testVarial.mode = 'ok'; });
+        await click('#use-wallet');
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        assert.equal(await page.inputValue('#burn-hash'), '');
+        assert.equal(await asksBeforeLeaving(), true, 'the key that burn needs is in this tab');
+        // back at that address the page follows its burn again, where the visitor can see it
+        await click('#new-key');
+        assert.equal(await page.locator('#pubkey').textContent(), pubkey);
+        await page.waitForSelector('#practice-steps [data-line="1"] a');
+        assert.equal(await page.locator('#tab-circle').getAttribute('aria-selected'), 'true');
+        // a rehearsal meanwhile: its result leads to the burn under way, then to step 3, never to nothing
+        await click('#tab-rehearsal');
+        await step();
+        await click('#send-rehearsal');
+        await click('#land');
+        await awaitReceipt();
+        const next = page.locator('#result .result-next .btn').first();
+        assert.match(await next.innerText(), /Try it with Circle testnet USDC/);
+        await next.click();
+        assert.equal(await focus(), 'practice-steps');
+        base.mine();
+        const burn = base.burns.find((b) => b.recipient === pubkey);
+        iris.attest(burn.hash, burnMessage({ recipient: pubkey, sender: demoKey.address, forwarderHex: PINNED.instances.circle.forwarderHex }));
+        for (let i = 0; i < 40 && !await page.locator('#practice-steps [data-line="3"][data-state="done"]').count(); i++) await step();
+        await click('#tab-rehearsal');
+        await next.click();
+        assert.equal(await focus(), 'circle-land');
+        assert.deepEqual([new Set(base.delivered.slice(burned).map((d) => d.hash)).size, base.burns.filter((b) => b.recipient === pubkey).length], [1, 1]);
+        console.log('PASS practice-wallet · a burn for the tab\'s own address stays guarded behind a connected wallet and is followed again in view; the way from a rehearsal\'s result keeps the focus');
         continue;
       }
       if (mode === 'recover') {
@@ -491,9 +649,8 @@ try {
   }
   assert.deepEqual(failures, []);
 } finally {
-  sim.clock.stop();
-  server.close();
-  server.closeAllConnections();
+  plain.close();
+  funded.close();
   await browser.close();
   rmSync(root, { recursive: true, force: true });
 }

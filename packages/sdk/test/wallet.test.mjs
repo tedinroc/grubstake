@@ -6,7 +6,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { PINNED } from '../../../apps/web/deployment.mjs';
 import { buildMessage, parseMessage } from '../src/message.mjs';
 import { NETWORK_FEE_FLOOR_STROOPS, quoteFee, quoteNetworkFee } from '../src/quote.mjs';
-import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, configDifferences, instanceRelayer, walletExpect } from '../src/wallet.mjs';
+import { CAP_AFTER_SIGNING, WalletRefusal, assertConfigPinned, assertNetworkFeeWithin, configDifferences, feeCovered, instanceRelayer, walletExpect } from '../src/wallet.mjs';
 
 const ME = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(4)).publicKey();
 const RELAYER = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(5)).publicKey();
@@ -34,9 +34,9 @@ function message({ expiration = 0n, amount6 = 1_000_000n } = {}) {
 }
 
 /** A prepare answer that follows the published policy, at a network fee quoted from a recording simulation of minResourceFee, the floor and a recent cost. */
-function prepFor(parsed, { minResourceFee = 909_249n, floor = FLOOR, recentCost = 0n, ceiling = null, hint = null, xlm = 16_000_000n, xlmUsd = '0.1200000', instance = 'rehearsal', latestLedger = 5000 } = {}) {
+function prepFor(parsed, { minResourceFee = 909_249n, floor = FLOOR, recentCost = 0n, ceiling = null, hint = null, xlm = 16_000_000n, xlmUsd = '0.1200000', instance = 'rehearsal', latestLedger = 5000, covered = false } = {}) {
   const nf = quoteNetworkFee({ minResourceFee, floor, recentCost, ceiling, hint });
-  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd, networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n });
+  const q = quoteFee({ arrival7: parsed.arrival7, xlmAdvance7: xlm, xlmUsd, networkFeeStroops: nf.networkFeeStroops, marginBps: 0n, minFee7: 500_000n, networkFeeCovered: covered });
   const s = (o) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
   return s({
     contract: PINNED.instances[instance].contract,
@@ -48,7 +48,7 @@ function prepFor(parsed, { minResourceFee = 909_249n, floor = FLOOR, recentCost 
       fee7: q.fee7,
       xlmAdvance: xlm,
       arrival7: parsed.arrival7,
-      breakdown: { price: { xlmUsd, source: 'env' }, networkFeeStroops: nf.networkFeeStroops, networkFeeParts: nf.parts, networkFee7: q.breakdown.networkFee7 },
+      breakdown: { price: { xlmUsd, source: 'env' }, networkFeeStroops: nf.networkFeeStroops, networkFeeParts: nf.parts, networkFee7: q.breakdown.networkFee7, ...(covered ? { networkFeeCovered: true } : {}) },
     },
     // what the relayer says the entry must say: never read by walletExpect
     expect: { contractId: PINNED.instances[instance].contract, relayer: RELAYER, bindHex: parsed.nonce, fee: q.fee7, xlm, usdc: PINNED.instances[instance].token },
@@ -119,6 +119,36 @@ test('walletExpect: an honest quote gives the expectation, with the pinned contr
       usdc: PINNED.instances[instance].token,
     });
   }
+});
+
+test('walletExpect: a network fee the relayer pays: the fee is advance + service fee exactly, every check on the network fee stays', () => {
+  const parsed = message();
+  const prep = () => prepFor(parsed, { covered: true });
+  assert.equal(walletExpect(args(parsed, prep())).fee, 1_920_000n + 500_000n);
+  // on either instance and for any message: what the relayer says it covers is held to it
+  assert.equal(walletExpect(args(parsed, prepFor(parsed, { covered: true, instance: 'circle' }), { instance: 'circle' })).fee, 2_420_000n);
+  const lie = (mutate) => {
+    const p = prep();
+    mutate(p.terms, p.terms.breakdown);
+    return () => walletExpect(args(parsed, p));
+  };
+  // says it pays, and charges it all the same: the whole of it, a part, one unit; or charges less than published
+  for (const by of [18_000n, 9_000n, 1n, -1n]) refused(lie((t) => (t.fee7 = String(BigInt(t.fee7) + by))), 'FeeNotPublished');
+  // leaves it out and does not say so: the published fee is the sum with it
+  refused(lie((t, b) => delete b.networkFeeCovered), 'FeeNotPublished');
+  refused(lie((t, b) => (b.networkFeeCovered = false)), 'FeeNotPublished');
+  // an uncovered quote whose flag alone is set: the fee is then too high
+  const usual = prepFor(parsed);
+  usual.terms.breakdown.networkFeeCovered = true;
+  refused(() => walletExpect(args(parsed, usual)), 'FeeNotPublished');
+  // the flag is a boolean, nothing else is read as one
+  for (const v of ['true', 'false', 1, 0, null, {}]) refused(lie((t, b) => (b.networkFeeCovered = v)), 'BadQuote');
+  assert.deepEqual([feeCovered({ networkFeeCovered: true }), feeCovered({ networkFeeCovered: false }), feeCovered({}), feeCovered(undefined)], [true, false, false, false]);
+  // the network fee is still checked: against its own parts, and against the wallet's cap
+  refused(lie((t, b) => (b.networkFeeStroops = '149999')), 'NetworkFeeImplausible');
+  const dear = prepFor(parsed, { covered: true, recentCost: 646_355n });
+  refused(() => walletExpect(args(parsed, dear)), 'NetworkFeeAboveCheck');
+  assert.equal(walletExpect(args(parsed, dear, { networkFeeCap: 807_944n })).fee, 2_420_000n);
 });
 
 test('walletExpect: a Fast message that expires before the signature does is refused as MessageExpired', () => {

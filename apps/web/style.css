@@ -395,12 +395,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-muted);
   font-weight: var(--fw-semibold); font-size: var(--fs-sm); cursor: pointer; white-space: nowrap;
 }
+.tab .tag { padding: 1px 8px; white-space: nowrap; }
 .tab:hover { color: var(--text); }
 .tab[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-1); }
 @media (max-width: 479.98px) {
   .tabs { width: 100%; }
   .tab { flex: 1 1 auto; white-space: normal; padding: var(--sp-2) var(--sp-3); line-height: 1.25; text-align: start; text-wrap: balance; }
   .tab[data-mode="rehearsal"] { flex: 0 0 auto; white-space: nowrap; }
+  .tab[data-mode="circle"] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-2); }
+  .tab .tag { grid-column: 2; justify-self: start; }
 }
 
 .try-layout { display: grid; gap: var(--sp-6); }
@@ -598,6 +601,18 @@ tbody th { font-weight: var(--fw-medium); }
 .phase[data-state="failed"] .phase-dot { border-color: var(--danger); background: var(--danger); }
 .phase[data-state="failed"] { color: var(--danger); }
 .phase[data-state="stopped"] .phase-dot { border-color: var(--text-muted); background: var(--surface-2); }
+/* a Circle transfer from the demo's own wallet: the first thing on the Circle tab, one line under the other at any width */
+.practice { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-5); padding: var(--sp-4); border: 1px solid var(--primary); border-radius: var(--r-md); background: var(--primary-soft); }
+.practice-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.practice-title:focus { outline: none; }
+.practice .hint { color: var(--text); }
+.practice-steps { list-style: none; display: grid; gap: var(--sp-3); }
+.practice-steps:focus { outline: none; }
+.practice-steps:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: var(--r-sm); }
+.practice-steps .phase { flex-direction: row; align-items: flex-start; color: var(--text); font-size: var(--fs-base); }
+.practice-line { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); min-width: 0; }
+.practice-link { font-size: var(--fs-sm); font-weight: var(--fw-regular); padding-block: 2px; }
+.manual > summary { font-size: var(--fs-base); }
 .progress:focus { outline: none; }
 .progress:focus-visible { outline: 3px solid var(--focus); }
 .progress-why { margin-top: var(--sp-3); font-size: var(--fs-sm); }

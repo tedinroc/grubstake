@@ -4,7 +4,9 @@
 //   npx wrangler@4 deploy
 // The image is built with the Dockerfile on stdin from image_build_context, the copy's root, whose .dockerignore
 // (the only one Docker reads then) lets in only what the image copies.
-// Secrets (never in this file): RELAYER_SECRET, REHEARSAL_RELAYER_SECRET, OPS_TOKEN, each with
+// Secrets (never in this file): RELAYER_SECRET, REHEARSAL_RELAYER_SECRET, OPS_TOKEN, and, optional,
+// PRACTICE_EVM_SECRET (the testnet key of the demo's Base Sepolia wallet; without it the page has no one-click
+// transfer), each with
 //   npx wrangler@4 secret put <NAME> < <file>
 // They reach the container only when it starts (see src/index.js); restart it after changing one.
 {

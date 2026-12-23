@@ -35,7 +35,7 @@ Horizon's effects. It does not verify Circle's attestation or finality on the so
 
 ## Landings
 
-Five real Circle CCTP V2 transfers from Base Sepolia, each into an address with no account
+Five archived landings of real Circle CCTP V2 transfers from Base Sepolia, each into an address with no account
 (`account_created: true`). All went through the Circle-bound instance, which calls Circle's real testnet
 forwarder.
 
@@ -118,8 +118,8 @@ While a transaction is in the testnet RPC's 7-day window:
 node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org <hash>
 ```
 
-The evidence ledgers leave that window around 2026-12-26. After that, decode the archived diagnostic events
-offline. Each `docs/evidence/<folder>/tx-<hash>.json` keeps them as `rpc.diagnosticEventsXdr`
+The evidence ledgers of 19 December leave that window around 2026-12-26, those of 22 December around
+2026-12-29. After that, decode the archived diagnostic events offline. Each `docs/evidence/<folder>/tx-<hash>.json` keeps them as `rpc.diagnosticEventsXdr`
 (`circle-testnet-2/evidence.json` also lists each refusal's decoded reason and call trace):
 
 ```sh

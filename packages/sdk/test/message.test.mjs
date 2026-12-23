@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseMessage, buildMessage, MessageError } from '../src/message.mjs';
+import { MESSAGE_SENDER_OFF, parseMessage, buildMessage, MessageError } from '../src/message.mjs';
 import { encodeG, decodeG } from '../src/strkey.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -94,6 +94,19 @@ test('real message: Circle routing fields and what arrives', async () => {
   assert.doesNotThrow(() => assertForwarderRoute(p, fwd));
   assert.equal(assertForwarderRoute(p, fwd).exposed, false); // the forwarder is the destination caller
   assert.throws(() => assertForwarderRoute(p, '11'.repeat(32)), (e) => e.code === 'NotForwarded');
+});
+
+test('real message: messageSender is who burned (the EVM address left-padded), read at its own offset', () => {
+  const real = rows.find((r) => r[0] === 'real_testnet_eth_sepolia_to_stellar')[1];
+  const p = parseMessage(real);
+  assert.match(p.messageSender, /^0{24}[0-9a-f]{40}$/);
+  assert.equal(p.messageSender, real.slice(MESSAGE_SENDER_OFF * 2, MESSAGE_SENDER_OFF * 2 + 64));
+  assert.equal(MESSAGE_SENDER_OFF, 148 + 100); // body: version 4, burnToken 32, mintRecipient 32, amount 32
+  // it moves with those 32 bytes and with no others
+  const other = Buffer.from(real, 'hex');
+  other.fill(0x77, MESSAGE_SENDER_OFF, MESSAGE_SENDER_OFF + 32);
+  assert.deepEqual({ ...parseMessage(other), messageSender: null }, { ...p, messageSender: null });
+  assert.equal(parseMessage(other).messageSender, '77'.repeat(32));
 });
 
 test('fast transfer: arrival is the gross amount minus Circle fee', () => {

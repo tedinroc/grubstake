@@ -5,6 +5,8 @@
 //   ... --ops <file>    also the operator checks; <file> holds one line "authorization: Bearer <token>"; they
 //                       include the rehearsal keeper (KEEPER_IDLE_MIN in the Worker's containerEnv): on, and not
 //                       failing, with a note line of what it last did
+//   ... --practice      also that the demo's own Base Sepolia wallet can send a visitor test USDC now (/api/config:
+//                       practice.available). It only reads: no burn is asked for
 //   ... --limits        (with --ops) shows that the relayer's per-visitor limits count the address Cloudflare saw:
 //                       this machine's address runs out of API request tokens (and is blocked for about 30 s)
 //                       while an address forged in X-Forwarded-For changes nothing, and another address is
@@ -96,7 +98,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     return i >= 0 ? args[i + 1] : undefined;
   };
   if (!base) {
-    console.error('usage: node deploy/cloudflare/check.mjs <https://host> [--ops <header-file>] [--limits] [--pin <deployment.mjs>]');
+    console.error('usage: node deploy/cloudflare/check.mjs <https://host> [--ops <header-file>] [--practice] [--limits] [--pin <deployment.mjs>]');
     process.exit(2);
   }
   const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -150,6 +152,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     check(['relayer', 'contract', 'token', 'forwarder'].every((k) => live[k] === inst[k]), `/api/config: the ${name} instance matches the pin`);
   }
   check(!!cfg.price?.source, '/api/config: an XLM price', `${cfg.price?.source}`);
+  if (args.includes('--practice')) {
+    // 'unread' is also what a relayer that has just started says, until it has read its wallet: asked again, briefly
+    let p = cfg.practice ?? null;
+    for (let i = 0; i < 4 && p?.available === false && p.reason === 'unread'; i++) {
+      await new Promise((ok) => setTimeout(ok, 3_000));
+      p = (await (await get('/api/config')).json()).practice ?? null;
+    }
+    const why = p ? `from ${p.wallet}, ${p.perHour} an hour per visitor${p.available === true ? '' : `; not now: ${p.reason ?? '?'}`}` : 'off: PRACTICE_EVM_SECRET is not in the environment of the relayer';
+    check(p?.available === true, "/api/config: the demo's wallet can send a visitor a real Circle transfer (practice.available; nothing is burned by this check)", why);
+  }
   const pin = await (await get('/deployment.mjs')).text();
   check(pin === readFileSync(pinFile, 'utf8'), `/deployment.mjs is ${opt('--pin') ? 'the --pin file' : "this repository's apps/web/deployment.mjs"}`);
 

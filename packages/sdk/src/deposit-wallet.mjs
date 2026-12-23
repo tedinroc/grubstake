@@ -18,7 +18,8 @@ const expired = 'The review expired. Reopen this transfer.';
  * literal true authorizes the wallet prompt. limits (minNet7, maxFee7, maxFeeBps)
  * hold for every quote, including the first, which comes before the landing is
  * measured: an over-limit quote is refused even if a measurement would lower it.
- * A re-quote that only lowers the approved cost is not reviewed again.
+ * A re-quote that only lowers the approved cost is not reviewed again, nor is one
+ * that only raises a network fee the relayer pays.
  * Do not interpret a stop as a reason to burn again. The provider's existing
  * pre-burn checks still apply. Every refusal is a WalletRefusal with a code;
  * released says how many signed entries had already gone to the relayer.

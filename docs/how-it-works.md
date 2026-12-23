@@ -126,10 +126,37 @@ depositForBurnWithHook ---------------> attestation ---+
 | Landing contract | `contracts/gangway` | Rust, soroban-sdk 30.0.0. `land`, `config`; errors 101-109; one `landed` event per landing |
 | Mock forwarder | `contracts/mock-forwarder` | test and rehearsal only: Circle's entry point, attestation = sha256(message); not Circle's code |
 | SDK | [`packages/sdk`](../packages/sdk/README.md) | message parser and strkeys, Iris poller, `prepareLanding`/`submitLanding`, fee and network-fee quotes, the wallet client and its checks, the page's decisions, the tab's own measurement |
-| Relayer service | `apps/relayer/server.mjs` | JSON API (config, account, rehearsal message, prepare, submit, transaction effects) and the static page; landing limits per visitor and per instance ([limits](limits.md)) |
+| Relayer service | `apps/relayer/server.mjs` | JSON API (config, account, rehearsal message, practice transfer, prepare, submit, transaction effects) and the static page; landing limits per visitor and per instance ([limits](limits.md)) |
+| Practice wallet (optional) | `apps/relayer/practice.mjs` | burns 1 test USDC on Base Sepolia for a visitor's address, from the relayer's own testnet wallet ([below](#a-real-circle-transfer-in-one-click)) |
 | Page | `apps/web` | the DOM around `packages/sdk/src/page.mjs`; the key it makes lives in the tab's `sessionStorage` and never leaves it. A Varial wallet can sign instead |
 | Fixtures | `fixtures/` | parser fixtures, the 1,984-case differential corpus, the mainnet message corpus |
 | Evidence and data | [`docs/evidence`](evidence/README.md), [`docs/market`](market/README.md) | archived transactions; the mainnet studies |
+
+### A real Circle transfer in one click
+
+Trying the Circle path normally takes a Base Sepolia wallet, test ETH, faucet USDC and a pasted message. A relayer
+that has a Base Sepolia wallet of its own (the *practice wallet*,
+[how to set one up](hosting.md#the-practice-wallet)) can do that part for a visitor:
+
+1. The visitor clicks once. The relayer burns 1 test USDC with the same call as any other sender,
+   `depositForBurnWithHook`: Circle's Stellar forwarder is mint recipient and destination caller, and the visitor's
+   `G...` address is in the hook data. The address needs no account yet.
+2. The page asks the relayer how far the burn is until Circle has attested it. It then checks the message exactly as it
+   checks a pasted one: it must be for this tab's address, through the pinned forwarder.
+3. From there it is an ordinary landing. The visitor reviews the terms and signs them in the tab. Nothing in the
+   contract is different.
+
+**Who pays what.** The relayer's wallet gives the 1 USDC and the Base gas. Circle takes its Fast Transfer fee from the
+USDC, so slightly less than 1 arrives. The visitor's fee is the XLM advance at its price plus the 0.05 service fee. The
+relayer pays the network fee itself, and the quote says so (`networkFeeCovered` in the terms). It is still computed,
+checked and shown. Without this, a landing could cost more than 1 USDC covers while testnet's storage rent is high
+([fee policy](fee-policy.md#the-formula)).
+
+**One click, one burn.** The relayer signs a burn once and only ever sends those same bytes again. For as long as it
+remembers the burn (a day, in memory), an address that asks again gets the one it already has. In its first 15 minutes a
+relayer that was restarted also looks on Base Sepolia for a burn made for the address in the last 15 minutes. The page
+never asks for a second one by itself: after a reload it goes on with the burn it has, and only an answer that was lost
+is asked for again, for the same address.
 
 Crate names, file paths and the test switch keep the project's working codename, `gangway`, so the deployed Wasm
 and its pinned hash stay exactly as built.
@@ -141,10 +168,11 @@ and its pinned hash stay exactly as built.
   service and the page against testnet; the mainnet studies and the XLM price, both read-only from public mainnet
   sources.
 - **Stood in:** the rehearsal instance uses a test token (TESTUSD) and this repository's mock forwarder, so the
-  page can be tried without a burn. The page's Circle panel lands real Circle messages on the Circle instance.
+  page can be tried without a burn. The page's Circle panel lands real Circle messages on the Circle instance, from
+  the visitor's own burn or from one the relayer's practice wallet made.
 - **New and lightly tested:** signing on the page with a Varial wallet. It has been tested with a simulated extension only,
   not with the real one.
-- **Not built:** a mainnet deployment and mainnet landings; burning from the page (burns are made with Circle's
-  tools or `scripts/burn-and-attest.mjs`).
+- **Not built:** a mainnet deployment and mainnet landings; burning your own USDC from the page (your burns are made with
+  Circle's tools or `scripts/burn-and-attest.mjs`).
 
 The rest of the open points are in [known limits](limits.md#known-limits).

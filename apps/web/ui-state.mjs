@@ -10,6 +10,7 @@ export const CIRCLE_BURN = Object.freeze({
   standard: Object.freeze({ maxFee: 0, minFinalityThreshold: 2000 }),
   fast: Object.freeze({ minFinalityThreshold: 1000 }),
   iris: 'https://iris-api-sandbox.circle.com',
+  explorer: 'https://sepolia.basescan.org',
 });
 
 /**
@@ -110,6 +111,9 @@ export function irisUrl(hash) {
   const h = String(hash ?? '').trim();
   return isTxHash(h) ? `${CIRCLE_BURN.iris}/v2/messages/${CIRCLE_BURN.sourceDomain}?transactionHash=${h}` : null;
 }
+
+/** The burn on Base Sepolia's explorer, or null for anything that is not a hash. */
+export const burnUrl = (hash) => (isTxHash(hash) ? `${CIRCLE_BURN.explorer}/tx/${String(hash).trim()}` : null);
 
 /**
  * Circle's whole answer (pasted JSON) -> { message, attestation } when it is complete, { pending } when
@@ -219,4 +223,68 @@ export function configRetry(e, attempt = 0) {
   const backoff = Math.min(CONFIG_BACKOFF_MAX_SEC, 2 ** Math.max(0, Math.min(Number(attempt) || 0, 5)));
   const asked = Number(e?.retryAfterSec);
   return Math.ceil(Math.min(CONFIG_RETRY_MAX_SEC, Math.max(backoff, asked > 0 ? asked : 0)));
+}
+
+// ---------------------------------------------------------------- a transfer from the demo's own wallet (practice)
+
+/** The page looks how far a burn is every 2 s in its first minute, then every 5 s, and stops after 10 minutes. */
+export const PRACTICE_FAST_SEC = 2;
+export const PRACTICE_SLOW_SEC = 5;
+export const PRACTICE_FAST_FOR_SEC = 60;
+export const PRACTICE_STOP_AFTER_SEC = 600;
+
+/**
+ * How long (s) to wait before looking at a burn again, `elapsedSec` after this round of looks began; null when it is
+ * time to stop and let the visitor ask. A look that was refused with a Retry-After waits at least that long, or ends
+ * the round when that is past its end.
+ */
+export function practiceWait(elapsedSec, retryAfterSec = 0) {
+  if (!(elapsedSec < PRACTICE_STOP_AFTER_SEC)) return null;
+  const every = elapsedSec < PRACTICE_FAST_FOR_SEC ? PRACTICE_FAST_SEC : PRACTICE_SLOW_SEC;
+  if (!(Number(retryAfterSec) > every)) return every;
+  const asked = Math.ceil(Number(retryAfterSec));
+  return elapsedSec + asked < PRACTICE_STOP_AFTER_SEC ? asked : null;
+}
+
+/** How often the page asks again by itself for a burn whose answer was lost, and the wait (s) before each time. */
+const PRACTICE_RETRY_SEC = Object.freeze([2, 4, 8, 15, 30]);
+
+/**
+ * After the `attempt`-th (from 0) failed POST /api/practice: how long (s) to wait before asking again for the same
+ * address, or null when the failure is an answer (said to the visitor, who decides). Asked again: only when the answer
+ * was lost, so that a burn may have been made: the relayer could not be reached (Offline), stopped answering
+ * (RelayerUnavailable, or a 5xx from something in front of it, without a code), or is starting (Starting). The relayer
+ * gives the burn it made for an address again: it remembers it, and one that was restarted finds a recent one on the
+ * chain. So asking again is not a second burn.
+ */
+export function practiceRetry(e, attempt = 0) {
+  const lost = ['Offline', 'RelayerUnavailable', 'Starting'].includes(e?.code) || (Number(e?.status) >= 500 && !e.code);
+  if (!lost || attempt >= PRACTICE_RETRY_SEC.length) return null;
+  const asked = Number(e.retryAfterSec);
+  return Math.ceil(Math.max(PRACTICE_RETRY_SEC[attempt], asked > 0 ? Math.min(asked, 60) : 0));
+}
+
+/** The three lines of the card, by how far the transfer is: 'todo' | 'active' | 'done' | 'stopped' | 'failed'. */
+const PRACTICE_LINES = Object.freeze({
+  asking: ['active', 'todo', 'todo'],
+  burning: ['active', 'todo', 'todo'],
+  attesting: ['done', 'active', 'todo'],
+  complete: ['done', 'done', 'done'],
+  failed: ['failed', 'todo', 'todo'],
+});
+/** `paused`: the page has stopped looking (nothing is wrong): the line it was waiting for is not spinning any more. */
+export function practiceLines(phase, paused = false) {
+  const lines = PRACTICE_LINES[phase] ?? ['todo', 'todo', 'todo'];
+  return paused ? lines.map((s) => (s === 'active' ? 'stopped' : s)) : [...lines];
+}
+
+/**
+ * What the card offers before anything was asked: 'send', or why it cannot: 'notNeeded' (the address has the USDC
+ * trustline), 'low', 'empty', 'limit', 'busy', 'unread' (the relayer's reason; one this page does not know is 'unread': it
+ * could not tell). `practice` is /api/config's; `landingNeeded` the account's for the Circle-bound contract (undefined: unknown).
+ */
+export function practiceOffer(practice, landingNeeded) {
+  if (landingNeeded === false) return 'notNeeded';
+  if (practice?.available === true) return 'send';
+  return ['low', 'empty', 'limit', 'busy'].includes(practice?.reason) ? practice.reason : 'unread';
 }

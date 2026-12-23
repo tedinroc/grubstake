@@ -124,6 +124,11 @@ try {
 
   const ctx = ctx0;
   const page = page0;
+  /** To the rehearsal's tab: the page opens on Circle's when the demo's wallet can send (which it knows with the config). */
+  const toRehearsal = async () => {
+    await page.waitForFunction(() => /\S/.test(document.getElementById('amount-range-text').textContent), null, { timeout: 30000 });
+    await page.click('#tab-rehearsal');
+  };
   try {
     await page.setViewportSize({ width: 1024, height: 800 });
     let requests = 0;
@@ -161,15 +166,17 @@ try {
       const named = await page.evaluate(() => [...document.querySelectorAll('button, a[href], select, input, textarea')].filter((e) => e.offsetParent && !(e.textContent.trim() || e.getAttribute('aria-label') || e.getAttribute('title') || e.labels?.length)).map((e) => e.outerHTML.slice(0, 80)));
       assert.deepEqual(named, [], 'every visible control has a name');
     });
-    await check('the hero button brings the visitor to the first thing to press; no other button competes with it', async () => {
-      await page.click('#tab-circle');
+    await check('the hero button brings the visitor to the two ways to try it, both in view; no other button competes with it', async () => {
       await page.click('#hero-try');
       await page.waitForTimeout(300);
       const r = await page.evaluate(() => {
-        const b = document.getElementById('send-rehearsal').getBoundingClientRect();
-        return { focus: document.activeElement?.id, seen: b.top >= 0 && b.bottom <= innerHeight, circle: document.getElementById('circle-land').offsetParent !== null, buttons: document.querySelectorAll('#top .btn').length };
+        const inView = (id) => {
+          const b = document.getElementById(id).getBoundingClientRect();
+          return b.top >= 0 && b.bottom <= innerHeight;
+        };
+        return { focus: document.activeElement?.id, seen: ['tab-rehearsal', 'tab-circle'].map(inView), buttons: document.querySelectorAll('#top .btn').length };
       });
-      assert.deepEqual(r, { focus: 'send-rehearsal', seen: true, circle: false, buttons: 2 });
+      assert.deepEqual(r, { focus: 'try', seen: [true, true], buttons: 2 });
     });
     await check('what is folded away opens for a link to it: the glossary, a term, the deployment, by click and by address', async () => {
       const open = (id) => page.evaluate((k) => [...document.querySelectorAll('details[data-fold]')].find((d) => d.dataset.fold === k).open, id);
@@ -199,6 +206,7 @@ try {
     };
     await check('step 2: a refused amount is said under the field; a failed request gets a panel under the button; no script error', async () => {
       errors.length = 0;
+      await toRehearsal();
       await page.fill('#rehearsal-amount', 'abc');
       await page.click('#send-rehearsal');
       await page.waitForFunction(() => !document.getElementById('amount-error').hidden, null, { timeout: 10000 });
@@ -275,6 +283,7 @@ try {
         await page.reload({ waitUntil: 'domcontentloaded' });
         // the config is in (its range is drawn) and the field is enabled: the page's own start-up no longer moves focus
         await page.waitForFunction(() => /\S/.test(document.getElementById('amount-range-text').textContent) && !document.getElementById('rehearsal-amount').disabled, null, { timeout: 30000 });
+        await toRehearsal();
         return async () => {
           for (let i = 0; i < 300 && served === before; i++) await page.waitForTimeout(100);
           assert.ok(served > before, 'the page read the landings');
@@ -295,6 +304,7 @@ try {
       try {
         await page.waitForTimeout(PACE_MS);
         await page.reload({ waitUntil: 'networkidle' });
+        await toRehearsal();
         await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
         assert.match(await page.evaluate(() => document.getElementById('amount-default').textContent), /^Set to 130 TESTUSD because testnet costs are up: by the relayer's recent landings, at least 64\.48 TESTUSD must arrive for a landing\.$/);
         assert.match(await description(), /Set to 130 TESTUSD because testnet costs are up/, 'the note describes the field');
@@ -314,6 +324,7 @@ try {
         delayMs = 0;
         await page.waitForTimeout(PACE_MS);
         await page.reload({ waitUntil: 'domcontentloaded' });
+        await toRehearsal();
         await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
         await page.fill('#rehearsal-amount', '7');
         assert.doesNotMatch(await description(), /Set to|TESTUSD because/, 'the hidden note is not read as the field\'s description');
@@ -365,8 +376,469 @@ try {
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForFunction(() => /\S/.test(document.getElementById('badge')?.textContent ?? ''), null, { timeout: 30000 });
     });
+    // A Circle transfer from the demo's own wallet (POST /api/practice). The relayer's answers about it are given here,
+    // in the browser only: nothing is burned, whatever the relayer under this test has. Everything else is its own.
+    {
+      const { burnMessage } = await import('../../apps/relayer/test/fake-base.mjs');
+      const { hex } = await import('../../packages/sdk/src/message.mjs');
+      const HASH = `0x${'5a'.repeat(32)}`;
+      const WALLET = `0x${'c1'.repeat(20)}`;
+      const ATT = 'ab'.repeat(130);
+      const ON = { amount6: '1000000', sourceDomain: 6, wallet: WALLET, available: true, reason: null, coversNetworkFee: true, perHour: 2 };
+      const cfg = await (await fetch(new URL('/api/config', URL_), { signal: AbortSignal.timeout(10000) })).json();
+      const messageFor = (recipient) => hex(burnMessage({ recipient, sender: WALLET, forwarderHex: cfg.instances.circle.forwarderHex }));
+      const PHONE = { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'en-US' };
+      const shared = await browser.newContext(PHONE);
+      /** /api/account's answer for an address without an account. */
+      const FRESH = (address) => ({
+        address,
+        exists: false,
+        horizonStatus: 404,
+        xlm: null,
+        trustlines: {},
+        instances: Object.fromEntries(Object.entries(cfg.instances).map(([k, v]) => [k, { asset: v.asset, hasTrustline: false, landingNeeded: true, quoteAdvance: '16000000' }])),
+      });
+      /**
+       * A tab of its own whose relayer says `practice` in its config and answers the two routes from `post` and `get`:
+       * each a function of the request's count (from 1) giving { status, json }, 'lost' for a connection that broke, or
+       * 'silent' for an answer that never comes.
+       */
+      const tab = async ({ practice = ON, post = () => ({ json: { burnTx: HASH } }), get = () => ({ json: { status: 'burning', burnTx: HASH } }), fakeClock = false, circle = true } = {}) => {
+        // one context for all of these too (its connections are reused); a fake clock is a whole context's, so its tab
+        // opens new connections: time for the relayer to allow as many again (1 every 2 s)
+        await page.waitForTimeout(fakeClock ? Math.max(PACE_MS, 12_000) : PACE_MS);
+        const own = fakeClock ? await browser.newContext(PHONE) : shared;
+        const t = await own.newPage();
+        t.setDefaultTimeout(15000);
+        const seen = { asked: [], looked: 0, practice, get, post, close: () => (fakeClock ? own : t).close() };
+        const give = (route, a) => (a === 'silent' ? undefined : a === 'lost' ? route.abort() : route.fulfill({ status: a.status ?? 200, json: a.json }));
+        // the config read once, and a new address's account: these tabs take nothing from the relayer's hourly share
+        await t.route('**/api/config', (route) => route.fulfill({ json: { ...cfg, practice: seen.practice } }));
+        await t.route('**/api/account/*', (route) => route.fulfill({ json: FRESH(new URL(route.request().url()).pathname.split('/').pop()) }));
+        await t.route('**/api/practice', (route) => give(route, (seen.asked.push(route.request().postDataJSON().recipient), seen.post(seen.asked.length))));
+        await t.route('**/api/practice/*', async (route) => {
+          assert.equal(new URL(route.request().url()).pathname, `/api/practice/${HASH}`);
+          return give(route, await seen.get(++seen.looked));
+        });
+        if (fakeClock) await t.clock.install();
+        await t.goto(`${URL_}?lang=en`, { waitUntil: 'domcontentloaded' });
+        // the config is in (its range is drawn)
+        await t.waitForFunction(() => /\S/.test(document.getElementById('amount-range-text').textContent), null, { timeout: 30000 });
+        if (circle) await t.click('#tab-circle');
+        seen.key = await t.textContent('#pubkey');
+        return [t, seen];
+      };
+      const selected = (t) => t.$eval('[role="tab"][aria-selected="true"]', (x) => x.id);
+      await check('the page opens on the Circle tab when the demo\'s wallet can send, else on the rehearsal; a tab the visitor picked stays', async () => {
+        for (const [practice, expected] of [[ON, 'tab-circle'], [{ ...ON, available: false, reason: 'empty' }, 'tab-rehearsal'], [null, 'tab-rehearsal']]) {
+          const [t, seen] = await tab({ practice, circle: false });
+          try {
+            assert.equal(await selected(t), expected);
+            assert.equal(await t.isVisible(practice === ON ? '#practice-send' : '#send-rehearsal'), true);
+            assert.equal(await t.evaluate(() => document.activeElement === document.body && scrollY === 0), true, 'the focus and the scroll stay where they were');
+          } finally {
+            await seen.close();
+          }
+        }
+        for (const act of [(t) => t.click('#tab-rehearsal'), (t) => t.focus('#tab-rehearsal'), (t) => t.focus('#new-key')]) {
+          await page.waitForTimeout(PACE_MS);
+          const t = await shared.newPage();
+          try {
+            let answer;
+            const asked = new Promise((r) => { answer = r; });
+            await t.route('**/api/config', async (route) => {
+              await asked;
+              await route.fulfill({ json: { ...cfg, practice: ON } });
+            });
+            await t.route('**/api/account/*', (route) => route.fulfill({ json: FRESH(new URL(route.request().url()).pathname.split('/').pop()) }));
+            await t.goto(`${URL_}?lang=en`, { waitUntil: 'load' });
+            await t.waitForFunction(() => /^G/.test(document.getElementById('pubkey').textContent) || !document.documentElement.hasAttribute('data-i18n-pending'));
+            await t.waitForTimeout(500);
+            await act(t);
+            answer();
+            await t.waitForFunction(() => /\S/.test(document.getElementById('amount-range-text').textContent), null, { timeout: 30000 });
+            assert.equal(await selected(t), 'tab-rehearsal', String(act));
+          } finally {
+            await t.close();
+          }
+        }
+      });
+      const lines = (t) => t.$$eval('#practice-steps > li', (l) => l.map((x) => x.dataset.state));
+      const line = (t, i, state) => t.waitForSelector(`#practice-steps [data-line="${i}"][data-state="${state}"]`);
+      /** Time for a tab with a fake clock, in steps, with a moment for the answers each step brings. */
+      const run = async (t, sec, step) => {
+        for (let s = 0; s < sec; s += step) {
+          await t.clock.runFor(step * 1000);
+          await t.waitForTimeout(15);
+        }
+      };
+      const focused = (t) => t.evaluate(() => document.activeElement.id || document.activeElement.className);
+      const complete = (key) => ({ json: { status: 'complete', burnTx: HASH, message: messageFor(key), attestation: ATT } });
+      const noSideways = async (t, what) => {
+        for (const [width, height] of [...PHONES, [1280, 800]]) {
+          await t.setViewportSize({ width, height });
+          await t.waitForFunction((w) => innerWidth === w, width);
+          // on a busy machine the new width is laid out a moment later
+          await t.waitForFunction(() => document.documentElement.scrollWidth - innerWidth <= 1, null, { timeout: 2000 }).catch(() => {});
+          const over = await t.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          assert.ok(over <= 1, `${what} at ${width}px scrolls sideways by ${over}`);
+        }
+      };
+
+      await check('one click asks once, ticks off three lines with their links, fills in Circle\'s answer and goes on to step 3', async () => {
+        const steps = ['burning', 'burning', 'attesting', 'attesting'];
+        const [t, seen] = await tab({ get: (n) => (steps[n - 1] ? { json: { status: steps[n - 1], burnTx: HASH } } : complete(seen.key)) });
+        try {
+          assert.equal(await t.isDisabled('#circle-land'), true, 'nothing to land yet');
+          assert.match(await t.textContent('#land-hint'), /Get the test USDC in step 2 first/);
+          assert.equal(await t.$eval('#manual-steps', (d) => d.open), false, 'the manual steps are folded');
+          assert.match(await t.textContent('#practice-note'), /Up to 2 an hour per visitor/);
+          assert.match(await t.textContent('#timeline'), /^Nothing yet\. Get the test USDC in step 2/);
+          await t.click('#practice-send');
+          assert.equal(await t.evaluate(() => document.activeElement.id), 'practice-steps', 'focus stays in the card');
+          assert.equal(await t.textContent('#timeline'), 'The transfer in step 2 is on its way.');
+          await t.waitForSelector('#practice-steps a');
+          assert.equal(await t.inputValue('#burn-hash'), HASH, 'the burn is in the manual field at once');
+          assert.equal(await t.$eval('#practice-steps [data-line="1"] a', (x) => x.href), `https://sepolia.basescan.org/tx/${HASH}`);
+          assert.deepEqual(await lines(t), ['active', 'todo', 'todo']);
+          await line(t, 1, 'done');
+          assert.deepEqual(await lines(t), ['done', 'active', 'todo']);
+          assert.equal(await t.textContent('#practice-live'), '1 USDC burn on Base Sepolia done');
+          await line(t, 3, 'done');
+          assert.deepEqual(await lines(t), ['done', 'done', 'done']);
+          assert.deepEqual([await t.textContent('#practice-live'), await t.textContent('#timeline')], ['Ready to land', 'Ready to land']);
+          assert.equal(await t.inputValue('#circle-message'), messageFor(seen.key));
+          assert.equal(await t.inputValue('#circle-attestation'), ATT);
+          assert.equal(await t.isDisabled('#circle-land'), false);
+          assert.equal(await t.evaluate(() => document.activeElement.id), 'circle-land', 'step 3 is next');
+          assert.ok(await t.$eval('#circle-land', (b) => b.getBoundingClientRect().top < innerHeight && b.getBoundingClientRect().bottom > 0), 'and in view');
+          assert.deepEqual(seen.asked, [seen.key]);
+          const looked = seen.looked;
+          await t.waitForTimeout(2500);
+          assert.equal(seen.looked, looked, 'and the page stops looking');
+          for (const lang of LOCALES) {
+            await t.selectOption('#lang-select', lang);
+            await t.waitForFunction((l) => document.documentElement.lang === l, lang);
+            await noSideways(t, `${lang}: the card, complete,`);
+          }
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a new address while a burn is under way asks first; then the page forgets it and stops looking', async () => {
+        const [t, seen] = await tab();
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-steps a');
+          await t.click('#tab-rehearsal'); // asked in either mode: the key is what the burn needs
+          await t.click('#new-key');
+          await t.waitForSelector('#newkey-dialog[open]');
+          const own = `${seen.key.slice(0, 4)}…${seen.key.slice(-4)}`;
+          assert.ok((await t.textContent('#newkey-text')).startsWith(`The test USDC burned for you is addressed to ${own}.`), 'it names the address');
+          await t.click('#newkey-keep');
+          assert.equal(await t.textContent('#pubkey'), seen.key);
+          await t.click('#tab-circle');
+          await line(t, 1, 'active');
+          await t.click('#new-key');
+          await t.click('#newkey-make');
+          await t.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, seen.key);
+          await t.waitForSelector('#practice-send');
+          assert.equal(await t.inputValue('#burn-hash'), '');
+          assert.equal(await t.isHidden('#practice-steps'), true);
+          const looked = seen.looked;
+          await t.waitForTimeout(2500);
+          assert.equal(seen.looked, looked);
+          assert.equal(seen.asked.length, 1);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('the progress of one address is not left in the live region for the next', async () => {
+        const [t, seen] = await tab({ get: () => ({ json: { status: 'attesting', burnTx: HASH } }) });
+        try {
+          await t.click('#practice-send');
+          await line(t, 1, 'done');
+          assert.equal(await t.textContent('#practice-live'), '1 USDC burn on Base Sepolia done');
+          await t.click('#new-key');
+          await t.click('#newkey-make');
+          await t.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, seen.key);
+          assert.equal(await t.textContent('#practice-live'), '');
+          await t.click('#practice-send');
+          await line(t, 1, 'done');
+          assert.equal(await t.textContent('#practice-live'), '1 USDC burn on Base Sepolia done', 'and is told anew');
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a request without an answer: a new address is said to lose what may have been burned; after two minutes it is asked again', async () => {
+        const [t, seen] = await tab({ fakeClock: true, post: (n) => (n === 1 ? 'silent' : { json: { burnTx: HASH } }) });
+        try {
+          await t.click('#practice-send');
+          await t.click('#new-key');
+          await t.waitForSelector('#newkey-dialog[open]');
+          assert.match(await t.textContent('#newkey-text'), /^Test USDC may have been burned for G\w{3}…\w{4}: the demo has not answered yet/);
+          await t.click('#newkey-keep');
+          await run(t, 100, 10);
+          assert.equal(seen.asked.length, 1, 'a burn can take a while: it is not asked for again too soon');
+          await run(t, 40, 2);
+          await t.waitForSelector('#practice-steps a');
+          assert.deepEqual(seen.asked, [seen.key, seen.key]);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a reload goes on with the same burn; a lost answer is asked again for the same address; neither is a second request by the page', async () => {
+        const [t, seen] = await tab({ post: (n) => (n === 1 ? 'lost' : { json: { burnTx: HASH } }) });
+        try {
+          await t.click('#practice-send');
+          await t.waitForFunction(() => /No answer yet\. Asking again/.test(document.getElementById('practice-keep').textContent));
+          await t.waitForSelector('#practice-steps a');
+          assert.deepEqual(seen.asked, [seen.key, seen.key]);
+          await t.reload({ waitUntil: 'domcontentloaded' });
+          await t.waitForSelector('#practice-steps a');
+          assert.equal(await t.textContent('#pubkey'), seen.key);
+          assert.equal(await t.inputValue('#burn-hash'), HASH);
+          assert.equal(seen.asked.length, 2, 'the reload asked for nothing');
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a burn that failed, and a refusal, are said in the card; nothing is asked again until the visitor does', async () => {
+        const [t, seen] = await tab({ get: () => ({ json: { status: 'failed', burnTx: HASH } }) });
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-alert:not([hidden])');
+          assert.match(await t.textContent('#practice-alert .alert-title'), /The burn failed on Base Sepolia, so nothing is on its way/);
+          assert.deepEqual(await lines(t), ['failed', 'todo', 'todo']);
+          assert.equal(await t.inputValue('#burn-hash'), '');
+          assert.equal(await t.evaluate(() => document.activeElement.className), 'alert-title', 'focus is on the reason');
+          await t.waitForTimeout(2500);
+          assert.equal(seen.asked.length, 1);
+          seen.post = () => ({ status: 429, json: { code: 'RateLimited', bucket: 'practice', error: 'x', retryAfterSec: 1800 } });
+          await t.click('#practice-alert button');
+          await t.waitForFunction(() => /most Circle transfers from this demo's wallet/.test(document.getElementById('practice-alert').textContent));
+          assert.equal(await t.isDisabled('#practice-alert button'), true, 'until the hour has room again');
+          await t.click('#practice-alert a[href="#manual-steps"]');
+          assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+          assert.equal(seen.asked.length, 2);
+          for (const lang of LOCALES) {
+            await t.selectOption('#lang-select', lang);
+            await t.waitForFunction((l) => document.documentElement.lang === l, lang);
+            await noSideways(t, `${lang}: the refusal`);
+          }
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('not available: one sentence says why in every language, and its link opens the manual steps; without a wallet there is no card', async () => {
+        const said = new Set();
+        for (const reason of ['empty', 'limit', 'busy', 'low']) {
+          const [t, seen] = await tab({ practice: { ...ON, available: false, reason } });
+          try {
+            assert.equal(await t.isDisabled('#practice-send'), true);
+            for (const lang of LOCALES) {
+              await t.selectOption('#lang-select', lang);
+              await t.waitForFunction((l) => document.documentElement.lang === l, lang);
+              said.add(await t.textContent('#practice-note'));
+              await noSideways(t, `${lang}: ${reason}`);
+            }
+            assert.equal(seen.asked.length, 0);
+            if (reason === 'low') {
+              assert.equal(await t.locator('#practice-note a').count(), 0, 'the visitor\'s own burn could not land now either');
+              continue;
+            }
+            await t.click('#practice-note a');
+            assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+            assert.ok(await t.isVisible('#burn-hash'));
+          } finally {
+            await seen.close();
+          }
+        }
+        assert.equal(said.size, 20);
+        const [t, seen] = await tab({ practice: null });
+        try {
+          assert.equal(await t.isHidden('#practice'), true);
+          assert.equal(await t.isVisible('#burn-hash'), true);
+          assert.equal(await t.isHidden('#manual-steps > summary'), true, 'nothing to fold: these are the steps');
+          assert.equal(await t.isDisabled('#circle-land'), false);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a relayer that has just started: the wallet is being checked, and looked at again after 5 s; only then is it said to be unreadable', async () => {
+        const [t, seen] = await tab({ fakeClock: true, practice: { ...ON, available: false, reason: 'unread' } });
+        try {
+          assert.equal(await t.textContent('#practice-note'), "Checking the demo's wallet…");
+          await run(t, 20, 1);
+          assert.match(await t.textContent('#practice-note'), /^Not available now: the relayer cannot read the demo's wallet/);
+          await t.click('#practice-note a');
+          assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+          seen.practice = ON;
+          await run(t, 50, 5);
+          assert.equal(await t.isDisabled('#practice-send'), true, 'from then on once a minute');
+          await run(t, 15, 5);
+          assert.equal(await t.isDisabled('#practice-send'), false);
+        } finally {
+          await seen.close();
+        }
+        const [u, soon] = await tab({ fakeClock: true, practice: { ...ON, available: false, reason: 'unread' } });
+        try {
+          soon.practice = ON;
+          await run(u, 6, 1);
+          assert.equal(await u.isDisabled('#practice-send'), false, 'after 5 s');
+        } finally {
+          await soon.close();
+        }
+      });
+      await check('the wallet empty at the click: "Try again" after the wait, and the page sees by itself when it is filled', async () => {
+        const [t, seen] = await tab({ fakeClock: true, post: () => ({ status: 503, json: { code: 'PracticeEmpty', error: 'x', retryAfterSec: 600 } }) });
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-alert:not([hidden])');
+          assert.match(await t.textContent('#practice-alert .alert-title'), /too little test USDC or ETH for another transfer\. Nothing was burned/);
+          assert.ok(await t.isVisible('#practice-alert a[href="#manual-steps"]'));
+          assert.equal(await t.isDisabled('#practice-alert button'), true);
+          seen.practice = { ...ON, available: false, reason: 'empty' };
+          await run(t, 610, 10);
+          assert.equal(await t.isDisabled('#practice-alert button'), false, 'the wait is over');
+          assert.equal(await t.textContent('#practice-alert button'), 'Try again');
+          seen.practice = ON;
+          await run(t, 70, 10);
+          assert.equal(await t.isDisabled('#practice-send'), false);
+          assert.equal(await t.isHidden('#practice-alert'), true);
+          assert.equal(seen.asked.length, 1);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('the demo\'s wallet switched off with a burn on its way: nothing false about the burn, and the manual steps follow it, also after a reload', async () => {
+        const [t, seen] = await tab({ get: (n) => (n === 1 ? { json: { status: 'attesting', burnTx: HASH } } : { status: 503, json: { code: 'PracticeOff', error: 'x' } }) });
+        try {
+          await t.click('#practice-send');
+          await line(t, 1, 'done');
+          await t.waitForSelector('#practice-alert:not([hidden])');
+          const said = await t.textContent('#practice-alert');
+          assert.match(said, /cannot look this transfer up right now[\s\S]*The transfer is safe/);
+          assert.doesNotMatch(said, /Nothing was burned/);
+          await t.click('#practice-alert a[href="#manual-steps"]');
+          assert.equal(await t.inputValue('#burn-hash'), HASH);
+          assert.ok(await t.isVisible('#burn-hash'));
+          await t.click('#practice-alert button');
+          await t.waitForFunction(() => !document.getElementById('practice-alert').hidden);
+          assert.equal(seen.asked.length, 1);
+          for (const lang of LOCALES) {
+            await t.selectOption('#lang-select', lang);
+            await t.waitForFunction((l) => document.documentElement.lang === l, lang);
+            await noSideways(t, `${lang}: the wallet switched off`);
+          }
+          seen.practice = null;
+          await t.reload({ waitUntil: 'domcontentloaded' });
+          await t.waitForFunction((h) => document.getElementById('burn-hash').value === h, HASH);
+          assert.equal(await t.getAttribute('#tab-circle', 'aria-selected'), 'true');
+          assert.equal(await t.textContent('#pubkey'), seen.key);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('what the visitor has in the manual steps stays until they say otherwise', async () => {
+        const [t, seen] = await tab({ get: () => complete(seen.key) });
+        try {
+          await t.click('#manual-steps > summary');
+          const mine = { '#burn-hash': `0x${'77'.repeat(32)}`, '#circle-message': '0x1234', '#circle-attestation': '0x5678' };
+          for (const [sel, v] of Object.entries(mine)) await t.fill(sel, v);
+          await t.click('#practice-send');
+          await line(t, 3, 'done');
+          for (const [sel, v] of Object.entries(mine)) assert.equal(await t.inputValue(sel), v, sel);
+          assert.match(await t.textContent('#practice-alert .alert-title'), /hold something else, so this page left them as they are/);
+          assert.equal(await focused(t), 'alert-title');
+          await t.click('#practice-alert button');
+          assert.deepEqual([await t.inputValue('#circle-message'), await t.inputValue('#circle-attestation')], [messageFor(seen.key), ATT]);
+          assert.equal(await focused(t), 'circle-land');
+          assert.equal(await t.isHidden('#practice-alert'), true);
+          assert.equal(seen.asked.length, 1);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('an attestation that expired: the fields a new one is pasted into are open, one press away', async () => {
+        const [t, seen] = await tab({ get: () => complete(seen.key) });
+        try {
+          const NONCE = '3c'.repeat(32);
+          await t.route('**/api/land/prepare', (route) => route.fulfill({ status: 409, json: { code: 'MessageExpired', error: 'expired', nonce: NONCE, expirationBlock: '5', latestLedger: 9 } }));
+          await t.click('#practice-send');
+          await line(t, 3, 'done');
+          assert.equal(await t.$eval('#manual-steps', (d) => d.open), false);
+          await t.click('#circle-land');
+          await t.waitForSelector('#alert:not([hidden])', { timeout: 30000 });
+          assert.match(await t.textContent('#alert'), /then paste the new message and attestation/);
+          assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+          await t.getByRole('button', { name: 'Check the pasted message' }).click();
+          assert.equal(await focused(t), 'circle-message');
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('looks that never get an answer end like the others: after 10 minutes, with "Check again"', async () => {
+        const [t, seen] = await tab({ fakeClock: true, get: () => 'silent' });
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-steps a');
+          await run(t, 660, 5);
+          assert.ok(seen.looked > 20, `${seen.looked} looks`);
+          assert.match(await t.textContent('#practice-alert'), /has stopped looking\. The transfer is safe/);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('the page looks every 2 s, then every 5 s, and stops after 10 minutes; "Check again" goes on with the same burn', async () => {
+        const [t, seen] = await tab({ fakeClock: true });
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-steps a');
+          await run(t, 60, 1);
+          const first = seen.looked;
+          assert.ok(first >= 28 && first <= 31, `${first} looks in the first minute`);
+          await run(t, 60, 1);
+          assert.ok(seen.looked - first >= 11 && seen.looked - first <= 13, `${seen.looked - first} in the second`);
+          await run(t, 500, 5);
+          await t.waitForSelector('#practice-alert:not([hidden])');
+          assert.match(await t.textContent('#practice-alert'), /has stopped looking\. The transfer is safe/);
+          const stopped = seen.looked;
+          await run(t, 60, 5);
+          assert.equal(seen.looked, stopped);
+          assert.ok(await t.isVisible('#practice-steps [data-line="1"] a'), 'the burn link stays');
+          seen.get = () => complete(seen.key);
+          await t.click('#practice-alert button');
+          await line(t, 3, 'done');
+          assert.equal(await t.isHidden('#practice-alert'), true);
+          assert.equal(seen.asked.length, 1);
+        } finally {
+          await seen.close();
+        }
+      });
+      await check('a burn found to have failed after "Check again" is cleared away like any other: a new address needs no question', async () => {
+        const [t, seen] = await tab({ fakeClock: true });
+        try {
+          await t.click('#practice-send');
+          await t.waitForSelector('#practice-steps a');
+          await run(t, 620, 5);
+          seen.get = () => ({ json: { status: 'failed', burnTx: HASH } });
+          await t.click('#practice-alert button');
+          await line(t, 1, 'failed');
+          assert.equal(await focused(t), 'alert-title');
+          assert.equal(await t.inputValue('#burn-hash'), '');
+          await t.click('#new-key');
+          await t.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, seen.key);
+          assert.equal(await t.locator('#newkey-dialog[open]').count(), 0);
+        } finally {
+          await seen.close();
+        }
+      });
+      await shared.close();
+    }
     if (process.env.UI_LAND === '1') {
       await check('a rehearsal transfer lands through the page (Stellar testnet)', async () => {
+        await toRehearsal();
         await page.click('#send-rehearsal');
         await page.waitForFunction(() => !document.getElementById('land').disabled, null, { timeout: 60000 });
         await page.click('#land');

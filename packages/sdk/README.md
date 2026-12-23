@@ -54,10 +54,14 @@ to burn again.** The same message stays valid.
 |---|---|
 | USDC you keep | `net7` |
 | XLM you keep | `xlmAdvance7` |
-| What it cost you | `margin7 + networkFee7` |
+| What it cost you | `margin7 + networkFee7`, or `margin7` alone when `networkFeeCovered` is `true` |
 
-`fee7` is the total the user signs. It is the cost plus `advanceValue7`, the price of the XLM they keep. `change` is `'first'` for the
-first terms and `'higher'` when the network asked for more. Only a returned `true` lets the wallet sign.
+`fee7` is the total the user signs. It is the cost plus `advanceValue7`, the price of the XLM they keep. When `networkFeeCovered` is
+`true`, the relayer pays the network fee itself: the cost is `margin7` alone, and `networkFee7` is what the relayer pays, not part of
+`fee7`. The SDK recomputes the fee either way and refuses terms that do not add up. A relayer sets this per landing; the one in this
+repository does so only for a transfer it burned from its own test wallet. `change` is `'first'` for the first terms and `'higher'`
+when the network asked for more than was quoted. If the relayer pays the network fee and the advance and the fee are no worse, those
+new terms are signed without another review. Only a returned `true` lets the wallet sign.
 
 **What to supply yourself**
 
