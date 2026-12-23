@@ -891,7 +891,10 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2',
 };
+/** Compressed already: brotli or gzip would spend time and save nothing. */
+const PACKED = new Set(['.woff2', '.png']);
 const CSP =
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://horizon.stellar.org https://horizon-testnet.stellar.org ${RPC_BY_NETWORK.testnet}; ` +
   "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
@@ -908,7 +911,8 @@ export function staticTable(root = ROOT, { pinFile = null } = {}) {
   for (const name of readdirSync(web)) {
     const file = join(web, name);
     if (!MIME[extname(name)] || !statSync(file).isFile()) continue;
-    table.set(`/${name}`, { file });
+    // the page's fonts never change under their name: a day in the browser's cache, as the vendor bundles
+    table.set(`/${name}`, extname(name) === '.woff2' ? { file, immutable: true } : { file });
   }
   if (table.has('/index.html')) table.set('/', table.get('/index.html'));
   if (pinFile) table.set('/deployment.mjs', { file: pinFile });
@@ -974,7 +978,7 @@ function makeStatic(table) {
       return 304;
     }
     let body = c.body;
-    const accept = String(req.headers['accept-encoding'] ?? '');
+    const accept = PACKED.has(extname(entry.file)) ? '' : String(req.headers['accept-encoding'] ?? '');
     if (body.length > 1024 && /\bbr\b/.test(accept)) {
       c.br ??= brotliCompressSync(c.body, BROTLI_OPTIONS);
       body = c.br;
@@ -2575,7 +2579,7 @@ export function createRelayer({
     if (p === '/api/config') {
       if (m !== 'GET') throw new HttpError(405, 'MethodNotAllowed', 'use GET');
       const { xlmUsd, source, fetchedAt, label } = await priceSource.get();
-      return { status: 200, body: { ...config, practice: practice?.view({ outside: practiceHeld(), perHour: limits.practicePerIp[0] }) ?? null, price: { xlmUsd, source, fetchedAt, label } } };
+      return { status: 200, body: { ...config, practice: practice?.view({ outside: practiceHeld(), perHour: limits.practicePerIp[0], perDay: limits.practiceDayPerIp[0] }) ?? null, price: { xlmUsd, source, fetchedAt, label } } };
     }
     let match;
     if ((match = /^\/api\/account\/([^/]+)$/.exec(p))) {

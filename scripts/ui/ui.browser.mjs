@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const URL_ = process.env.UI_URL ?? 'http://127.0.0.1:8787/';
 const LOCALES = ['en', 'zh-TW', 'zh-CN', 'es', 'pt-BR'];
-const WIDTHS = [[320, 700], [768, 1024], [1440, 900]];
+const WIDTHS = [[320, 700], [360, 780], [768, 1024], [1440, 900]];
 const PHONES = [[320, 700], [360, 780]];
 // an optional pause between page loads (UI_PACE_MS): the page's own files take tokens from a larger allowance
 // than the API's (600 at once, then 10 a second, against 120 and 2), so quick reloads need none
@@ -108,12 +108,15 @@ try {
         assert.deepEqual(errors, []);
         assert.deepEqual(failedLoads, [], 'a page file failed to load, or the API answered 429 or 5xx or dropped the connection');
       });
-      await check(`${locale}: no sideways scrolling at 320, 768 and 1440 px`, async () => {
+      await check(`${locale}: no sideways scrolling at 320, 360, 768 and 1440 px`, async () => {
         for (const [w, h] of WIDTHS) {
           await page.setViewportSize({ width: w, height: h });
           await page.waitForTimeout(150);
           const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           assert.ok(over <= 1, `${w} px: ${over} px too wide`);
+          // and no table that has to be scrolled inside the page to be read
+          const cut = await page.evaluate(() => [...document.querySelectorAll('.table-wrap')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.getAttribute('aria-labelledby') ?? t.getAttribute('aria-label')));
+          assert.deepEqual(cut, [], `${w} px: a table is cut off`);
         }
         await page.setViewportSize({ width: 1440, height: 900 });
       });
@@ -122,6 +125,30 @@ try {
     }
   }
 
+  await check('the header as it is once the links to the repository and the video are in: one tidy bar at 320, 360 and 375 px, in every language', async () => {
+    // those links are hidden until the page is published (data-publish); here they are shown, whatever the page has
+    for (const locale of LOCALES) {
+      await page0.setViewportSize({ width: 1440, height: 900 });
+      await page0.waitForTimeout(PACE_MS);
+      await page0.goto(new URL(`/?lang=${locale}`, URL_).href, { waitUntil: 'networkidle' });
+      await page0.evaluate(() => { for (const e of document.querySelectorAll('[data-publish]')) e.hidden = false; });
+      for (const width of [320, 360, 375]) {
+        await page0.setViewportSize({ width, height: 700 });
+        await page0.waitForFunction((w) => innerWidth === w, width);
+        await page0.waitForTimeout(100);
+        const r = await page0.evaluate(() => {
+          const head = document.querySelector('header');
+          const items = [...head.querySelectorAll('a, select, button')].filter((e) => e.offsetParent).map((e) => ({ name: e.id || e.textContent.trim(), b: e.getBoundingClientRect() }));
+          const overlaps = items.flatMap((a, i) => items.slice(i + 1).filter((c) => a.b.left < c.b.right - 1 && c.b.left < a.b.right - 1 && a.b.top < c.b.bottom - 1 && c.b.top < a.b.bottom - 1).map((c) => a.name + ' / ' + c.name));
+          const line = (e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((c) => Math.round(c.top))).size; };
+          return { over: document.documentElement.scrollWidth - innerWidth, height: head.getBoundingClientRect().height, overlaps, outside: items.filter((i) => i.b.right > innerWidth + 1 || i.b.left < -1).map((i) => i.name), wrapped: [...head.querySelectorAll('nav a')].filter((e) => e.offsetParent && line(e) > 1).map((e) => e.textContent.trim()) };
+        });
+        assert.ok(r.over <= 1 && r.height <= 112, `${locale} ${width} px: ${JSON.stringify(r)}`);
+        assert.deepEqual([r.overlaps, r.outside, r.wrapped], [[], [], []], `${locale} ${width} px`);
+      }
+    }
+    await page0.setViewportSize({ width: 1440, height: 900 });
+  });
   const ctx = ctx0;
   const page = page0;
   /** To the rehearsal's tab: the page opens on Circle's when the demo's wallet can send (which it knows with the config). */
@@ -150,36 +177,74 @@ try {
       await page.selectOption('#lang-select', 'en');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
     });
-    await check('the theme button cycles system, light and dark', async () => {
-      const seen = [];
-      for (let i = 0; i < 3; i++) {
-        await page.click('#theme-toggle');
-        seen.push(await page.evaluate(() => document.documentElement.dataset.theme ?? 'system'));
-      }
-      assert.deepEqual(new Set(seen).size, 3, seen.join(','));
+    await check('one look, light, whatever colour scheme the system asks for; the fonts are the page\'s own files', async () => {
+      const look = async (colorScheme) => {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        return page.evaluate(() => {
+          const of = (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.colorScheme].join(' '); };
+          return ['html', 'body', '.hero', '#hero-title', '#try', '#rehearsal-amount'].map((q) => of(document.querySelector(q)));
+        });
+      };
+      const light = await look('light');
+      assert.deepEqual(await look('dark'), light);
+      assert.match(light[0], /only light|light only/);
+      await page.emulateMedia({ colorScheme: null, reducedMotion: 'reduce' });
+      const fonts = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, ''));
+      });
+      for (const family of ['Barlow C', 'Plex', 'Plex Mono']) assert.ok(fonts.includes(family), `${family} is loaded (${fonts.join(', ')})`);
+    });
+    await check('a comb is one amount: a screen reader hears it whole, and selecting it gives the plain number', async () => {
+      const r = await page.evaluate(() => {
+        const amt = document.querySelector('.hero .sum .amt');
+        const selection = getSelection();
+        selection.selectAllChildren(amt);
+        const copied = selection.toString().replace(/\s+/g, '');
+        selection.removeAllRanges();
+        return { copied, label: amt.getAttribute('aria-label'), role: amt.getAttribute('role') };
+      });
+      assert.match(r.copied, /^\d+\.\d{7}$/, 'the selected text');
+      assert.equal(r.role, 'img');
+      assert.ok(r.label.startsWith(r.copied), `named ${r.label}`);
     });
     await check('keyboard: the first Tab reaches the skip link, and every visible control has a name', async () => {
       await page.waitForTimeout(PACE_MS);
       await page.reload({ waitUntil: 'networkidle' });
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(() => document.activeElement?.className), 'skip-link');
+      assert.equal(await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return b.top >= 0 && b.height > 0; }), true, 'and shows it');
       const named = await page.evaluate(() => [...document.querySelectorAll('button, a[href], select, input, textarea')].filter((e) => e.offsetParent && !(e.textContent.trim() || e.getAttribute('aria-label') || e.getAttribute('title') || e.labels?.length)).map((e) => e.outerHTML.slice(0, 80)));
       assert.deepEqual(named, [], 'every visible control has a name');
     });
-    await check('the hero button brings the visitor to the two ways to try it, both in view; no other button competes with it', async () => {
-      await page.click('#hero-try');
-      await page.waitForTimeout(300);
-      const r = await page.evaluate(() => {
-        const inView = (id) => {
-          const b = document.getElementById(id).getBoundingClientRect();
-          return b.top >= 0 && b.bottom <= innerHeight;
-        };
-        return { focus: document.activeElement?.id, seen: ['tab-rehearsal', 'tab-circle'].map(inView), buttons: document.querySelectorAll('#top .btn').length };
-      });
-      assert.deepEqual(r, { focus: 'try', seen: [true, true], buttons: 2 });
+    await check('the hero button brings the visitor to the button to press, in view with what comes before it; no other button competes with it', async () => {
+      for (const [width, height] of [[1440, 900], [1440, 789], [1280, 720], [768, 1024], [390, 844], [1024, 800]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await page.click('#hero-try');
+        // where the smooth scroll ends
+        let was = null;
+        for (let y = await page.evaluate(() => scrollY); y !== was; y = await page.evaluate(() => scrollY)) {
+          was = y;
+          await page.waitForTimeout(250);
+        }
+        const r = await page.evaluate(() => {
+          const inView = (e) => {
+            const b = e.getBoundingClientRect();
+            return b.top >= 0 && b.bottom <= innerHeight;
+          };
+          const button = [...document.querySelectorAll('#send-rehearsal, #practice-send, #practice-rehearse')].find((b) => b.offsetParent && !b.disabled);
+          return { focus: document.activeElement?.id, hash: location.hash, button: inView(button), buttons: document.querySelectorAll('#top .btn').length };
+        });
+        assert.deepEqual(r, { focus: 'try', hash: '#try', button: true, buttons: 1 }, `${width} x ${height}`);
+      }
     });
     await check('what is folded away opens for a link to it: the glossary, a term, the deployment, by click and by address', async () => {
       const open = (id) => page.evaluate((k) => [...document.querySelectorAll('details[data-fold]')].find((d) => d.dataset.fold === k).open, id);
+      assert.deepEqual([await open('glossary'), await open('deployment')], [false, false], 'both start folded');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(PACE_MS);
+      await page.reload({ waitUntil: 'networkidle' });
       assert.deepEqual([await open('glossary'), await open('deployment')], [false, false]);
       await page.evaluate(() => { location.hash = '#deployment'; });
       await page.waitForTimeout(100);
@@ -192,6 +257,7 @@ try {
       // the page goes to the term again once everything has loaded (chrome.mjs)
       const inView = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.height > 0 && b.top < innerHeight && b.bottom > 0; };
       await page.waitForFunction(inView, term, { timeout: 5000 }).catch(() => assert.fail('the term is in view'));
+      await page.setViewportSize({ width: 1024, height: 800 });
       await page.goto(URL_, { waitUntil: 'networkidle' });
     });
     /** The page is no wider than a phone at 320 and 360 px, in whatever state it is in. */
@@ -306,7 +372,7 @@ try {
         await page.reload({ waitUntil: 'networkidle' });
         await toRehearsal();
         await page.waitForFunction(() => document.getElementById('rehearsal-amount').value === '130' && !document.getElementById('amount-default').hidden, null, { timeout: 30000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-default').textContent), /^Set to 130 TESTUSD because testnet costs are up: by the relayer's recent landings, at least 64\.48 TESTUSD must arrive for a landing\.$/);
+        assert.match(await page.evaluate(() => document.getElementById('amount-default').textContent), /^Set to 130 TESTUSD because testnet costs are up: by the relayer’s recent deposits, at least 64\.48 TESTUSD must arrive\.$/);
         assert.match(await description(), /Set to 130 TESTUSD because testnet costs are up/, 'the note describes the field');
         await page.selectOption('#lang-select', 'zh-TW');
         await page.waitForFunction(() => document.documentElement.lang === 'zh-TW');
@@ -317,9 +383,21 @@ try {
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         await fitsPhones('the raised default and its note');
         // the first try asks for the raised amount
+        const raised = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/rehearsal/message', { timeout: 20000 });
         await page.click('#send-rehearsal');
-        await page.waitForFunction(() => !document.getElementById('message-box').hidden && !document.getElementById('amount-echo').hidden, null, { timeout: 60000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])130\.00\s?TESTUSD/);
+        assert.equal((await raised).postDataJSON().amount, '130');
+        await page.waitForFunction(() => !document.getElementById('message-box').hidden, null, { timeout: 60000 });
+        assert.match(await page.evaluate(() => document.querySelector('#timeline > li:last-child .detail').textContent), /(?<![\d.])130\.00\s?TESTUSD/);
+        assert.equal(await page.evaluate(() => document.getElementById('amount-echo').hidden), true, 'it is what the field says: no echo');
+        // a wrong amount after a transfer that was fine is step 2's to put right, not step 3's
+        const badges = () => page.evaluate(() => [2, 3].map((i) => document.getElementById(`step-${i}`).dataset.state));
+        assert.deepEqual(await badges(), ['done', 'current']);
+        await page.fill('#rehearsal-amount', 'abc');
+        await page.click('#send-rehearsal');
+        await page.waitForFunction(() => !document.getElementById('amount-error').hidden);
+        assert.deepEqual(await badges(), ['attention', 'upcoming']);
+        await page.fill('#rehearsal-amount', '5');
+        assert.deepEqual(await badges(), ['done', 'current']);
         // typing after the raise: the note goes, and a screen reader no longer hears it in the field's description
         delayMs = 0;
         await page.waitForTimeout(PACE_MS);
@@ -359,12 +437,12 @@ try {
         const t0 = Date.now();
         await page.click('#send-rehearsal');
         const waiting = await page.evaluate(() => document.getElementById('status').textContent);
-        await asked;
+        assert.equal((await asked).postDataJSON().amount, '100');
         const waited = Date.now() - t0;
         assert.match(waiting, /^Checking current testnet costs for the amount…$/);
         assert.ok(waited >= 2500 && waited < 5000, `the message was asked for ${waited} ms after the click`);
-        await page.waitForFunction(() => !document.getElementById('amount-echo').hidden, null, { timeout: 60000 });
-        assert.match(await page.evaluate(() => document.getElementById('amount-echo').textContent), /(?<![\d.])100\.00\s?TESTUSD/);
+        await page.waitForFunction(() => !document.getElementById('message-box').hidden, null, { timeout: 60000 });
+        assert.match(await page.evaluate(() => document.querySelector('#timeline > li:last-child .detail').textContent), /(?<![\d.])100\.00\s?TESTUSD/);
         await answered();
         assert.deepEqual(await field(), { value: '100', note: true, text: '' }, 'an answer after the ask changes nothing');
       } finally {
@@ -384,7 +462,7 @@ try {
       const HASH = `0x${'5a'.repeat(32)}`;
       const WALLET = `0x${'c1'.repeat(20)}`;
       const ATT = 'ab'.repeat(130);
-      const ON = { amount6: '1000000', sourceDomain: 6, wallet: WALLET, available: true, reason: null, coversNetworkFee: true, perHour: 2 };
+      const ON = { amount6: '1000000', sourceDomain: 6, wallet: WALLET, available: true, reason: null, coversNetworkFee: true, perHour: 2, perDay: 4 };
       const cfg = await (await fetch(new URL('/api/config', URL_), { signal: AbortSignal.timeout(10000) })).json();
       const messageFor = (recipient) => hex(burnMessage({ recipient, sender: WALLET, forwarderHex: cfg.instances.circle.forwarderHex }));
       const PHONE = { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'en-US' };
@@ -454,6 +532,8 @@ try {
             await t.goto(`${URL_}?lang=en`, { waitUntil: 'load' });
             await t.waitForFunction(() => /^G/.test(document.getElementById('pubkey').textContent) || !document.documentElement.hasAttribute('data-i18n-pending'));
             await t.waitForTimeout(500);
+            // until the relayer has answered, nothing is refused and nothing is the visitor's to do
+            assert.deepEqual(await t.evaluate(() => [document.getElementById('land-hint').textContent, document.getElementById('step-1').dataset.state]), ['Waiting for the relayer.', 'working']);
             await act(t);
             answer();
             await t.waitForFunction(() => /\S/.test(document.getElementById('amount-range-text').textContent), null, { timeout: 30000 });
@@ -472,6 +552,8 @@ try {
           await t.waitForTimeout(15);
         }
       };
+      /** The log's lines, and whether each says when. */
+      const log = (t) => t.$$eval('#timeline > li', (l) => l.map((x) => x.querySelector('.title').textContent + (x.querySelector('time') ? '' : ' (no time)')));
       const focused = (t) => t.evaluate(() => document.activeElement.id || document.activeElement.className);
       const complete = (key) => ({ json: { status: 'complete', burnTx: HASH, message: messageFor(key), attestation: ATT } });
       const noSideways = async (t, what) => {
@@ -492,11 +574,16 @@ try {
           assert.equal(await t.isDisabled('#circle-land'), true, 'nothing to land yet');
           assert.match(await t.textContent('#land-hint'), /Get the test USDC in step 2 first/);
           assert.equal(await t.$eval('#manual-steps', (d) => d.open), false, 'the manual steps are folded');
-          assert.match(await t.textContent('#practice-note'), /Up to 2 an hour per visitor/);
-          assert.match(await t.textContent('#timeline'), /^Nothing yet\. Get the test USDC in step 2/);
+          assert.match(await t.textContent('#practice-note'), /Up to 2 an hour and 4 a day per visitor/);
+          assert.deepEqual(await log(t), ['Address made in this tab']);
+          assert.equal(await t.isHidden('#practice-else'), true, 'nothing else is offered while it can send');
+          const inView = (sel) => t.$eval(sel, (e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight; });
+          await t.evaluate(() => scrollTo(0, 0));
+          await t.click('#hero-try');
+          assert.ok(await inView('#practice-send'), 'the page\'s main button leads to it');
           await t.click('#practice-send');
           assert.equal(await t.evaluate(() => document.activeElement.id), 'practice-steps', 'focus stays in the card');
-          assert.equal(await t.textContent('#timeline'), 'The transfer in step 2 is on its way.');
+          assert.ok(await inView('#practice-steps'), 'and the lines are in view');
           await t.waitForSelector('#practice-steps a');
           assert.equal(await t.inputValue('#burn-hash'), HASH, 'the burn is in the manual field at once');
           assert.equal(await t.$eval('#practice-steps [data-line="1"] a', (x) => x.href), `https://sepolia.basescan.org/tx/${HASH}`);
@@ -506,7 +593,8 @@ try {
           assert.equal(await t.textContent('#practice-live'), '1 USDC burn on Base Sepolia done');
           await line(t, 3, 'done');
           assert.deepEqual(await lines(t), ['done', 'done', 'done']);
-          assert.deepEqual([await t.textContent('#practice-live'), await t.textContent('#timeline')], ['Ready to land', 'Ready to land']);
+          assert.equal(await t.textContent('#practice-live'), 'Ready to receive');
+          assert.deepEqual(await log(t), ['Address made in this tab', '1 USDC burned on Base Sepolia', 'Circle signed the transfer', 'Ready to receive']);
           assert.equal(await t.inputValue('#circle-message'), messageFor(seen.key));
           assert.equal(await t.inputValue('#circle-attestation'), ATT);
           assert.equal(await t.isDisabled('#circle-land'), false);
@@ -616,26 +704,31 @@ try {
           assert.equal(seen.asked.length, 1);
           seen.post = () => ({ status: 429, json: { code: 'RateLimited', bucket: 'practice', error: 'x', retryAfterSec: 1800 } });
           await t.click('#practice-alert button');
-          await t.waitForFunction(() => /most Circle transfers from this demo's wallet/.test(document.getElementById('practice-alert').textContent));
+          await t.waitForFunction(() => /most Circle transfers from this demo’s wallet/.test(document.getElementById('practice-alert').textContent));
           assert.equal(await t.isDisabled('#practice-alert button'), true, 'until the hour has room again');
-          await t.click('#practice-alert a[href="#manual-steps"]');
-          assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
           assert.equal(seen.asked.length, 2);
+          assert.equal(await t.textContent('#practice-else-note'), 'Test token and mock forwarder, not Circle.');
           for (const lang of LOCALES) {
             await t.selectOption('#lang-select', lang);
             await t.waitForFunction((l) => document.documentElement.lang === l, lang);
             await noSideways(t, `${lang}: the refusal`);
           }
+          // the hour's room may be a while away: the rehearsal is offered, and is one press away
+          await t.setViewportSize(PHONE.viewport);
+          await t.click('#practice-rehearse');
+          assert.deepEqual([await selected(t), await focused(t)], ['tab-rehearsal', 'send-rehearsal']);
+          assert.ok(await t.$eval('#send-rehearsal', (b) => b.getBoundingClientRect().top >= 0 && b.getBoundingClientRect().bottom <= innerHeight), 'and in view');
         } finally {
           await seen.close();
         }
       });
-      await check('not available: one sentence says why in every language, and its link opens the manual steps; without a wallet there is no card', async () => {
+      await check('not available: one sentence says why in every language, the rehearsal is offered, and the manual steps are one press away; without a wallet there is no card', async () => {
         const said = new Set();
         for (const reason of ['empty', 'limit', 'busy', 'low']) {
           const [t, seen] = await tab({ practice: { ...ON, available: false, reason } });
           try {
             assert.equal(await t.isDisabled('#practice-send'), true);
+            assert.equal(await t.textContent('#practice-else-note'), 'Test token and mock forwarder, not Circle.');
             for (const lang of LOCALES) {
               await t.selectOption('#lang-select', lang);
               await t.waitForFunction((l) => document.documentElement.lang === l, lang);
@@ -643,13 +736,10 @@ try {
               await noSideways(t, `${lang}: ${reason}`);
             }
             assert.equal(seen.asked.length, 0);
-            if (reason === 'low') {
-              assert.equal(await t.locator('#practice-note a').count(), 0, 'the visitor\'s own burn could not land now either');
-              continue;
-            }
-            await t.click('#practice-note a');
-            assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+            await t.click('#manual-steps > summary');
             assert.ok(await t.isVisible('#burn-hash'));
+            await t.click('#practice-rehearse');
+            assert.deepEqual([await selected(t), await focused(t)], ['tab-rehearsal', 'send-rehearsal']);
           } finally {
             await seen.close();
           }
@@ -668,11 +758,11 @@ try {
       await check('a relayer that has just started: the wallet is being checked, and looked at again after 5 s; only then is it said to be unreadable', async () => {
         const [t, seen] = await tab({ fakeClock: true, practice: { ...ON, available: false, reason: 'unread' } });
         try {
-          assert.equal(await t.textContent('#practice-note'), "Checking the demo's wallet…");
+          assert.equal(await t.textContent('#practice-note'), 'Checking the demo’s wallet…');
+          assert.equal(await t.isHidden('#practice-else'), true);
           await run(t, 20, 1);
-          assert.match(await t.textContent('#practice-note'), /^Not available now: the relayer cannot read the demo's wallet/);
-          await t.click('#practice-note a');
-          assert.equal(await t.$eval('#manual-steps', (d) => d.open), true);
+          assert.match(await t.textContent('#practice-note'), /^Not available now: the relayer cannot read the demo’s wallet/);
+          assert.ok(await t.isVisible('#practice-rehearse'));
           seen.practice = ON;
           await run(t, 50, 5);
           assert.equal(await t.isDisabled('#practice-send'), true, 'from then on once a minute');
@@ -696,7 +786,8 @@ try {
           await t.click('#practice-send');
           await t.waitForSelector('#practice-alert:not([hidden])');
           assert.match(await t.textContent('#practice-alert .alert-title'), /too little test USDC or ETH for another transfer\. Nothing was burned/);
-          assert.ok(await t.isVisible('#practice-alert a[href="#manual-steps"]'));
+          assert.ok(await t.isVisible('#practice-rehearse'));
+          assert.equal(await t.locator('a[href="#manual-steps"]').count(), 0, 'the manual way is named once, on its fold');
           assert.equal(await t.isDisabled('#practice-alert button'), true);
           seen.practice = { ...ON, available: false, reason: 'empty' };
           await run(t, 610, 10);
@@ -852,7 +943,8 @@ try {
         assert.ok(tx, 'the result links the transaction');
         console.log(`  landed: ${tx}`);
         const head = await page.evaluate(() => document.querySelector('#result .result-title')?.textContent ?? '');
-        assert.match(head, /^Done: .+TESTUSD/, 'the result leads with what arrived');
+        assert.equal(head, 'Arrived', 'the result leads with what happened');
+        assert.match(await page.evaluate(() => document.querySelector('#result .result-say').textContent), /TESTUSD/, 'and says what arrived');
         await fitsPhones('the result');
       });
     }

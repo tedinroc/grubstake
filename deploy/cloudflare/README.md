@@ -74,7 +74,7 @@ visitor ──https──> Pages project (functions/[[path]].js)
   default.
 - The Worker's edge limit (`EDGE_LIMIT`: 1,200 requests a minute per IPv4 address or IPv6 /64,
   page files and API together) sits above the relayer's own limits, so it only stops floods: a
-  page load is about 25 requests.
+  page load is about 32 requests.
 
 ## Run your own copy
 
@@ -89,9 +89,8 @@ placeholders, which `npm test` and the i18n build expect. Stage again after any 
 
 The links come in two parts. `--live` sets the page's own address (`og:url`, `og:image`, so a shared
 link gets its preview; an https origin without a path). `--repo` sets the repository links; without
-it the page keeps its no-link wording ("the repository is not public yet; its link will be added
-here once it is", a run block without `git clone`), so the site can go out before its repository
-is public. `--repo` alone is refused.
+it the page keeps its no-link wording ("This build omits the repository link.", a run block without
+`git clone`), so the site can go out before its repository is public. `--repo` alone is refused.
 
 ```sh
 node deploy/cloudflare/stage.mjs --out <stage> --live https://<project>.pages.dev [--repo <repository https URL>]
@@ -107,10 +106,15 @@ npx wrangler@3 pages deploy --project-name <project> --branch main
 node ../check.mjs https://<project>.pages.dev
 ```
 
+For a later version, stage and deploy again, then `POST /__ops/restart` (below): a container that is
+already running keeps its old image, and with it the old page, until it restarts. `check.mjs` fails
+while the old page is still served.
+
 `check.mjs` checks the deployment from the outside: the page and its CSP, that the page's own
 address is set (`og:url` is the checked site, `og:image` is served there), that the repository
 links are set or, as a `note` line that is not a failure, consistently pending (every link hidden,
-the no-link wording shown), `/healthz` (ready, and without the operator's keeper status), that
+the no-link wording shown), that `/app.js` and `/style.css` are this repository's (so the new image is
+running), `/healthz` (ready, and without the operator's keeper status), that
 `/api/config` names the pinned deployment, caching, that nothing
 outside the page's files is served, with `--ops` that the container runs the pinned relayer and that the
 rehearsal keeper is on and has no failed landing in a row (and a `note keeper:` line with the newest

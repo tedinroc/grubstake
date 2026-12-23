@@ -92,6 +92,47 @@ function openMessageHex(recipient, amount6) {
   bytes.fill(0, DESTINATION_CALLER_OFF, DESTINATION_CALLER_OFF + 32);
   return '0x' + bytes.toString('hex');
 }
+/**
+ * What the visitor keeps is on screen, with nothing over it, whenever the button that approves it is; or it has been
+ * scrolled past. On the small screens the amounts and the answer do not fit together. Leaves the dialog at its top.
+ */
+const SMALL = [[390, 664], [375, 667], [360, 640], [320, 568], [667, 375]];
+async function keepBeforeApprove(page, dialog, name) {
+  const was = page.viewportSize();
+  for (const [width, height] of SMALL) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction((w) => innerWidth === w, width);
+    const wrong = await page.evaluate((sel) => {
+      const dlg = document.querySelector(sel);
+      const approve = dlg.querySelector('.btn-primary');
+      const amount = dlg.querySelector('.sum-row.keep .amt');
+      const inside = (r, box) => r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      const out = [];
+      for (let y = 0; ; y += 20) {
+        dlg.scrollTop = y;
+        const box = dlg.getBoundingClientRect();
+        const a = approve.getBoundingClientRect();
+        const k = amount.getBoundingClientRect();
+        const reachable = a.top < box.bottom - 4 && a.bottom > box.top + 4;
+        const passed = k.top < box.top;
+        const seen = inside(k, box) && amount.contains(document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2));
+        if (reachable && !passed && !seen) out.push('at scroll ' + y + ': the button from ' + Math.round(a.top) + ', the amount ' + Math.round(k.top) + '-' + Math.round(k.bottom));
+        if (dlg.scrollTop < y || y > 4000) break;
+      }
+      // what has the keyboard's focus is not covered either
+      dlg.scrollTop = 0;
+      for (const e of dlg.querySelectorAll('summary, button')) {
+        e.focus();
+        const r = e.getBoundingClientRect();
+        if (!e.contains(document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2))) out.push('focus behind something: ' + e.textContent);
+      }
+      dlg.scrollTop = 0;
+      return out;
+    }, dialog);
+    assert.deepEqual(wrong, [], name + ' ' + width + 'x' + height);
+  }
+  await page.setViewportSize(was);
+}
 const book = {
   base: { asset_type: 'native' }, counter: { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: MAINNET_USDC_ISSUER },
   asks: [{ price: '0.1210000', price_r: { n: 121, d: 1000 } }],
@@ -241,7 +282,7 @@ try {
         await page.evaluate(() => { window.firstKey = window.testVarial.key; Object.assign(window.testVarial, { mode: 'ok', key: StellarSdk.Keypair.random() }); });
         await click('#land');
         await page.waitForSelector('#alert:not([hidden])');
-        assert.match(await page.innerText('#alert'), /no longer on the account this landing is for/);
+        assert.match(await page.innerText('#alert'), /no longer on the account this deposit is for/);
         assert.deepEqual([submits, await page.evaluate(() => window.testVarial.signed)], [0, 0]);
         await page.evaluate(() => { window.testVarial.key = window.firstKey; });
         await later();
@@ -252,7 +293,7 @@ try {
         sim.horizon.accounts.set(own, horizonAccount(own));
         await later();
         await click('#refresh');
-        await page.getByText(/Your landing created this account/).waitFor();
+        await page.getByText(/Your deposit opened this account on the network/).waitFor();
         // Back to the address this tab made, then a new wallet account for a Circle message.
         await click('#new-key');
         assert.equal(await page.locator('#pubkey').textContent(), pubkey);
@@ -301,7 +342,7 @@ try {
         continue;
       }
       if (mode === 'practice') {
-        // A rehearsal first; its result offers the real thing, burned by the demo's own wallet for the same address.
+        // A rehearsal first; its result offers the real thing, burned by the demo's own wallet for a new address.
         sim.app.practice.start(); // its balances, as startRelayer reads them
         await sim.clock.runUntil(sim.clock.now() + 1000);
         await page.reload({ waitUntil: 'networkidle' });
@@ -311,24 +352,34 @@ try {
         await click('#send-rehearsal');
         await click('#land');
         await awaitReceipt();
-        // The fake ledger keeps no new accounts. This is what the rehearsal left: 1.6 XLM and one trustline, so the
-        // next trustline needs 0.5 XLM more.
+        // The fake ledger keeps no new accounts. This is what the rehearsal left: 1.6 XLM and one trustline.
         sim.horizon.accounts.set(pubkey, horizonAccount(pubkey, { lines: [[PINNED.instances.rehearsal.asset, '24.7562']] }));
         const next = page.locator('#result .result-next .btn').first();
-        assert.match(await next.innerText(), /Try it with Circle testnet USDC/);
+        assert.match(await next.innerText(), /Now try it with test USDC from Circle/);
         assert.match(await next.getAttribute('class'), /btn-primary/);
         assert.equal(await page.locator('#result .btn-primary').count(), 1, 'one next step stands out');
         await sim.clock.runUntil(sim.clock.now() + 5000);
         // the network costs what it did in a storage-rent spike: 21 XLM quoted for this landing
         sim.rpc.st.recordFee = 1_400_000_000;
         sim.rpc.st.enforceFee = 160_000_000;
+        // by the tab, this address is kept, and the page does not say that it has no account
+        await click('#refresh');
+        await page.locator('#badge', { hasText: 'Account open with 1.6 XLM' }).waitFor();
+        await click('#tab-circle');
+        assert.match(await page.innerText('#circle-lede'), /at an address that has an account but no USDC trustline yet/);
+        await click('#tab-rehearsal');
+        // by the button, a new address: the Circle deposit opens an account too
         await next.click();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'practice-send');
+        const fresh = await page.textContent('#pubkey');
+        assert.notEqual(fresh, pubkey);
+        await page.locator('#badge', { hasText: 'No account yet' }).waitFor();
+        assert.match(await page.innerText('#circle-lede'), /at an address that has no account yet/);
         await click('#practice-send');
         await page.waitForSelector('#practice-steps [data-line="1"] a');
         assert.equal(base.mine(), 1);
         const [burn] = base.burns;
-        assert.deepEqual([burn.recipient, burn.amount6, base.delivered.length], [pubkey, 1_000_000n, 1]);
+        assert.deepEqual([burn.recipient, burn.amount6, base.delivered.length], [fresh, 1_000_000n, 1]);
         assert.equal(await page.inputValue('#burn-hash'), burn.hash);
         // time for the relayer; the page looks again by itself
         const until = async (line) => {
@@ -339,7 +390,7 @@ try {
           await page.waitForSelector('#practice-steps [data-line="' + line + '"][data-state="done"]');
         };
         await until(1);
-        iris.attest(burn.hash, burnMessage({ recipient: pubkey, sender: demoKey.address, forwarderHex: PINNED.instances.circle.forwarderHex }));
+        iris.attest(burn.hash, burnMessage({ recipient: fresh, sender: demoKey.address, forwarderHex: PINNED.instances.circle.forwarderHex }));
         await until(3);
         assert.deepEqual([prepares, submits], [1, 1], 'the page has not asked for a landing by itself');
         const sent = sim.rpc.calls.send.length;
@@ -347,9 +398,9 @@ try {
         await page.waitForSelector('#review-dialog[open]');
         // 0.99987 USDC arrives; the fee is the XLM and the service fee, and the network fee is the demo's
         const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
-        assert.deepEqual(parts, [['Value of the 0.5 XLM you keep', '0.06 USDC'], ['Network fee (paid by this demo)', '0 USDC'], ['Service fee', '0.05 USDC']]);
+        assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', '0.1920000'], ['Network fee (paid by this demo)', '0.0000000'], ['Service fee', '0.0500000']]);
         const summary = await page.innerText('#review-summary');
-        assert.match(summary, /Testnet storage rent is unusually high now\. The demo pays the network fee of this landing, quoted at about 21\sXLM\./);
+        assert.match(summary, /Testnet storage rent is unusually high now\. The demo pays this deposit’s network fee, quoted at about 21\sXLM\./);
         assert.match(await page.locator('#review-detail').textContent(), /0 for you\. The demo pays it: 21\.0000041\sXLM quoted, worth 2\.5200005\sUSDC, and not part of your fee/);
         for (const lang of ['zh-TW', 'zh-CN', 'es', 'pt-BR', 'en']) {
           await click('#review-stop');
@@ -369,16 +420,20 @@ try {
         await click('#review-approve');
         await awaitReceipt();
         assert.deepEqual([submits, sim.rpc.calls.send.length], [2, sent + 1]);
-        assert.match(await page.innerText('#result .result-sum'), /paid by this demo[\s\S]*quoted at about 21\sXLM/);
+        assert.match(await page.innerText('#result .fee-parts'), /paid by this demo[\s\S]*quoted at about 21\sXLM/i);
         // what the transaction did, in the same card: not a cent more than arrived
         const did = (await page.innerText('#result .result-fx')).replace(/\u00a0/g, ' ');
-        assert.match(did, /(?<![\d.])0\.99987 USDC delivered/);
+        assert.match(did, /USDC delivered\s+0\.99987 USDC/);
         assert.doesNotMatch(did, /1\.00 USDC/);
-        assert.match(await page.innerText('#timeline'), /Circle's message received/);
+        // the log has the whole way, each line with its time
+        const log = await page.locator('#timeline > li').evaluateAll((lis) => lis.map((li) => [li.querySelector('.title').textContent, !!li.querySelector('time')]));
+        assert.deepEqual(log.slice(0, 4), [['Address made in this tab', true], ['1 USDC burned on Base Sepolia', true], ['Circle signed the transfer', true], ['Ready to receive', true]]);
+        assert.equal(await page.locator('#timeline > li:nth-child(2) a').getAttribute('href'), 'https://sepolia.basescan.org/tx/' + burn.hash);
+        assert.equal(await page.locator('#result .disclosure').count(), 0, 'a real transfer is not called a rehearsal');
         // Landed: nothing is waiting for this key any more, so starting over does not ask.
         assert.equal(await page.inputValue('#burn-hash'), '');
         await page.locator('#result .result-next .btn-primary').click();
-        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, pubkey);
+        await page.waitForFunction((k) => document.getElementById('pubkey').textContent !== k, fresh);
         assert.equal(await page.locator('#newkey-dialog[open]').count(), 0);
         assert.equal(base.burns.length, 1);
         console.log('PASS practice · after a rehearsal, one click, one burn on a fake Base Sepolia, Circle\'s answer checked, the network fee shown as paid by the demo in five languages, one simulated landing');
@@ -418,7 +473,7 @@ try {
         await click('#land');
         await awaitReceipt();
         const next = page.locator('#result .result-next .btn').first();
-        assert.match(await next.innerText(), /Try it with Circle testnet USDC/);
+        assert.match(await next.innerText(), /Now try it with test USDC from Circle/);
         await next.click();
         assert.equal(await focus(), 'practice-steps');
         base.mine();
@@ -438,14 +493,14 @@ try {
         const sent = sim.rpc.calls.send.length;
         const message = circleMessageHex(pubkey, 5_000_000n);
         await click('#tab-circle');
-        assert.match(await page.innerText('#timeline'), /Paste Circle's message and attestation in step 2/);
+        assert.match(await page.innerText('#land-hint'), /Paste the message and the attestation first/);
         // Too small, and anyone can submit it: the panel says what is needed and not to put it aside.
         await page.fill('#circle-message', openMessageHex(pubkey, 100_000n));
         await page.fill('#circle-attestation', CIRCLE_ATT);
         await click('#circle-land');
         await page.waitForSelector('#alert:not([hidden])');
         assert.match(await page.innerText('#alert'), /the minimum is [\d.]+ USDC[\s\S]*Anyone can submit this message, so do not put it aside/);
-        assert.doesNotMatch(await page.innerText('#alert'), /Land it now|retry the same message/);
+        assert.doesNotMatch(await page.innerText('#alert'), /Receive it now|retry the same message/);
         assert.equal(submits, 0);
         await sim.clock.runUntil(sim.clock.now() + 5000);
         await page.fill('#circle-message', message);
@@ -483,6 +538,10 @@ try {
         await click('#land');
         await page.waitForSelector('#alert:not([hidden])');
         assert.match(await page.innerText('#alert'), /earlier approval/);
+        // it is said in step 2, under the button that asks for another rehearsal; step 3 waits
+        assert.equal(await page.locator('#step-2 .step-actions + #alert').count(), 1);
+        assert.equal(await page.locator('#step-3').getAttribute('data-state'), 'upcoming');
+        assert.ok(await page.locator('#progress').isHidden() && await page.locator('#receipt').isHidden());
         assert.doesNotMatch(await page.innerText('#timeline'), /Nothing was signed or sent/);
         assert.equal(submits, 1);
         assert.equal(sim.rpc.calls.send.length, sent);
@@ -495,7 +554,7 @@ try {
         await click('#review-approve');
         await page.waitForSelector('#alert:not([hidden])');
         // The refusal gives the new fee and the limit, and its button leads to the limit's field.
-        assert.match(await page.innerText('#alert'), /The fee would be 8\.0420039 TESTUSD, above your limit of 5\.00 TESTUSD/);
+        assert.match(await page.innerText('#alert'), /The fee would be above your limit\.\s+The fee would be\s+8\.0420039\sTESTUSD\s+Your limit\s+5\.00\sTESTUSD/);
         assert.equal(await page.locator('#requote-dialog[open]').count(), 0);
         assert.equal(submits, 2);
         assert.equal(sim.rpc.calls.send.length, sent);
@@ -508,8 +567,10 @@ try {
         await click('#review-approve');
         await page.waitForSelector('#requote-dialog[open]');
         const asked = await page.innerText('#requote-summary');
-        assert.match(asked, /8\.0420039 TESTUSD/);
-        assert.match(asked, /and the 1\.6 XLM/);
+        assert.match(asked, /8\.0420039\s+TESTUSD/);
+        assert.ok(await page.locator('#requote-dialog [data-disclosure]').isVisible(), 'a rehearsal, said in the dialog');
+        await keepBeforeApprove(page, '#requote-dialog', 're-quote');
+        assert.match(asked, /plus 1\.6\sXLM/);
         assert.match(asked, /storage rent is unusually high/); // 65 XLM of network fee
         assert.equal(await page.locator('#requote-body > p').count(), 1, 'the question is one paragraph');
         assert.doesNotMatch(asked, /%/);
@@ -530,7 +591,8 @@ try {
         await click('#requote-actions .btn-primary');
         await awaitReceipt();
         assert.equal(sim.rpc.calls.send.length, sent + 1);
-        assert.match(await page.innerText('#result .result-sum'), /and the 1\.6 XLM[\s\S]*storage rent is unusually high/);
+        assert.match(await page.innerText('#result .result-sum'), /plus 1\.6\sXLM/i);
+        assert.match(await page.innerText('#result .fee-parts'), /storage rent is unusually high/);
         console.log('PASS surge · a cost step after the quote, fee limit stop, the new terms with the rent note, stale approval stop, one simulated landing');
         continue;
       }
@@ -566,7 +628,13 @@ try {
       assert.equal(prepares, 0);
       await field('min-net').fill('25');
       await click(button);
-      await page.getByText(/You would keep 24\.7562 (?:TESTUSD|USDC), below your minimum of 25\.00/).first().waitFor();
+      const refused = async (title, rows) => {
+        await page.locator('#alert .alert-title', { hasText: title }).waitFor();
+        const said = await page.locator('#alert .alert-rows').evaluate((dl) => [...dl.children].map((c) => c.textContent.replace(/\u00a0/g, ' ')));
+        assert.deepEqual(said, rows);
+      };
+      const code = mode === 'circle' ? 'USDC' : 'TESTUSD';
+      await refused('You would keep less than your minimum.', ['You would keep', '24.7562 ' + code, 'Your minimum', '25.00 ' + code]);
       assert.equal(prepares, 1);
       assert.equal(submits, 0);
       // The button in the refusal opens the limits again and puts the cursor in the one that was missed.
@@ -576,7 +644,7 @@ try {
       await field('min-net').fill('20');
       await field('max-fee').fill('0');
       await click(button);
-      await page.getByText(/The fee would be 0\.2438 (?:TESTUSD|USDC), above your limit of 0/).first().waitFor();
+      await refused('The fee would be above your limit.', ['The fee would be', '0.2438 ' + code, 'Your limit', '0.00 ' + code]);
       assert.equal(prepares, 2);
       assert.equal(submits, 0);
       await field('max-fee').fill('2');
@@ -587,17 +655,22 @@ try {
       }
       await click(button);
       await page.waitForSelector('#review-dialog[open]');
-      assert.match(await page.innerText('#review-summary'), /24\.\d+ (?:TESTUSD|USDC)/);
-      assert.match(await page.innerText('#review-summary'), /and the 1\.6 XLM/);
+      assert.match(await page.innerText('#review-summary'), /24\.\d+\s+(?:TESTUSD|USDC)/);
+      assert.match(await page.innerText('#review-summary'), /plus 1\.6\sXLM/);
       // the fee's three parts, which add up to it
-      const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
       const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
-      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', `0.192 ${asset}`], ['Network fee (quoted)', `0.0018 ${asset} (0.015 XLM)`], ['Service fee', `0.05 ${asset}`]]);
+      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', '0.1920000'], ['Network fee (quoted, 0.015 XLM)', '0.0018000'], ['Service fee', '0.0500000']]);
       assert.doesNotMatch(await page.innerText('#review-summary'), /%/);
       assert.ok((await page.innerText('#review-summary')).includes(pubkey.slice(0, 4) + '…' + pubkey.slice(-4)));
       assert.match(await page.locator('#review-detail').textContent(), new RegExp(pubkey));
       assert.ok((await page.locator('#review-detail').textContent()).includes(PINNED.instances[mode].contract));
       assert.ok((await page.locator('#review-detail').textContent()).includes(PINNED.network));
+      // the points of the three amounts stand in one line
+      const points = await page.locator('#review-summary .amt b').evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().left)));
+      assert.deepEqual([points.length, new Set(points).size], [3, 1], 'the decimal points: ' + points);
+      // a rehearsal is called one where it is approved; Circle's is not
+      assert.equal((await page.innerText('#review-dialog')).includes('Test token and mock forwarder, not Circle.'), mode === 'rehearsal');
+      await keepBeforeApprove(page, '#review-dialog', mode + ' review');
       assert.equal(submits, 0);
       await page.keyboard.press('Escape');
       // The visitor's own stop: a grey step and a hint next to the button, no error panel.
@@ -628,12 +701,29 @@ try {
         await click('#review-stop');
         await page.waitForSelector(button + ':enabled');
         assert.equal(submits, 0);
+        // the page behind it, with the quote in step 3
+        for (const width of [320, 360]) {
+          await resize(width);
+          const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          assert.ok(over <= 1, mode + ' ' + lang + ' ' + width + 'px page overflow ' + over);
+        }
         await sim.clock.runUntil(sim.clock.now() + 1000);
       }
       await click('#review-approve');
       await page.waitForFunction(() => document.querySelector('#result a[href*="/tx/"]') || !document.querySelector('#alert').hidden);
       assert.equal(submits, 1);
       assert.ok(await page.locator('#result a[href*="/tx/"]').count());
+      // the blank slip's five boxes, in its words, crossed; and the one next step is the only black button of the form
+      assert.deepEqual(await page.locator('#result .did .fx-title').allTextContents(), ['Account opened', 'Signature checked', 'Trustline opened', mode === 'circle' ? 'USDC delivered' : 'Test token delivered', 'Relayer paid back']);
+      assert.equal(await page.locator('#result .did .x:not(.struck):not(.blank)').count(), 5);
+      assert.equal(await page.locator('#try-panel .btn-primary:visible').count(), 1);
+      for (const width of [320, 360, 768, 1440]) {
+        await resize(width);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(over <= 1, mode + ' ' + width + 'px receipt overflow ' + over);
+      }
+      // the rehearsal's receipt carries its label, word for word; Circle's does not
+      assert.equal((await page.innerText('#result')).includes('Test token and mock forwarder, not Circle.'), mode === 'rehearsal');
       assert.ok(sim.publicRpc.calls.some((c) => c.method === 'simulateTransaction'));
       console.log('PASS', mode, '· invalid input, least kept and highest fee, retry, Escape, stop, five languages, four widths, one simulated approval');
     } catch (error) {

@@ -94,8 +94,6 @@ export function raisedDefaultNote({ d, value, typed = false, base7 }) {
 const inCents = (c) => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
 /** Two decimals, rounded half up, from a 7-decimal amount: for lines whose exact amount is shown nearby. */
 export const cents7 = (v7) => inCents((BigInt(v7) + 50_000n) / 100_000n);
-/** Two decimals, rounded down: for what someone received, so it never says more than arrived. */
-export const floorCents7 = (v7) => inCents(BigInt(v7) / 100_000n);
 
 /** Horizon's "2.5000000" -> 25000000n (7-decimal units). */
 export function stroops(amount) {
@@ -135,13 +133,15 @@ export function readIrisAnswer(text) {
 
 /**
  * The four steps' states: 'current' | 'done' | 'upcoming' | 'attention' | 'working' | 'blocked'.
- * s: { mode, accountKnown, notNeeded, hasMessage, landing, failed, landed, refused }
+ * s: { accountKnown, checking, unavailable, notNeeded, hasMessage, landing, failed, landed, refused }
+ * Step 1 without an answer about the account: being looked up (or the relayer waited for), or no relayer to ask; else the
+ * lookup failed, and Refresh is the visitor's to press.
  */
 export function stepStates(s) {
   if (s.landed) return { 1: 'done', 2: 'done', 3: 'done', 4: 'done' };
   const st = { 1: 'upcoming', 2: 'upcoming', 3: 'upcoming', 4: 'upcoming' };
   if (!s.accountKnown) {
-    st[1] = 'current';
+    st[1] = s.unavailable ? 'attention' : s.checking ? 'working' : 'current';
     return st;
   }
   st[1] = 'done';
@@ -159,8 +159,9 @@ export function stepStates(s) {
     return st;
   }
   st[2] = s.refused ? 'attention' : 'done';
-  // a refusal (too small) or a failure is shown in step 3; the fix may be in step 2 (a larger rehearsal)
-  st[3] = s.landing ? 'working' : s.refused || s.failed ? 'attention' : 'current';
+  // too small: said in step 2, where a larger rehearsal is the fix, and step 3 waits for it; a failure is shown in step 3
+  if (s.landing) st[3] = 'working';
+  else if (!s.refused) st[3] = s.failed ? 'attention' : 'current';
   return st;
 }
 

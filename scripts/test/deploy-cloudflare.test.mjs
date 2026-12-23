@@ -77,10 +77,10 @@ test('the Worker has no public address, runs one container next to testnet, keep
   assert.equal(w.containers.length, 1);
   assert.deepEqual([w.containers[0].max_instances, w.containers[0].image, w.containers[0].image_build_context], [1, '../Dockerfile', '../../..']);
   assert.deepEqual(w.triggers.crons, ['*/5 * * * *']);
-  // the edge limit only stops floods: at least 40 page loads (about 25 requests each, page files and API) a minute
+  // the edge limit only stops floods: about 37 page loads (about 32 requests each, page files and API) a minute
   const [edge] = w.ratelimits;
   assert.deepEqual([edge.name, edge.simple.period], ['EDGE_LIMIT', 60]);
-  assert.ok(edge.simple.limit >= 40 * 25, `EDGE_LIMIT ${edge.simple.limit} a minute`);
+  assert.ok(edge.simple.limit >= 37 * 32, `EDGE_LIMIT ${edge.simple.limit} a minute`);
   const p = jsonc(readFileSync(join(DEPLOY, 'pages/wrangler.jsonc'), 'utf8'));
   assert.deepEqual(p.services, [{ binding: 'RELAYER', service: w.name }]);
   // the container's environment: exactly the two keys and the fixed settings (never OPS_TOKEN), the rehearsal
@@ -416,7 +416,7 @@ test('check.mjs against a relayer serving a stage made with --live alone: the pu
   const practiceLine = "/api/config: the demo's wallet can send a visitor a real Circle transfer";
   assert.deepEqual(failed.map((l) => l.replace(/ \(practice.*$/, '')), ['FAIL HSTS is set', `FAIL ${practiceLine}`], res.text);
   assert.match(res.text, /FAIL .*\(off: PRACTICE_EVM_SECRET is not in the environment of the relayer\)/);
-  for (const want of ["ok   the page's own address is set: og:url and og:image", 'ok   the og:image is served here', 'note og:url names https://grubstake-example.pages.dev/ (this check ran against http://127.0.0.1:', 'note the repository links are pending: the page shows its no-link wording (3 places) and hides its 6 links']) {
+  for (const want of ["ok   the page's own address is set: og:url and og:image", 'ok   the og:image is served here', 'note og:url names https://grubstake-example.pages.dev/ (this check ran against http://127.0.0.1:', 'note the repository links are pending: the page shows its no-link wording (3 places) and hides its 7 links']) {
     assert.ok(lines.some((l) => l.startsWith(want)), `${want}\n${res.text}`);
   }
   assert.doesNotMatch(res.text, /repository links are set/);
@@ -466,7 +466,7 @@ test('check.mjs through local-edge.mjs, against a relayer on the fake testnet be
   // the repository's page keeps its placeholders (stage.mjs sets the links in the copy that is deployed), so the
   // page's own address fails here, and the repository links are a note (pending, consistently), not a failure
   assert.deepEqual(failed.map((l) => l.replace(/  \(.*$/, '')), ["FAIL the page's own address is set: og:url and og:image (deploy/cloudflare/stage.mjs --live)"], check.out());
-  assert.ok(lines.some((l) => /^note the repository links are pending: the page shows its no-link wording \(3 places\) and hides its 6 links/.test(l)), check.out());
+  assert.ok(lines.some((l) => /^note the repository links are pending: the page shows its no-link wording \(3 places\) and hides its 7 links/.test(l)), check.out());
   assert.equal(code, 1);
   for (const want of ['GET /healthz: ready, not draining', "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)  (draining, ok, uptimeSec)", 'HSTS is set', 'this address runs out of API request tokens although every request forged another X-Forwarded-For', 'meanwhile another visitor address is served', 'operator: the container answers /api/config with the pinned relayer', 'operator: the rehearsal keeper is on  (after 150 min without a landing, a look every 10 min)', 'operator: the rehearsal keeper has no failed landing in a row', '/deployment.mjs is the --pin file', 'an operator path without the token looks like any unknown path', `/api/config: the demo's wallet can send a visitor a real Circle transfer (practice.available; nothing is burned by this check)  (from ${evmKey(practiceSecret).address}, 2 an hour per visitor)`]) {
     assert.ok(lines.some((l) => l.startsWith(`ok   ${want}`)), `${want}\n${check.out()}`);

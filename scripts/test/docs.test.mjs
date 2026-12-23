@@ -59,5 +59,23 @@ test('the price examples are what the published fee policy gives', () => {
     assert.ok(read('docs/fee-policy.md').includes(`| ${usdc} | ${decimal7(b.advanceValue7)} | ${decimal7(b.networkFee7)} | 0.05 | ${decimal7(fee7)} | ${kept} | 1.6 |`), `docs/fee-policy.md: ${usdc}`);
     for (const part of [decimal7(fee7), decimal7(b.advanceValue7), decimal7(b.networkFee7), xlmUsd, '197,879']) assert.ok(read('README.md').includes(part), `README.md: ${part}`);
   }
-  assert.ok(read('docs/fee-policy.md').includes(`The field starts at **${REHEARSAL_DEFAULT_AMOUNT} TESTUSD**`));
+  assert.ok(read('docs/fee-policy.md').includes(`The field starts at ${REHEARSAL_DEFAULT_AMOUNT} TESTUSD`));
+});
+
+test('the three attempts and the fee in the README are the archived ones', () => {
+  const dir = 'docs/evidence/circle-testnet-flat/';
+  const { steps, quote } = JSON.parse(read(`${dir}evidence.json`));
+  const readme = read('README.md');
+  for (const [step, result] of [['b0', 'Failed'], ['r1', 'Refused'], ['ok', 'Arrived']]) {
+    const { hash } = steps[step];
+    const { transaction } = JSON.parse(read(`${dir}tx-${hash}.json`)).horizon;
+    const row = readme.split('\n').find((line) => line.startsWith('|') && line.includes(hash)) ?? '';
+    assert.ok(row.startsWith(`| ${transaction.created_at.slice(11, 19)} |`), `${step}: sent at ${transaction.created_at}`);
+    assert.ok(row.includes(`| ${result}. `), `${step}: ${result}`);
+    assert.equal(transaction.successful, step === 'ok', step);
+  }
+  const { fee, minted } = steps.ok.landed;
+  for (const part of [decimal7(BigInt(minted) - BigInt(fee)), decimal7(BigInt(fee)), decimal7(BigInt(quote.advanceValue7)), decimal7(BigInt(quote.networkFeeStroops))]) {
+    assert.ok(readme.includes(part), `README.md: ${part}`);
+  }
 });

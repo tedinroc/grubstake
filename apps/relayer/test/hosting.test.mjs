@@ -74,21 +74,24 @@ async function served({ trustProxy = 0, ...opts } = {}) {
 
 /**
  * The local files a page load asks for, as a browser finds them: index.html's src/href, then every module's
- * imports (each catalog i18n.mjs can load is counted, so this is a little more than one load).
+ * imports (each catalog i18n.mjs can load is counted, so this is a little more than one load). A font, sent
+ * with a day of max-age, is asked for once: a browser takes it from its cache on a reload.
  */
 function pageFiles(port, agent, headers) {
+  const kept = new Set();
   return async () => {
     const seen = new Set(['/']);
     const statuses = [];
     const take = async (path) => {
       const r = await get(port, path, { agent, headers });
       statuses.push(r.status ?? r.error?.code);
+      if (path.endsWith('.woff2') && /max-age=86400/.test(r.headers?.['cache-control'])) kept.add(path);
       return r.text ?? '';
     };
     const html = await take('/');
-    let wave = [...html.matchAll(/(?:src|href)="(\/[^"#?]*\.(?:js|mjs|css|svg|png|ico))"/g)].map((m) => m[1]);
+    let wave = [...html.matchAll(/(?:src|href)="(\/[^"#?]*\.(?:js|mjs|css|svg|png|ico|woff2))"/g)].map((m) => m[1]);
     while (wave.length) {
-      wave = wave.filter((p) => !seen.has(p) && seen.add(p));
+      wave = wave.filter((p) => !seen.has(p) && seen.add(p) && !kept.has(p));
       const texts = await Promise.all(wave.map(async (p) => [p, await take(p)]));
       const next = [];
       for (const [p, text] of texts) {
@@ -207,10 +210,9 @@ for (const [mode, trustProxy] of [['reached directly', 0], ['behind a trusted pr
       const r = await load();
       files = r.files;
       all.push(...r.statuses);
-      // what the page asks the API on a load, and a language switch's catalog
+      // what the page asks the API on a load (a language switch's catalog is among the files counted above)
       all.push((await get(port, '/api/config', { agent, headers })).status);
       all.push((await get(port, `/api/account/${Keypair.random().publicKey()}`, { agent, headers })).status);
-      all.push((await get(port, '/i18n-es.mjs', { agent, headers })).status);
     }
     assert.ok(files >= 20, `a page load asks for ${files} files`);
     assert.deepEqual([...new Set(all)].sort(), [200], `${all.length} requests`);

@@ -1,18 +1,16 @@
-# CCTP V2 arrivals on Stellar mainnet: what the public chain data shows
+# CCTP V2 arrivals on Stellar mainnet
 
-This file measures real Circle CCTP V2 USDC arrivals on Stellar mainnet. It asks one question:
-when USDC arrives through CCTP, did the recipient's account and USDC trustline exist yet, and if
-not, who created them and how long before the mint?
+When USDC reached Stellar mainnet through Circle's CCTP V2, did the recipient's account and USDC trustline exist
+yet? If not, who created them, and how long before the mint?
 
-Every number below comes from `docs/market/arrivals-summary.json`, except the few marked
-*(spot check)*, which come from single Horizon requests made on 2026-12-19, and the few marked
-*(raw cache)*, which were added during an independent check. Those were recomputed directly from
-`docs/market/arrivals-raw.json` and are not fields of the summary file. The summary file is
-computed by `scripts/probe/mainnet-arrivals.mjs` from the cached responses in
-`docs/market/arrivals-raw.json`.
-All data was collected read-only on 2026-12-19 (UTC). Nothing is extrapolated. When a source covers
-only part of the picture, the text says which part. Account addresses are shortened here to their
-first 8 characters; the full addresses are in the summary file.
+Every number below comes from `docs/market/arrivals-summary.json`, which `scripts/probe/mainnet-arrivals.mjs`
+computes from the cached responses in `docs/market/arrivals-raw.json`. There are two exceptions. Numbers marked
+*(spot check)* come from single Horizon requests made on 2026-12-19. Numbers marked *(raw cache)* were added during
+an independent check, recomputed directly from `arrivals-raw.json`, and are not fields of the summary file.
+
+All data was collected read-only on 2026-12-19 (UTC), and nothing is extrapolated. When a source covers only part of
+the picture, the text says which part. Account addresses are shortened here to their first 8 characters; the full
+addresses are in the summary file.
 
 ## Contracts (from Circle's documentation)
 
@@ -41,8 +39,7 @@ redirects to https://developers.circle.com/crosschain-transfers/supported-blockc
 | Circle Iris (`https://iris-api.circle.com/v2/messages/{domain}?transactionHash=`) | attestation status of burns that were never minted | as of 2026-12-19 | Only the 3 unmatched burns. |
 | `stellar.toml` of each self-declared `home_domain` (SEP-1 `ACCOUNTS`) | whether the domain lists the account | as of 2026-12-19 | 5 domains. |
 
-The stellar.expert mainnet API was not used. It answers HTTP 402 (x402 payment required), and
-paying for data is out of scope for a read-only probe.
+The stellar.expert mainnet API was not used, because it answers HTTP 402 (x402 payment required).
 
 ## Results
 
@@ -50,7 +47,7 @@ paying for data is out of scope for a read-only probe.
 
 **7-day RPC window (first to last event: 2026-12-12T15:25:30Z to 2026-12-19T15:15:56Z)**
 
-- 4,012 inbound CCTP mints landed on Stellar mainnet: 4,006 through the CctpForwarder and 6 minted
+- There were 4,012 inbound CCTP mints on Stellar mainnet: 4,006 through the CctpForwarder and 6 minted
   directly to one contract (`CDV2Z4NV…`).
 - The forwarder delivered 16,497,363.82 USDC: 3,013 Fast and 993 Standard arrivals. The USDC total
   is dominated by one recipient: `GCUWWSND…` received 12,569,889.10 USDC (76.2%) in 3 arrivals, one
@@ -148,7 +145,7 @@ window appear only if a scanned relayer or a fetched recipient history shows the
   operation cannot share a transaction with the `InvokeHostFunction` that calls `mint_and_forward`.
   Since CAP-73 a contract can create the account itself, with an XLM asset-contract transfer, and
   open the trustline through the USDC asset contract, all inside one invocation.
-  [Grubstake does this on testnet](../how-it-works.md#what-one-landing-does).
+  [Grubstake does this on testnet](../how-it-works.md#what-the-transaction-does).
 - The account and its USDC trustline were created in the same transaction for 8,311 of the 8,768
   recipients whose creation is in Horizon history. For the 2,264 created within 24 hours, the figure
   is 2,027.
@@ -230,7 +227,7 @@ Both recipients already existed with a USDC trustline when the calls failed. RPC
 longer retained for July, so the cause is undetermined. No later successful mint of the same nonce
 was found in the data. 0 recipients had a failed forwarder call before their first arrival.
 
-This is a count of failures found, not a failure rate. A failed call appears only in its submitter's
+This counts the failures I found. It is not a failure rate, because a failed call appears only in its submitter's
 history. The relayer scans cover the submitters of about 52,600 of the 99,950 known arrivals. Up to
 46,955 more were submitted by recipients whose own history was not read to the end (it stopped
 around their first arrival or at the page cap), so their later failed calls are not covered. 46,114 of those were submitted by `GAMNA2Q6…`,
@@ -238,42 +235,42 @@ whose history hit the page cap before its first arrival *(raw cache)*.
 
 ## What the data does not show
 
-- **Transfers that never reached Stellar because the recipient had no account.** A Soroban client
-  simulates a call before it submits it. On testnet, this project saw the forwarder fail when the
+- Transfers that never reached Stellar because the recipient had no account. A Soroban client
+  simulates a call before it submits it, and on testnet I saw the forwarder fail when the
   recipient had no account or trustline. A call that fails in simulation is normally never
-  submitted, so it leaves no on-chain record. The count of failed transactions above therefore
-  cannot measure this case; that is an inference from how Soroban submission works, not a
-  measurement. The burn side catches it only as a burn that was never minted, and only for the 5
-  chains and 7 days scanned. That scan found 3, all to accounts that existed.
-- **Demand that never turned into a burn**, such as users who did not bridge because they had no
+  submitted, so it leaves no on-chain record, and the count of failed transactions above cannot
+  measure this case. I infer that from how Soroban submission works; I did not measure it. The
+  burn side catches it only as a burn that was never minted, and only for the 5 chains and 7 days
+  scanned. That scan found 3, all to accounts that existed.
+- Demand that never turned into a burn, such as users who did not bridge because they had no
   Stellar account. No public data source covers this.
-- **Survivorship.** Recipient readiness is profiled only for recipients that eventually received a
+- Recipients who never got a mint. Recipient readiness is profiled only for recipients that eventually received a
   mint. A recipient whose funds were never minted is not in the 12,469.
-- **Standard arrivals outside the 7-day window** are seen only when they appear in a scanned relayer
+- Standard arrivals outside the 7-day window are seen only when they appear in a scanned relayer
   history or in the pages of a recipient history that were fetched. The 39,688 Standard arrivals are
   a lower bound, and so are the monthly "all known" figures.
-- **Failed transactions from unscanned submitters.** A failed call carries no balance changes, so
+- Failed transactions from unscanned submitters. A failed call carries no balance changes, so
   Horizon lists it only in the submitter's history. Submitters that never minted for someone else
   were scanned only if they were also recipients, and then only up to their first arrival. The 4
   unscanned relayers are not covered. `GAFCZUU7…` is covered only up to 2026-07-29 and `GBCMRI2A…`
   only up to 2026-08-04. Horizon has no endpoint that lists operations by contract, and
   stellar.expert's mainnet API is paywalled.
-- **Recipient histories are capped at 6 pages**, so for 48 recipients the first arrival was not
+- Recipient histories are capped at 6 pages, so for 48 recipients the first arrival was not
   reached and earlier failed calls could be missed. Account creation timing comes from the first page
   and is unaffected. Trustline timing is not fully covered: for 36 of the 48, the account predates
   Horizon history and no USDC `change_trust` appeared in the pages read, so the trustline is counted
   as "before Horizon history" *(raw cache)*. That is an assumption. It holds for `GAMNA2Q6…`, which was already
   receiving USDC at the start of Horizon history *(spot check)*, but the other 35 were not checked.
-- **The EVM scan covers 5 source chains.** In the RPC window those chains account for 3,386 of the
+- The EVM scan covers 5 source chains. In the RPC window those chains account for 3,386 of the
   4,012 inbound mints. Ethereum (97 of the window's inbound mints, 96 of them via the forwarder),
   Solana (523; 521 via the forwarder), Arc (3), Monad, Ink and Plume (1 each) were not scanned
   *(raw cache)*. Ethereum was skipped because the free public Ethereum RPCs that were tried either
   limited `eth_getLogs` to very small block ranges or required a key.
-- **Lifetime Fast completeness** relies on Circle minting a fee to `GBICEF24…` on every Fast
+- Lifetime Fast completeness relies on Circle minting a fee to `GBICEF24…` on every Fast
   transfer. That is verified exactly only inside the 7-day window.
-- **Identity.** `home_domain` is self-declared, and no declared domain lists these accounts in its
+- Who the accounts belong to. `home_domain` is self-declared, and no declared domain lists these accounts in its
   `stellar.toml`. The data names accounts, not organizations.
-- **Time resolution.** Stellar times are ledger close times, to the second, and EVM times are block
+- Exact times. Stellar times are ledger close times, to the second, and EVM times are block
   timestamps. Latency therefore includes attestation wait plus relayer submission time.
 
 ## Method notes

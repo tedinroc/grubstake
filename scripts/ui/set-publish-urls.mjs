@@ -11,7 +11,7 @@
 // Two parts, set together or the first alone:
 // - the page's own address (LIVE_URL: og:url and og:image), from --live;
 // - the repository links (REPO_URL, REPO_NAME), from --repo. Until they are set the page shows text that needs no
-//   link (data-publish="pending": "the repository is not public yet; its link will be added here", and a run block
+//   link (data-publish="pending": "This build omits the repository link.", and a run block
 //   without git clone) and keeps the linked variants hidden (data-publish="ready" hidden). With --repo this script
 //   removes the pending variants and shows the ready ones.
 // --repo without --live is refused. It never invents an address.

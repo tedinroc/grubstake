@@ -7,9 +7,8 @@
 //   node deploy/cloudflare/stage.mjs --out <folder> ...   # default .stage (ignored by git and by Docker)
 //
 // --live sets the page's own address (og:url, og:image): an https origin, no path. --repo sets the repository
-// links; without it they keep their pending wording ("the repository is not public yet; its link will be added here
-// once it is", a run block without git clone), so the public page can go out before its repository does. --repo
-// without --live is refused.
+// links; without it they keep their pending wording ("This build omits the repository link.", a run block without git
+// clone), so the public page can go out before its repository does. --repo without --live is refused.
 //
 // Then deploy from the copy (deploy/cloudflare/README.md): <folder>/deploy/cloudflare/worker for the Worker and its
 // container image (image_build_context "../../.." is the copy's root), <folder>/deploy/cloudflare/pages for the

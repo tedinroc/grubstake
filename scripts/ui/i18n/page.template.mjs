@@ -3,32 +3,39 @@
 // data-i18n (whole text), data-i18n-nodes (a sentence with elements inside: data-var children) or
 // data-i18n-attr (attributes); app.js re-renders them in the visitor's language.
 // Publish-time placeholders: REPO_URL and LIVE_URL (each marked <!-- set at publish -->).
+//
+// The page is set as a payment slip: orange stock for the first screen and for the form, one orange-red ink for
+// what is preprinted, black for what is written in, white for every place to write. style.css has the parts.
 
 const SE = 'https://stellar.expert/explorer/testnet';
 const BASESCAN = 'https://sepolia.basescan.org/tx';
 
-const ICON = {
-  copy: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-  refresh: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.7h-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  plus: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  globe: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 10h14M10 3c2 2.2 2.8 4.6 2.8 7S12 14.8 10 17c-2-2.2-2.8-4.6-2.8-7S8 5.2 10 3z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-  sun: '<svg class="ico ico-light" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  moon: '<svg class="ico ico-dark" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5 6.5 6.5 0 1 0 15.5 12.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
-  system: '<svg class="ico ico-system" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="2.5" y="3.5" width="15" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 16.5h6M10 13.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  code: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  flask: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3h4M8.6 3v5L4 15.4A1.2 1.2 0 0 0 5 17h10a1.2 1.2 0 0 0 1-1.6L11.4 8V3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  shield: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.5l6 2.3v4.6c0 3.8-2.6 6.6-6 8.1-3.4-1.5-6-4.3-6-8.1V4.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 10l1.9 1.9 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  check: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  wallet: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 8.5h15M13 12.3h1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  copied: '<svg class="ico ico-copied" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  arrow: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5l4.5 4.5-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  ext: '<svg class="ico ico-ext" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3M11 4h5v5M16 4l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+/** The name in eight cells and a tear line between GRUB and STAKE. */
+const WORDMARK = '<svg class="wordmark" viewBox="0 0 224 36" width="224" height="36" aria-hidden="true" focusable="false"><path class="wm-frame" d="M1 1h222v34H1z"/><path class="wm-ink" d="M28 35v-7M52 35v-7M76 35v-7M124 35v-7M148 35v-7M172 35v-7M196 35v-7"/><path class="wm-ink" d="M100 2v32" stroke-dasharray="4 3"/><path class="wm-type" transform="translate(3)" d="M17.53 24.85V21.91H17.4Q17.21 23.29 15.98 24.23Q14.75 25.17 12.66 25.17Q10.54 25.17 8.81 24.08Q7.09 22.99 6.08 20.89Q5.08 18.78 5.08 15.68Q5.08 12.55 6.12 10.41Q7.17 8.26 9.06 7.15Q10.96 6.03 13.45 6.03Q15.91 6.03 17.73 7.12Q19.55 8.21 20.58 10.33L17.29 12.21Q16.87 11.12 15.97 10.37Q15.07 9.61 13.45 9.61Q12.21 9.61 11.28 10.1Q10.35 10.59 9.85 11.59Q9.34 12.58 9.34 14.12V17.08Q9.34 18.62 9.85 19.61Q10.35 20.61 11.28 21.1Q12.21 21.59 13.45 21.59Q14.46 21.59 15.28 21.27Q16.1 20.95 16.59 20.34Q17.08 19.73 17.08 18.83V17.91H13.64V14.54H20.92V24.85ZM33.71 18.06V24.85H29.69V6.35H38.46Q40.18 6.35 41.43 7.09Q42.67 7.84 43.36 9.16Q44.05 10.49 44.05 12.26Q44.05 14.12 43.21 15.53Q42.38 16.95 40.68 17.59L44.31 24.85H39.84L36.6 18.06ZM33.71 14.67H37.95Q38.56 14.67 38.99 14.46Q39.41 14.25 39.65 13.84Q39.89 13.43 39.89 12.84V11.68Q39.89 11.07 39.65 10.67Q39.41 10.27 38.99 10.06Q38.56 9.85 37.95 9.85H33.71ZM53.74 6.35H57.66V17.69Q57.66 18.99 57.99 19.85Q58.32 20.71 59.07 21.15Q59.81 21.59 61 21.59Q62.19 21.59 62.92 21.15Q63.65 20.71 63.99 19.85Q64.34 18.99 64.34 17.69V6.35H68.26V17.27Q68.26 20 67.55 21.75Q66.83 23.5 65.24 24.33Q63.65 25.17 61 25.17Q58.35 25.17 56.76 24.33Q55.17 23.5 54.45 21.75Q53.74 20 53.74 17.27ZM77.71 24.85V6.35H86.7Q88.97 6.35 90.27 7.65Q91.57 8.95 91.57 11.1Q91.57 12.5 91.11 13.36Q90.64 14.22 89.86 14.62Q89.08 15.02 88.13 15.07V15.23Q88.79 15.23 89.5 15.47Q90.22 15.71 90.86 16.21Q91.49 16.71 91.89 17.55Q92.29 18.38 92.29 19.58Q92.29 21.03 91.66 22.23Q91.04 23.42 89.97 24.13Q88.9 24.85 87.52 24.85ZM81.74 17.22V21.46H86.38Q86.91 21.46 87.29 21.26Q87.68 21.06 87.89 20.69Q88.1 20.32 88.1 19.79V18.89Q88.1 18.36 87.89 17.98Q87.68 17.61 87.29 17.42Q86.91 17.22 86.38 17.22ZM81.74 9.74V13.93H85.74Q86.27 13.93 86.66 13.73Q87.04 13.53 87.24 13.15Q87.44 12.76 87.44 12.23V11.44Q87.44 10.91 87.24 10.53Q87.04 10.14 86.66 9.94Q86.27 9.74 85.74 9.74ZM108.91 25.17Q106.5 25.17 104.79 24.32Q103.08 23.47 101.88 22.17L104.53 19.5Q105.46 20.56 106.64 21.09Q107.82 21.62 109.17 21.62Q110.66 21.62 111.37 21.01Q112.09 20.4 112.09 19.39Q112.09 18.89 111.92 18.48Q111.74 18.06 111.28 17.79Q110.82 17.51 109.94 17.4L108.11 17.16Q106.18 16.9 104.92 16.2Q103.66 15.49 103.05 14.34Q102.44 13.19 102.44 11.65Q102.44 9.98 103.28 8.72Q104.11 7.46 105.66 6.75Q107.21 6.03 109.38 6.03Q111.48 6.03 113.07 6.71Q114.66 7.39 115.8 8.63L113.12 11.33Q112.46 10.57 111.52 10.07Q110.58 9.58 109.15 9.58Q107.79 9.58 107.13 10.06Q106.47 10.54 106.47 11.39Q106.47 12.02 106.69 12.42Q106.92 12.82 107.41 13.03Q107.9 13.24 108.67 13.37L110.5 13.67Q112.41 13.96 113.65 14.65Q114.9 15.34 115.51 16.45Q116.12 17.56 116.12 19.15Q116.12 20.93 115.28 22.28Q114.45 23.63 112.83 24.4Q111.21 25.17 108.91 25.17ZM140.02 9.93H135.01V24.85H130.99V9.93H125.98V6.35H140.02ZM165.55 24.85H161.36L160.03 20.45H153.86L152.53 24.85H148.45L154.55 6.35H159.53ZM159.05 17.03 157.91 13.19 156.99 10.01H156.85L155.95 13.19L154.81 17.03ZM184.3 24.85 179.4 16.79 176.99 19.71V24.85H172.96V6.35H176.99V11.57V15.15H177.14L179.77 11.57L183.93 6.35H188.49L182.26 13.96L189.04 24.85ZM211.29 24.85H198.71V6.35H211.29V9.93H202.73V13.72H210.07V17.27H202.73V21.27H211.29Z"/></svg>';
+
+/** 25 by 4 boxes, 18 of them filled in. */
+/** A hundred boxes, the first `full` of them filled, column by column: 25 by 4 on a wide page, 20 by 5 on a phone. */
+const hundred = (cols, full, cls, attrs) => {
+  const rows = 100 / cols;
+  const c = 40;
+  const line = (n, d) => Array.from({ length: n - 1 }, (_, i) => d((i + 1) * c + 1)).join('');
+  const blank = `M1 1h${cols * c}v${rows * c}h-${cols * c}z${line(cols, (x) => `M${x} 1v${rows * c}`)}${line(rows, (y) => `M1 ${y}h${cols * c}`)}`;
+  const filled = Array.from({ length: full }, (_, i) => `M${Math.floor(i / rows) * c + 6} ${(i % rows) * c + 6}h30v30h-30z`).join('');
+  return `<svg class="hundred ${cls}" viewBox="0 0 ${cols * c + 2} ${rows * c + 2}" role="img" ${attrs}><path class="hundred-blank" d="${blank}"/><path class="hundred-full" d="${filled}"/></svg>`;
 };
 
-const MARK = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#0E6B65"/><path d="M16 5.5v10" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/><path d="M11.6 11.4 16 15.8l4.4-4.4" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 22.2 12 19.2h8l3.5 3-2.9 4.3H11.4z" fill="#E3B341"/><path d="M12 19.2 14.2 22.2h3.6L20 19.2" fill="none" stroke="#B8891A" stroke-width="1" stroke-linejoin="round"/></svg>';
+/** The glossary's terms, in its order. */
+export const TERMS = ['address', 'account', 'trustline', 'reserve', 'cctp', 'attestation', 'forwarder', 'hook', 'relayer', 'fee', 'networkFee', 'rehearsal', 'testnet', 'nonce'];
 
-/** The 18 glossary terms, in the glossary's order. */
-export const TERMS = ['address', 'account', 'trustline', 'reserve', 'cctp', 'attestation', 'forwarder', 'hook', 'relayer', 'fee', 'networkFee', 'landing', 'rehearsal', 'testnet', 'nonce', 'entry', 'horizon404', 'explorer'];
+/** The deposit of 22 December 2026 the page shows and takes apart (docs/evidence/circle-testnet-flat). */
+const DEPOSIT = {
+  recipient: 'GD572LGHLDF6KM7SUPXGMJCQ4PYZ77NEIM5XTKZQ2JVUVDQ5QMW5Z7U5',
+  relayer: 'GCRF44GO4TXMYKHINMHLDJQYZU64W6V4RDKVKGFLFZDRJ7XOZRBBBSUY',
+  nonce: '7d6baef6b3e2e799de3709c4d862d41cd078ef8d0057c24b15691d0c320b7d08',
+  failed: 'dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370',
+  refused: '1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268',
+  arrived: 'a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6',
+};
 
 export function render(EN) {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -63,73 +70,651 @@ export function render(EN) {
     const pairs = Object.entries(map);
     return `${pairs.map(([k, key]) => `${k}="${esc(T(key))}"`).join(' ')} data-i18n-attr="${pairs.map(([k, key]) => `${k}=${key}`).join(';')}"`;
   };
+  // the space before it is inside it, so that a link's underline ends with its words
   const NEWTAB = `<span class="vh" data-i18n="a11y.newTab">${esc(T('a11y.newTab'))}</span>`;
+  /** Between two sentences of one paragraph: a space, except in Chinese (style.css .sp). */
+  const SP = '<span class="sp"> </span>';
   /** An external link whose text is a catalog key. */
-  const ext = (href, key, attrs = '') => `<a href="${href}" target="_blank" rel="noopener noreferrer"${at(attrs)}>${t('span', key)} ${NEWTAB}${ICON.ext}</a>`;
+  const ext = (href, key, attrs = '') => `<a href="${href}" target="_blank" rel="noopener noreferrer"${at(attrs)}>${t('span', key)}${NEWTAB}</a>`;
   const shortHash = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
-  const copyBtn = (value) => `<button type="button" class="copy-icon" data-copy="${value}" ${a({ 'aria-label': 'a11y.copyValue', title: 'a11y.copyValue' })}>${ICON.copy}${ICON.copied}</button>`;
+  const copyBtn = (value, id = '') => `<button type="button" class="copy"${id ? ` id="${id}"` : ''} data-copy="${value}" ${a({ 'aria-label': 'a11y.copyValue' })}>${t('span', 'recipient.copy', 'class="btn-label"')}</button>`;
   /** A Stellar testnet transaction, shortened, with its full value in the link and the copy button. */
   const tx = (h) => `<span class="hash"><a href="${SE}/tx/${h}" target="_blank" rel="noopener noreferrer" title="${h}" translate="no">${shortHash(h)}</a>${copyBtn(h)}</span>`;
   const burn = (h) => `<span class="hash"><a href="${BASESCAN}/${h}" target="_blank" rel="noopener noreferrer" title="${h}" translate="no">${h.slice(0, 10)}…${h.slice(-4)}</a>${copyBtn(h)}</span>`;
   const idLink = (kind, id) => `<span class="hash"><a href="${SE}/${kind}/${id}" target="_blank" rel="noopener noreferrer" title="${id}" translate="no">${id.slice(0, 4)}…${id.slice(-4)}</a>${copyBtn(id)}</span>`; // 4+4, as the page's script shortens addresses
   const plainId = (id) => `<span class="hash"><code title="${id}" translate="no">${id.slice(0, 8)}…${id.slice(-7)}</code>${copyBtn(id)}</span>`;
-  /** A glossary chip that opens the term's popover. */
-  const chip = (term) => `<button type="button" class="term-chip" popovertarget="tip-${term}" data-term="${term}"><span data-i18n="gl.${term}">${esc(T(`gl.${term}`))}</span></button>`;
-  /** The step's glossary chips: always shown from 640 px; below that, behind a "Words used here (n)" button. */
-  let chipRows = 0;
-  const chips = (...terms) => {
-    const id = `terms-${++chipRows}`;
-    return `<div class="terms-row" data-terms><button type="button" class="terms-toggle" aria-expanded="false" aria-controls="${id}">${n('span', 'tips.toggle', { count: `<span data-var="count" translate="no">${terms.length}</span>` })}</button><div class="terms-list" id="${id}">${t('span', 'tips.label', 'class="terms-label"')}${terms.map(chip).join('')}</div></div>`;
+
+  /** A word of a sentence that opens its glossary entry in a popover; `as` is the word in the form the sentence needs. */
+  const linked = new Set();
+  const word = (name, term = name) => {
+    linked.add(term);
+    return `<button type="button" class="word" data-var="${name}" popovertarget="tip-${term}">${t('span', `word.${name}`)}</button>`;
   };
 
-  const STEPS = [1, 2, 3, 4]
-    .map(
-      (i) => `<li class="stepper-item" data-step="${i}" data-state="${i === 1 ? 'current' : 'upcoming'}"><a href="#step-${i}"${i === 1 ? ' aria-current="step"' : ''}><span class="stepper-num" aria-hidden="true"><span class="num">${i}</span>${ICON.check}</span><span class="stepper-text"><span class="stepper-name">${t('span', `step.name.${i}`, 'class="name-long"')}${t('span', `step.short.${i}`, 'class="name-short"')}</span><span class="stepper-state" data-i18n="step.state.${i === 1 ? 'current' : 'upcoming'}">${esc(T(`step.state.${i === 1 ? 'current' : 'upcoming'}`))}</span></span></a></li>`,
-    )
-    .join('');
-  const stepHead = (i, key, extra = '') => `<header class="step-head"><span class="step-num" aria-hidden="true"><span class="num">${i}</span>${ICON.check}</span><div class="step-titles"><p class="step-of" id="step-${i}-of"></p>${t('h3', key, `id="step-${i}-title" class="step-title"`)}</div><span class="step-badge" id="step-${i}-badge" hidden></span>${extra}</header>`;
-  const PHASES = [1, 2, 3, 4].map((i) => `<li class="phase" data-phase="${i}" data-state="todo"><span class="phase-dot" aria-hidden="true">${ICON.check}</span>${t('span', `phase.${i}`, 'class="phase-name"')}<span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></li>`).join('');
+  // ---- the slip's own parts
+  /** 56 characters in 56 cells: one text node, so it selects, copies and reads as the address it is. */
+  const comb56 = (text, attrs = '') => `<span class="addr"><span class="comb"><code translate="no"${at(attrs)}>${text}</code></span></span>`;
+  /** An amount in cells: the digits before the point and the seven after it. Read aloud as one number. */
+  const amt = (v) => {
+    const [int, dec] = v.split('.');
+    return `<span class="amt" role="img" aria-label="${v}" translate="no"><span class="comb n${int.length}"><i>${int}</i></span><b>.</b><span class="comb n7"><i>${dec}</i></span></span>`;
+  };
+  const BLANK_AMT = '<span class="amt" aria-hidden="true"><span class="comb n1"></span><b>.</b><span class="comb n7"></span></span>';
+  const op = (sign) => `<b class="op op-${sign === '=' ? 'equals' : 'minus'}" aria-hidden="true">${sign}</b>`;
+  const X = '<span class="x" aria-hidden="true"></span>';
+  const EMPTY_BOX = '<span class="x blank" aria-hidden="true"></span>';
+  /** Two elements for one place: the rehearsal's and Circle's; app.js shows the open tab's. */
+  const either = (rehearsal, circle) => `${rehearsal('class="mode-only" data-only="rehearsal"')}${circle('class="mode-only" data-only="circle" hidden')}`;
+
+  const stepHead = (i, key) => {
+    const state = i === 1 ? 'working' : 'upcoming'; // until the script knows the address's account
+    return `<header class="step-head"><span class="step-num" aria-hidden="true">${i}</span><h3 id="step-${i}-title" class="step-title"><span class="vh">${i}. </span>${t('span', key, `id="step-${i}-name"`)}</h3>${t('span', `step.state.${state}`, `class="step-badge" id="step-${i}-badge" data-state="${state}"`)}</header>`;
+  };
+  const PHASES = [1, 2, 3, 4].map((i) => `<li class="phase" data-phase="${i}" data-state="todo">${X}${t('span', `phase.${i}`, 'class="phase-name"')}<span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></li>`).join('');
   // the demo's own Circle transfer (app.js practice): three lines that tick off, the first two with a link once there is one
-  const PRACTICE_LINES = [1, 2, 3].map((i) => `<li class="phase" data-line="${i}" data-state="todo"><span class="phase-dot" aria-hidden="true">${ICON.check}</span><span class="practice-line">${t('span', `practice.line${i}`, 'class="phase-name"')} <span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></span></li>`).join('\n                    ');
+  const PRACTICE_LINES = [1, 2, 3].map((i) => `<li class="phase" data-line="${i}" data-state="todo">${X}<span class="practice-line">${t('span', `practice.line${i}`, 'class="phase-name"')} <span class="phase-state vh" data-i18n="phase.state.todo">${esc(T('phase.state.todo'))}</span></span></li>`).join('\n                    ');
 
   const cell = (col, html, cls = '') => `<td role="cell"${cls ? ` class="${cls}"` : ''} ${a({ 'data-label': col })}>${html}</td>`;
+  /** A cell whose stacked label is a name that is the same in every language: a network, a token. */
+  const cellOn = (name, html, cls = '') => `<td role="cell"${cls ? ` class="${cls}"` : ''} data-label="${name}">${html}</td>`;
   const rowHead = (html) => `<th scope="row" role="rowheader">${html}</th>`;
-  const colHeads = (keys) => `<thead role="rowgroup"><tr role="row">${keys.map((k) => t('th', k, 'scope="col" role="columnheader"')).join('')}</tr></thead>`;
-  const landing = (whatKey, burnHash, landHash, ledger, resultKey) =>
-    `<tr role="row">${rowHead(t('span', whatKey))}${cell('ev.colBurn', burn(burnHash))}${cell('ev.colLanding', tx(landHash))}${cell('ev.colLedger', `<span translate="no">${ledger}</span>`, 'num')}${cell('ev.colResult', t('span', resultKey))}</tr>`;
+  const colHeads = (keys, right = []) => `<thead role="rowgroup"><tr role="row">${keys.map((k) => t('th', k, `scope="col" role="columnheader"${right.includes(k) ? ' class="num"' : ''}`)).join('')}</tr></thead>`;
+  const deposit = (whatKey, burnHash, landHash, ledger, arrived, fee) =>
+    `<tr role="row">${rowHead(t('span', whatKey))}${cellOn('Base Sepolia', burn(burnHash))}${cellOn('Stellar', tx(landHash))}${cell('ev.colLedger', `<span translate="no">${ledger}</span>`)}${cell('ev.colArrived', `<span translate="no">${arrived}</span>`, 'num')}${cell('ev.colFee', `<span translate="no">${fee}</span>`, 'num')}</tr>`;
   const refusal = (key, hashes) =>
     `<tr role="row">${rowHead(t('span', `ev.r${key}`))}${cell('ev.colTx', `<span class="hash-list">${hashes.map(tx).join('')}</span>`)}${cell('ev.colBy', t('span', `ev.r${key}By`))}${cell('ev.colShows', t('span', `ev.r${key}Shows`))}</tr>`;
-  const contractRow = (key, html, warn = false) => `<tr role="row"${warn ? ' class="is-code"' : ''}>${rowHead(`${t('span', key)}${warn ? `<span class="never">${t('span', 'ev.never')}</span>` : ''}`)}${cell('ev.colId', html)}</tr>`;
-  /** A scrolling table box: a named region keyboard users can scroll (from 640 px; below that tables stack). */
+  const contractRow = (key, html, warn = false) => `<tr role="row">${rowHead(`${t('span', key)}${warn ? t('span', 'ev.never', 'class="never"') : ''}`)}${cell('ev.colId', html)}</tr>`;
+  /** A table in a named region keyboard users can scroll, should it ever be wider than the page (narrow screens stack it). */
   const tableWrap = (labelKey, html) => `<div class="table-wrap" tabindex="0" role="region" ${a({ 'aria-label': labelKey })}>${html}</div>`;
+  const attempt = (time, outcomeKey, whatKey, kept, hash) => `<li class="attempt">
+            ${t('p', outcomeKey, 'class="outcome"')}
+            <div class="attempt-what"><p class="l"><time datetime="2026-12-22T${time}Z" translate="no">${time} UTC</time></p>${t('p', whatKey)}</div>
+            <div class="attempt-kept"><p class="l">${t('span', 'three.kept')}</p><p class="kept">${kept}</p></div>
+            <div class="attempt-tx"><p class="l">${t('span', 'three.tx')}</p>${tx(hash)}</div>
+          </li>`;
+  const line = (i, why, xlm, usdc) =>
+    `<tr role="row"><td role="cell" class="book-no" translate="no">${i}</td>${rowHead(`${t('span', `how.line${i}`, 'class="book-do"')}${why ? ` ${t('span', `how.line${i}Why`, 'class="book-why"')}` : ''}`)}${cellOn('XLM', `<span translate="no">${xlm}</span>`, 'num')}${cellOn('USDC', usdc === null ? `<span class="void">${t('span', 'how.void', 'class="vh"')}</span>` : `<span translate="no">${usdc}</span>`, 'num')}</tr>`;
 
-  const popovers = TERMS.map(
-    (term) => `<div id="tip-${term}" class="tip" popover><span class="tip-grab" aria-hidden="true"></span><button type="button" class="tip-close icon-btn" popovertarget="tip-${term}" popovertargetaction="hide" ${a({ 'aria-label': 'toast.close', title: 'toast.close' })}>×</button><p class="tip-term">${t('strong', `gl.${term}`)}</p>${n('p', `gl.${term}.def`, {}, 'class="tip-def"')}<p class="tip-more"><a href="#g-${term}" class="tip-link" data-close-tip>${t('span', 'gl.more')}</a></p></div>`,
+  /** The five things one transaction does, crossed (a record) or open (the blank receipt of step 4). */
+  const didList = (box, items) => `<ul class="did">${items.map((html) => `<li>${box}${html}</li>`).join('')}</ul>`;
+  const arrivedLabel = (asset, attrs) => n('span', 'rec.arrived', { asset: `<span data-var="asset" translate="no">${asset}</span>` }, attrs);
+
+  const body = `
+  ${t('a', 'a11y.skip', 'class="skip-link" href="#try"')}
+  <header class="site-header">
+    <a class="brand" href="#top" ${a({ 'aria-label': 'a11y.home' })}>${WORDMARK}</a>
+    <nav class="site-nav" ${a({ 'aria-label': 'nav.label' })}>
+      ${['try', 'how', 'evidence'].map((id) => t('a', `nav.${id}`, `href="#${id}"`)).join('\n      ')}
+    </nav>
+    <div class="header-tools">
+      <label class="lang-pick">${t('span', 'lang.label', 'class="vh"')}<select id="lang-select" autocomplete="off">
+        <option value="en" lang="en" data-short="EN">English</option>
+        <option value="zh-TW" lang="zh-Hant-TW" data-short="繁中">繁體中文</option>
+        <option value="zh-CN" lang="zh-Hans-CN" data-short="简中">简体中文</option>
+        <option value="es" lang="es" data-short="ES">Español</option>
+        <option value="pt-BR" lang="pt-BR" data-short="PT">Português</option>
+      </select></label>
+      <!-- set at publish --><a class="source" data-publish="ready" hidden href="REPO_URL" target="_blank" rel="noopener noreferrer"><span translate="no">GitHub</span>${NEWTAB}</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="banners" id="banners">
+      <noscript>${t('p', 'banner.noscript', 'class="banner"')}</noscript>
+      <p id="pin-note" class="banner" role="note" hidden></p>
+      <p id="page-alert" class="banner banner-alert" role="alert" hidden></p>
+    </div>
+
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <h1 id="hero-title">${t('span', 'hero.title1')} ${t('span', 'hero.title2')}</h1>
+      <div class="lead">
+        ${n('p', 'hero.plain', { trustline: word('trustline') }, 'class="lede"')}
+        <div class="go">
+          ${t('a', 'hero.try', 'id="hero-try" class="btn btn-primary" href="#try"')}
+          ${t('a', 'hero.see', 'href="#evidence"')}
+          ${t('p', 'hero.small', 'class="small"')}
+        </div>
+      </div>
+      <div class="record">
+        <div class="addr-field">${t('span', 'rec.payTo', 'class="l"')}${comb56(DEPOSIT.recipient)}</div>
+        <div class="sum">
+          <div class="sum-f">${arrivedLabel('USDC', 'class="l"')}${amt('5.0000000')}</div>
+          ${op('−')}
+          <div class="sum-f">${t('span', 'rec.fee', 'class="l"')}${amt('0.3190285')}</div>
+          ${op('=')}
+          <div class="sum-f">${n('span', 'rec.keep', { xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' }, 'class="l"')}${amt('4.6809715')}</div>
+        </div>
+        <div class="done">
+          ${t('p', 'rec.done', 'class="l"')}
+          ${didList(X, ['account', 'signature', 'trustline', 'usdc', 'relayer'].map((k) => t('span', `did.${k}`)))}
+        </div>
+      </div>
+    </section>
+    <p class="record-of">${t('span', 'rec.source')} <a class="hash-full" href="${SE}/tx/${DEPOSIT.arrived}" target="_blank" rel="noopener noreferrer"><span translate="no">${DEPOSIT.arrived}</span>${NEWTAB}</a></p>
+
+    <section class="section why" aria-labelledby="why-title">
+      ${t('h2', 'why.title', 'id="why-title" class="big"')}
+      <div class="prose">
+        ${n('p', 'why.intro', { account: word('account') })}
+        ${n('p', 'why.example', { page: `<a data-var="page" href="https://support.metamask.com/configure/networks/stellar/" target="_blank" rel="noopener noreferrer">${t('span', 'why.examplePage')}${NEWTAB}</a>` })}
+        ${t('p', 'why.who')}
+      </div>
+      <figure class="counted">
+        ${hundred(25, 18, 'wide', a({ 'aria-label': 'why.boxes' }))}
+        ${hundred(20, 18, 'tall', a({ 'aria-label': 'why.boxes' }))}
+        <figcaption>
+          ${t('p', 'why.big', 'class="figure"')}
+          <div>
+            ${t('p', 'why.stat1')}
+            <p class="note">${t('span', 'why.note')}${SP}${t('span', 'why.sourcePending', 'data-publish="pending"')}<!-- set at publish -->${ext('REPO_URL/blob/main/docs/market/README.md', 'why.source', 'data-publish="ready" hidden')}</p>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="section three" aria-labelledby="three-title">
+      ${t('h2', 'three.title', 'id="three-title" class="big"')}
+      ${t('p', 'three.lede', 'class="lede"')}
+      <ol class="attempts">
+          ${attempt('10:33:42', 'three.failed', 'three.failedHow', t('span', 'three.nothing'), DEPOSIT.failed)}
+          ${attempt('10:33:52', 'three.refused', 'three.refusedHow', t('span', 'three.nothing'), DEPOSIT.refused)}
+          ${attempt('10:34:12', 'three.arrived', 'three.arrivedHow', n('span', 'terms.keep.withXlm', { net: '<span data-var="net" translate="no">4.6809715 USDC</span>', xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' }), DEPOSIT.arrived)}
+      </ol>
+    </section>
+
+    <section id="try" class="try" tabindex="-1" aria-labelledby="try-title">
+      <header class="try-head">
+        ${t('h2', 'try.title', 'id="try-title" class="big biggest"')}
+        ${either((c) => t('p', 'try.lede', c), (c) => t('p', 'try.ledeCircle', `id="circle-lede" ${c}`))}
+      </header>
+      <div class="choice">
+        ${t('p', 'try.tabs', 'class="l" id="tabs-label"')}
+        <div class="tabs" role="tablist" aria-labelledby="tabs-label">
+          ${t('button', 'try.tab.circle', 'role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1"')}
+          ${t('button', 'try.tab.rehearsal', 'role="tab" type="button" id="tab-rehearsal" class="tab" data-mode="rehearsal" aria-controls="try-panel" aria-selected="true"')}
+        </div>
+      </div>
+      <div id="try-panel" class="try-panel" role="tabpanel" aria-labelledby="tab-rehearsal" data-mode="rehearsal">
+        <div class="steps">
+            <p id="status" class="status" role="status" aria-live="polite" tabindex="-1"></p>
+
+            <article id="step-1" class="step-card" data-step="1" data-state="working" aria-labelledby="step-1-title">
+              ${stepHead(1, 'recipient.heading')}
+              <div class="step-body">
+              ${t('p', 'guide.step1', 'id="step1-intro" class="step-intro"')}
+              <div class="addr-field">
+                <div class="addr-top">${t('span', 'recipient.pubkeyLabel', 'class="l" id="pubkey-label"')}<span id="badge" class="badge wait" data-i18n="account.checking">${esc(T('account.checking'))}</span></div>
+                ${comb56('', 'id="pubkey" aria-labelledby="pubkey-label"')}
+              </div>
+              <p class="acts">
+                <button id="copy-key" class="btn btn-ghost" type="button" ${a({ 'aria-label': 'a11y.copyAddress' })}>${t('span', 'recipient.copy', 'class="btn-label"')}</button>
+                ${t('button', 'recipient.newKey', `id="new-key" class="btn btn-ghost" type="button" ${a({ title: 'recipient.newKeyHint' })}`)}
+                ${t('button', 'wallet.use', 'id="use-wallet" class="btn btn-ghost" type="button" hidden')}
+                ${t('button', 'account.refresh', 'id="refresh" class="btn btn-ghost" type="button"')}
+                <a id="account-link" class="btn btn-ghost" href="${SE}" target="_blank" rel="noopener noreferrer">${t('span', 'account.explorer')}${NEWTAB}</a>
+              </p>
+              <dl id="account-facts" class="facts"></dl>
+              <div id="wallet-note" class="wallet-note" role="status" hidden></div>
+              ${t('p', 'recipient.hint', 'id="recipient-hint" class="hint"')}
+              </div>
+            </article>
+
+            <article id="step-2" class="step-card" data-step="2" data-state="upcoming" aria-labelledby="step-2-title">
+              ${stepHead(2, 'step2.title')}
+              <div class="step-body">
+              <div class="mode-only" data-only="rehearsal">
+                ${t('p', 'step2.disclosure', 'class="disclosure"')}
+                ${t('p', 'step2.body', 'class="step-intro"')}
+                <div class="amount-field">
+                  ${t('label', 'rehearsal.amountLabel', 'for="rehearsal-amount" class="l"')}
+                  <div class="input-group">
+                    <input id="rehearsal-amount" type="text" inputmode="decimal" value="100" spellcheck="false" autocomplete="off" aria-describedby="amount-error amount-range amount-default">
+                    <span class="input-suffix" translate="no">TESTUSD</span>
+                  </div>
+                  <p id="amount-error" class="field-error" hidden></p>
+                </div>
+                <div class="step-actions">
+                  ${t('button', 'rehearsal.send', 'id="send-rehearsal" class="btn btn-primary" type="button"')}
+                  <p id="amount-echo" class="hint" aria-live="polite" hidden></p>
+                </div>
+                <div class="hints until-done">
+                  <p id="amount-default" class="hint" hidden></p>
+                  <p id="amount-range" class="hint"><span id="amount-range-text"></span>${SP}${t('span', 'rehearsal.decimalHint')}</p>
+                </div>
+              </div>
+              <div class="mode-only" data-only="circle" hidden>
+                <section id="practice" class="practice" aria-labelledby="practice-title" hidden>
+                  ${t('h4', 'practice.title', 'id="practice-title" class="sub-title" tabindex="-1"')}
+                  ${t('p', 'practice.text')}
+                  <div id="practice-ask" class="step-actions">
+                    ${t('button', 'practice.send', 'id="practice-send" class="btn btn-primary" type="button" aria-describedby="practice-note" disabled')}
+                    <p id="practice-note" class="hint"></p>
+                  </div>
+                  <ol id="practice-steps" class="practice-steps" tabindex="-1" aria-labelledby="practice-title" hidden>
+                    ${PRACTICE_LINES}
+                  </ol>
+                  <p id="practice-keep" class="hint" hidden></p>
+                  <p id="practice-live" class="vh" aria-live="polite"></p>
+                  <div id="practice-alert" class="alert-panel" role="alert" hidden></div>
+                  <div id="practice-else" class="step-actions" hidden>
+                    ${t('button', 'rehearsal.instead', 'id="practice-rehearse" class="btn btn-primary" type="button" aria-describedby="practice-else-note"')}
+                    ${t('p', 'step2.disclosure', 'id="practice-else-note" class="hint"')}
+                  </div>
+                </section>
+                <details id="manual-steps" class="fold manual" open>
+                ${t('summary', 'practice.yourself', 'hidden')}
+                <div class="manual-body">
+                ${t('p', 'circle.keepOpen', 'id="keep-open" class="strong"')}
+                ${t('h4', 'circle.needTitle', 'class="sub-title"')}
+                <ul class="plain-list">
+                  ${[1, 2, 3, 5, 4].map((i) => t('li', `circle.need${i}`)).join('\n                  ')}
+                </ul>
+                <ol class="sub-steps">
+                  <li>
+                    ${t('p', 'circle.a', 'class="sub-title"')}
+                    <p class="link-row">${ext('https://faucet.circle.com', 'circle.faucetCircle')} ${ext('https://docs.base.org/get-started/get-funds', 'circle.faucetBase')}</p>
+                    ${t('p', 'circle.aNote', 'class="hint"')}
+                    <p id="circle-minimum" class="hint" hidden></p>
+                  </li>
+                  <li>
+                    ${n('p', 'circle.b', { fn: '<code data-var="fn" translate="no">depositForBurnWithHook</code>' }, 'class="sub-title"')}
+                    <table role="table" class="burn-table" ${a({ 'aria-label': 'circle.colParam' })}>
+                        <thead role="rowgroup"><tr role="row">${t('th', 'circle.colParam', 'scope="col" role="columnheader"')}${t('th', 'circle.colValue', 'scope="col" role="columnheader"')}</tr></thead>
+                        <tbody role="rowgroup">
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">approve</th><td role="cell"><span class="kv">${t('span', 'circle.vToken')} ${plainId('0x036CbD53842c5426634e7929541eC2318f3dCF7e')}</span><span class="kv">${t('span', 'circle.vSpender')} ${plainId('0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA')}</span></td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">amount</th><td role="cell">${t('span', 'circle.vAmount')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">destinationDomain</th><td role="cell"><code translate="no">27</code> ${t('span', 'circle.vStellar')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">mintRecipient</th><td role="cell">${t('span', 'circle.vForwarder')} <span class="hash"><code id="burn-forwarder" translate="no" title="0x3de86ac50b47eaf2840fe23e48179551660fd1072fba6f445d4a6bd7af4ab93e">0x3de86ac5…af4ab93e</code>${copyBtn('0x3de86ac50b47eaf2840fe23e48179551660fd1072fba6f445d4a6bd7af4ab93e', 'copy-forwarder')}</span></td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">burnToken</th><td role="cell">${plainId('0x036CbD53842c5426634e7929541eC2318f3dCF7e')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">destinationCaller</th><td role="cell">${t('span', 'circle.vSame')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">maxFee</th><td role="cell"><code translate="no">0</code> ${t('span', 'circle.vStandard')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">minFinalityThreshold</th><td role="cell"><code translate="no">2000</code> ${t('span', 'circle.vStandard')}</td></tr>
+                          <tr role="row"><th scope="row" role="rowheader" translate="no">hookData</th><td role="cell">${t('span', 'circle.vHook')}</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="field">
+                      ${t('span', 'circle.hookLabel', 'class="l" id="hook-label"')}
+                      <div class="keyrow">
+                        <code id="hookdata" translate="no" aria-labelledby="hook-label"></code>
+                        <button id="copy-hook" class="btn btn-ghost" type="button" ${a({ 'aria-label': 'a11y.copyHook' })}>${t('span', 'circle.copyHook', 'class="btn-label"')}</button>
+                      </div>
+                      ${t('p', 'circle.hookLayout', 'class="hint"')}
+                    </div>
+                    ${n('p', 'circle.warning', { hook: word('hook') }, 'class="warning"')}
+                    ${n('p', 'circle.fast', { api: `<a data-var="api" href="https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/6/27" target="_blank" rel="noopener noreferrer" translate="no">/v2/burn/USDC/fees/6/27${NEWTAB}</a>` }, 'class="hint"')}
+                    ${n('p', 'circle.verify', { domains: `<a data-var="domains" href="https://developers.circle.com/crosschain-transfers/supported-blockchains" target="_blank" rel="noopener noreferrer">${t('span', 'circle.docsDomains')}${NEWTAB}</a>`, contracts: `<a data-var="contracts" href="https://developers.circle.com/cctp/references/contract-addresses" target="_blank" rel="noopener noreferrer">${t('span', 'circle.docsContracts')}${NEWTAB}</a>` }, 'class="hint"')}
+                  </li>
+                  <li>
+                    ${n('p', 'circle.c', { attestation: word('attestation') }, 'class="sub-title"')}
+                    <div class="field">
+                      ${t('label', 'circle.hashLabel', 'for="burn-hash" class="l"')}
+                      <div class="hash-row">
+                        <input id="burn-hash" type="text" spellcheck="false" autocomplete="off" placeholder="0x…" aria-describedby="burn-hash-hint">
+                        <a id="iris-link" class="btn btn-secondary" target="_blank" rel="noopener noreferrer" aria-disabled="true">${t('span', 'circle.openIris')}${NEWTAB}</a>
+                      </div>
+                      ${t('p', 'circle.irisHint', 'id="burn-hash-hint" class="hint"')}
+                    </div>
+                  </li>
+                  <li>
+                    ${t('p', 'circle.d', 'class="sub-title"')}
+                    <div class="field">
+                      ${t('label', 'circle.messageLabel', 'for="circle-message" class="l"')}
+                      <textarea id="circle-message" rows="3" spellcheck="false" autocomplete="off" translate="no"></textarea>
+                    </div>
+                    <div class="field">
+                      ${t('label', 'circle.attestationLabel', 'for="circle-attestation" class="l"')}
+                      <textarea id="circle-attestation" rows="2" spellcheck="false" autocomplete="off" translate="no"></textarea>
+                    </div>
+                    <details class="more">
+                      ${t('summary', 'circle.pasteAll')}
+                      <div class="field">
+                        ${t('label', 'circle.pasteAllLabel', 'for="iris-json" class="l"')}
+                        <textarea id="iris-json" rows="3" spellcheck="false" autocomplete="off" translate="no"></textarea>
+                        <p id="iris-json-note" class="hint" role="status"></p>
+                      </div>
+                    </details>
+                  </li>
+                </ol>
+                </div>
+                </details>
+              </div>
+              <div id="message-box" class="message" hidden></div>
+              </div>
+            </article>
+
+            <article id="step-3" class="step-card" data-step="3" data-state="upcoming" aria-labelledby="step-3-title">
+              ${stepHead(3, 'step3.title')}
+              <div class="step-body">
+              ${n('p', 'step3.body', { relayer: word('relayer'), networkFee: word('networkFee') }, 'class="step-intro"')}
+              <div class="land-row">
+                ${t('button', 'land.button', 'id="land" class="btn btn-primary mode-only" data-only="rehearsal" type="button" disabled aria-describedby="land-hint"')}
+                ${t('button', 'circle.land', 'id="circle-land" class="btn btn-primary mode-only" data-only="circle" type="button" aria-describedby="land-hint" hidden')}
+                ${t('p', 'land.hintFirst', 'id="land-hint" class="land-hint"')}
+              </div>
+              <p class="hint until-done"><span class="mode-only" data-only="circle" hidden>${t('span', 'step3.review')}${SP}</span>${t('span', 'step3.time')}${SP}<span id="limit-note"></span></p>
+              ${['rehearsal', 'circle'].map((mode) => {
+                const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
+                const field = (id, key) => `<div class="field">
+                    ${t('label', key, `for="${mode}-${id}" class="l"`)}
+                    <div class="input-group">
+                      <input id="${mode}-${id}" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="${mode}-limit-hint">
+                      <span class="input-suffix" translate="no">${asset}</span>
+                    </div>
+                  </div>`;
+                const preview = `
+                <label class="review-option"><input type="checkbox" id="preview-quote">${t('span', 'limits.preview')}</label>`;
+                return `<details class="mode-only fold receipt-limits" data-only="${mode}" id="${mode}-limits"${mode === 'circle' ? ' hidden' : ''}>
+                ${t('summary', mode === 'circle' ? 'limits.titleCircle' : 'limits.title')}
+                <div class="limit-fields">
+                  ${field('min-net', 'limits.minimum')}
+                  ${field('max-fee', 'limits.maximum')}
+                </div>
+                ${t('p', 'limits.hint', `class="hint" id="${mode}-limit-hint"`)}${mode === 'rehearsal' ? preview : ''}
+              </details>`;
+              }).join('\n              ')}
+              <section id="progress" class="progress" tabindex="-1" aria-labelledby="phases-title" hidden>
+                ${t('h4', 'phases.label', 'id="phases-title" class="vh"')}
+                <ol id="phases" class="phases">${PHASES}</ol>
+                <p id="progress-why" class="progress-why" hidden></p>
+                <p id="progress-time" class="hint" hidden></p>
+                <p id="progress-live" class="vh" aria-live="polite"></p>
+              </section>
+              <div id="alert" class="alert-panel" role="alert" hidden></div>
+              <details id="checks" class="fold checks" open hidden>
+                <summary>${t('h4', 'checks.title')}</summary>
+                <ul id="checks-list" class="checks-list"></ul>
+                <details class="more">${t('summary', 'checks.why')}${t('p', 'checks.whyText', 'class="hint"')}</details>
+              </details>
+              <section id="receipt" class="receipt" aria-labelledby="receipt-title" hidden>
+                ${t('h4', 'receipt.title', 'id="receipt-title" class="sub-title"')}
+                ${t('p', 'step2.disclosure', 'class="disclosure" data-disclosure hidden')}
+                <div id="receipt-body"></div>
+              </section>
+              </div>
+            </article>
+        </div>
+
+        <div class="log-col" data-quiet>
+          <section class="activity" aria-labelledby="activity-title">
+            ${t('h3', 'activity.heading', 'id="activity-title" class="activity-title"')}
+            <ol id="timeline" class="timeline">
+              ${t('li', 'timeline.empty', 'class="empty"')}
+            </ol>
+          </section>
+        </div>
+
+        <article id="step-4" class="step-card receipt-slip" data-step="4" data-state="upcoming" aria-labelledby="step-4-title">
+              ${stepHead(4, 'step4.title')}
+              <div id="result-empty" class="record blank-slip">
+                ${t('p', 'step4.empty', 'class="step-intro"')}
+                <div class="addr-field">${t('span', 'rec.payToYou', 'class="l"')}<span class="addr" aria-hidden="true"><span class="comb"></span></span></div>
+                <div class="sum">
+                  <div class="sum-f"><span class="l">${either((c) => arrivedLabel('TESTUSD', c), (c) => arrivedLabel('USDC', c))}</span>${BLANK_AMT}</div>
+                  ${op('−')}
+                  <div class="sum-f">${t('span', 'rec.fee', 'class="l"')}${BLANK_AMT}</div>
+                  ${op('=')}
+                  <div class="sum-f">${t('span', 'rec.keepOnly', 'class="l"')}${BLANK_AMT}</div>
+                </div>
+                <div class="done">
+                  ${t('p', 'rec.willDo', 'class="l"')}
+                  ${didList(EMPTY_BOX, [t('span', 'did.account', 'id="chip-account"'), t('span', 'did.signature'), t('span', 'did.trustline'), either((c) => t('span', 'did.mock', c), (c) => t('span', 'did.usdc', c)), t('span', 'did.relayer')])}
+                </div>
+              </div>
+              <div id="result" class="result" tabindex="-1" hidden></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="how" class="section how" aria-labelledby="how-title">
+      ${t('h2', 'how.title', 'id="how-title" class="big"')}
+      ${t('p', 'how.lede', 'class="lede"')}
+      <table class="book" role="table">
+        <thead role="rowgroup">
+          <tr role="row">${t('th', 'how.colStep', 'scope="col" role="columnheader" colspan="2" rowspan="2"')}${t('th', 'how.colAfter', 'scope="colgroup" role="columnheader" colspan="2" class="num"')}</tr>
+          <tr role="row"><th scope="col" role="columnheader" class="num" translate="no">XLM</th><th scope="col" role="columnheader" class="num" translate="no">USDC</th></tr>
+        </thead>
+        <tbody role="rowgroup">
+          ${line(1, true, '1.6', null)}
+          ${line(2, true, '1.6', null)}
+          ${line(3, false, '1.6', '0.0000000')}
+          ${line(4, false, '1.6', '5.0000000')}
+          ${line(5, true, '1.6', '4.6809715')}
+        </tbody>
+      </table>
+      ${t('p', 'how.allOrNothing', 'class="closing"')}
+
+      <div class="arith" role="group" aria-labelledby="fee-title">
+        ${t('h3', 'how.feeTitle', 'id="fee-title" class="mid"')}
+        ${t('p', 'how.feeLede', 'class="lede"')}
+        <div class="arith-line">
+          <div class="part"><p class="l">${n('span', 'receipt.part.xlm', { xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' })}</p><p class="part-n" translate="no">0.1776719</p><p class="part-how" translate="no">1.6 XLM × 0.1110449 USD</p></div>
+          <b class="arith-op">+</b>
+          <div class="part"><p class="l">${t('span', 'terms.networkFee')}</p><p class="part-n" translate="no">0.0913566</p><p class="part-how" translate="no">0.8226988 XLM × 0.1110449 USD</p></div>
+          <b class="arith-op">+</b>
+          <div class="part"><p class="l">${t('span', 'terms.margin')}</p><p class="part-n" translate="no">0.0500000</p>${t('p', 'how.feeFlat', 'class="part-how"')}</div>
+          <b class="arith-op">=</b>
+          <div class="part total"><p class="l">${t('span', 'how.feeTotal')}</p><p class="part-n" translate="no">0.3190285</p></div>
+        </div>
+        ${t('p', 'how.feeNote', 'class="note"')}
+      </div>
+
+      <div class="two-up">
+        <div>
+          ${t('h3', 'how.signTitle', 'class="mid"')}
+          ${t('p', 'how.signBody')}
+          <dl class="four">
+            <div>${t('dt', 'footer.relayer', 'class="l"')}<dd class="box" title="${DEPOSIT.relayer}" translate="no">${DEPOSIT.relayer.slice(0, 4)}…${DEPOSIT.relayer.slice(-4)}</dd></div>
+            <div>${t('dt', 'message.nonce', 'class="l"')}<dd class="box" title="${DEPOSIT.nonce}" translate="no">${shortHash(DEPOSIT.nonce)}</dd></div>
+            <div>${t('dt', 'terms.fee', 'class="l"')}<dd class="box" translate="no">0.3190285 USDC</dd></div>
+            <div>${t('dt', 'terms.advance', 'class="l"')}<dd class="box" translate="no">1.6 XLM</dd></div>
+          </dl>
+          ${t('p', 'how.circle')}
+        </div>
+        <div>
+          ${t('h3', 'how.custodyTitle', 'class="mid"')}
+          ${n('p', 'how.custody', { contract: `<a data-var="contract" href="${SE}/contract/CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG" target="_blank" rel="noopener noreferrer">${t('span', 'how.contract')}${NEWTAB}</a>` })}
+        </div>
+      </div>
+    </section>
+
+    <section class="section limits" aria-labelledby="limits-title">
+      ${t('h2', 'how.limitsTitle', 'id="limits-title" class="ref"')}
+      <ul class="limit-list">
+        ${['how.limit1', 'how.stood', 'how.limit3', 'how.limit4'].map((k) => t('li', k)).join('\n        ')}
+      </ul>
+    </section>
+
+    <section id="evidence" class="section" aria-labelledby="ev-title">
+      ${t('h2', 'ev.title', 'id="ev-title" class="ref"')}
+      ${t('p', 'ev.lede')}
+      ${t('h3', 'ev.landingsTitle', 'class="mid"')}
+      ${tableWrap('ev.landingsTitle', `<table class="list deposits" role="table">
+          ${colHeads(['ev.colWhat', 'ev.colBurn', 'ev.colLanding', 'ev.colLedger', 'ev.colArrived', 'ev.colFee'], ['ev.colArrived', 'ev.colFee'])}
+          <tbody role="rowgroup">
+            ${deposit('ev.l5What', '0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806', DEPOSIT.arrived, '6382399', '5.0000000', '0.3190285')}
+            ${deposit('ev.l1What', '0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509', '51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6', '6335189', '1.0000000', '0.0500000')}
+            ${deposit('ev.l2What', '0x1bfe232a9795e818dbd26d472e1cb83eab946657ed492a70f5d9e9238e14e235', 'ec46200d6793a398dee7769ebf932aee6537596dc992c88788af09879fb07e93', '6335498', '1.0000000', '0.0500000')}
+            ${deposit('ev.l3What', '0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc', '69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747', '6335841', '1.0000000', '0.0500000')}
+            ${deposit('ev.l4What', '0xd756565026a7da00ed3b2de38bc0dbbd79f7c78a7a9e467604599e52dc81fb40', '8e372552b5c156d692dfc35db9cad36d36bc27a03c95e7d33884f1e5d5a5322f', '6337031', '1.9997400', '0.2538056')}
+          </tbody>
+        </table>`)}
+      ${t('p', 'ev.landingsNote', 'class="note"')}
+
+      <div class="folds">
+      <details class="fold">
+        <summary>${t('h3', 'ev.refusalsTitle')}</summary>
+        ${tableWrap('ev.refusalsTitle', `<table class="list refusals" role="table">
+            ${colHeads(['ev.colStep', 'ev.colTx', 'ev.colBy', 'ev.colShows'])}
+            <tbody role="rowgroup">
+              ${refusal('B0', ['45eb6f0cb19c4f80c27222a1c401021c23a3bcddc2257b29f62d57543ad5ef82', 'b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375'])}
+              ${refusal('R1', ['08e25c8912d329d0a66c8376d97d3bd8f75344b76edeeec69625030095a48681', '4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a'])}
+              ${refusal('R2', ['7d780578c806db9ebe1ac1266a2ab1965fb9681235159b92377faee9d3b27a3e'])}
+              ${refusal('R3', ['edad81b89a6fae180555d7dbfd84443955a268fafc01dbc1714b692052300773'])}
+              ${refusal('R4', ['a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123'])}
+              ${refusal('R5', ['1936934da25f5a6f0587fb9b7d77d553a9318469b5b93ca25f2180150cd8cb5c'])}
+              ${refusal('R6', ['470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d'])}
+              ${refusal('R7', ['381574d7c1186567bb066a3dabc2a5758eb20b00a1f334491aeed5818ef0ff00'])}
+              ${refusal('R8', ['40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c'])}
+            </tbody>
+          </table>`)}
+        ${t('p', 'ev.refusalsNote', 'class="note"')}
+      </details>
+
+      <details class="fold">
+        <summary>${t('h3', 'ev.rehearsalTitle')}</summary>
+        <ul class="rehearsals">
+          <li>${tx('6a836081cd7206040d6d9ce7007c4d84f096c1b1aac7fe763854ae3379dc7f8c')} ${t('span', 'ev.reh1')}</li>
+          <li>${tx('b46a9d6399214958a61faaadb01bb5935d87cddff92d96a2def3b460ab59dbd6')} ${t('span', 'ev.reh2')}</li>
+        </ul>
+      </details>
+
+      <details class="fold">
+        <summary>${t('h3', 'ev.contractsTitle')}</summary>
+        ${tableWrap('ev.contractsTitle', `<table class="list contracts" role="table">
+            ${colHeads(['ev.colItem', 'ev.colId'])}
+            <tbody role="rowgroup">
+              ${contractRow('ev.cCircle', idLink('contract', 'CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG'), true)}
+              ${contractRow('ev.cRehearsal', idLink('contract', 'CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62'), true)}
+              ${contractRow('ev.cWasm', plainId('1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33'))}
+              ${contractRow('ev.cUsdc', idLink('contract', 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'))}
+              ${contractRow('ev.cForwarder', idLink('contract', 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ'))}
+              ${contractRow('ev.cTestusd', idLink('contract', 'CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB'))}
+              ${contractRow('ev.cMock', idLink('contract', 'CB6HFE77QQ36IMNQHW4QVXTX4FPRG3KQJJA7Z32NTRQY5VFAI2SZMYKV'))}
+              ${contractRow('ev.cRelayerCircle', idLink('account', 'GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV'))}
+              ${contractRow('ev.cRelayerRehearsal', idLink('account', 'GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY'))}
+            </tbody>
+          </table>`)}
+        ${t('p', 'ev.wasmNote', 'class="note"')}
+      </details>
+
+      <details class="fold">
+        <summary>${t('h3', 'ev.decodeTitle')}</summary>
+        ${t('p', 'ev.decode')}
+        <div class="code-block"><pre translate="no" tabindex="0"><code>node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org &lt;hash&gt;</code></pre>${copyBtn('node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org ')}</div>
+        ${t('p', 'ev.decodeAfter', 'class="note"')}
+      </details>
+      </div>
+    </section>
+
+    <section id="run" class="section split run" aria-labelledby="run-title">
+      <div class="run-say">
+        ${t('h2', 'run.title', 'id="run-title" class="ref"')}
+        ${t('p', 'run.lede')}
+        ${n('p', 'run.verify', { cmd: '<code data-var="cmd" translate="no">npm run verify</code>' }, 'class="note"')}
+        ${t('p', 'run.pending', 'class="note" data-publish="pending"')}
+        <!-- set at publish --><p class="link-row" data-publish="ready" hidden>${ext('REPO_URL/tree/main/examples/wallet-first-receipt', 'run.guide', 'data-publish="ready" hidden')} ${ext('REPO_URL/blob/main/packages/sdk/README.md', 'run.sdk', 'data-publish="ready" hidden')}</p>
+      </div>
+      <div class="code-block" data-publish="pending"><pre translate="no" tabindex="0"><code>npm ci
+npm run demo</code></pre>${copyBtn('npm ci\nnpm run demo')}</div>
+      <!-- set at publish --><div class="code-block" data-publish="ready" hidden><pre translate="no" tabindex="0"><code>git clone REPO_URL
+cd REPO_NAME
+npm ci
+npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnpm run demo')}</div>
+    </section>
+
+    <div class="section">
+      <div class="folds">
+        <section id="glossary" aria-labelledby="gl-title">
+          <details class="fold" data-fold="glossary">
+            <summary>${t('h2', 'gl.title', 'id="gl-title"')}</summary>
+            <dl class="glossary">
+              ${TERMS.map((term) => `<div class="gl-item" id="g-${term}">${t('dt', `gl.${term}`)}${n('dd', `gl.${term}.def`, {})}</div>`).join('\n            ')}
+            </dl>
+          </details>
+        </section>
+        <section id="deployment" aria-labelledby="dep-title">
+          <details class="fold" data-fold="deployment">
+            <summary>${t('h2', 'dep.title', 'id="dep-title"')}</summary>
+            ${t('p', 'dep.lede')}
+            <div id="footer" class="deployment">${t('p', 'dep.loading', 'class="hint"')}</div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    ${WORDMARK}
+    ${t('p', 'foot.name')}
+    <p class="footer-links">
+      <!-- set at publish --><a data-publish="ready" hidden href="REPO_URL" target="_blank" rel="noopener noreferrer"><span translate="no">GitHub</span>${NEWTAB}</a>
+      ${t('span', 'foot.license')}
+      ${n('span', 'foot.by', { author: '<a data-var="author" href="https://github.com/tedinroc" target="_blank" rel="noopener noreferrer" translate="no">Ted Chen (tedinroc)</a>' })}
+    </p>
+  </footer>
+
+  <dialog id="review-dialog" class="dialog" aria-labelledby="review-title" aria-describedby="review-hint">
+    ${t('h2', 'review.title', 'id="review-title" class="dialog-title" tabindex="-1"')}
+    ${t('p', 'step2.disclosure', 'class="disclosure" data-disclosure hidden')}
+    ${t('p', 'requote.title.down', 'class="strong" id="review-lower" hidden')}
+    <div id="review-summary"></div>
+    ${t('p', 'tl.exposed.detail', 'class="warning" id="review-exposed" hidden')}
+    <details class="more">
+      ${t('summary', 'review.all')}
+      <div id="review-detail"></div>
+    </details>
+    <div class="dialog-stub">
+      ${n('p', 'review.hint', { sec: '<span data-var="sec" id="review-sec" translate="no">60</span>' }, 'class="hint" id="review-hint"')}
+      <div class="dialog-actions">
+        ${t('button', 'review.approve', 'id="review-approve" type="button" class="btn btn-primary"')}
+        ${t('button', 'requote.stop', 'id="review-stop" type="button" class="btn btn-secondary"')}
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="requote-dialog" class="dialog" aria-labelledby="requote-title">
+    <h2 id="requote-title" class="dialog-title" tabindex="-1"></h2>
+    ${t('p', 'step2.disclosure', 'class="disclosure" data-disclosure hidden')}
+    <div id="requote-body" class="dialog-body"></div>
+    <div class="dialog-stub">
+      ${t('p', 'dialog.plain', 'class="hint"')}
+      <div id="requote-actions" class="dialog-actions"></div>
+    </div>
+  </dialog>
+
+  <dialog id="newkey-dialog" class="dialog" aria-labelledby="newkey-title">
+    ${t('h2', 'newkey.title', 'id="newkey-title" class="dialog-title"')}
+    ${t('p', 'newkey.text', 'id="newkey-text"')}
+    <div class="dialog-stub">
+      <div class="dialog-actions">
+        ${t('button', 'newkey.keep', 'type="button" class="btn btn-primary" id="newkey-keep" autofocus')}
+        ${t('button', 'newkey.make', 'type="button" class="btn btn-secondary" id="newkey-make"')}
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button id="toast-close" type="button" class="btn btn-ghost">${t('span', 'toast.close')}</button></div>
+  <p id="i18n-live" class="vh" aria-live="polite"></p>
+`;
+
+  // one popover for each word a sentence above links
+  const popovers = TERMS.filter((term) => linked.has(term)).map(
+    (term) => `<div id="tip-${term}" class="tip" popover>${t('p', `gl.${term}`, 'class="tip-term"')}${n('p', `gl.${term}.def`, {}, 'class="tip-def"')}<p class="tip-more"><a href="#g-${term}" data-close-tip>${t('span', 'gl.more')}</a><button type="button" class="btn btn-ghost" popovertarget="tip-${term}" popovertargetaction="hide">${t('span', 'toast.close')}</button></p></div>`,
   ).join('\n  ');
-  const glossary = TERMS.map((term) => `<div class="gl-item" id="g-${term}">${t('dt', `gl.${term}`)}${n('dd', `gl.${term}.def`, {})}</div>`).join('\n          ');
 
+  const font = (file) => `<link rel="preload" href="/${file}.woff2" as="font" type="font/woff2" crossorigin>`;
   return `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="app.documentTitle">${esc(T('app.documentTitle'))}</title>
-  <meta name="description" content="${esc(T('hero.title'))}" data-i18n-attr="content=hero.title">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0B111A" media="(prefers-color-scheme: dark)">
+  <meta name="description" ${a({ content: 'meta.description' })}>
+  <meta name="color-scheme" content="only light">
+  <meta name="theme-color" content="#F98E58">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Grubstake · Stellar testnet">
-  <meta property="og:description" content="${esc(T('hero.title'))}">
+  <meta property="og:title" content="${esc(`${T('hero.title1')} ${T('hero.title2')}`)}">
+  <meta property="og:description" content="${esc(T('meta.description'))}">
   <!-- set at publish --><meta property="og:url" content="LIVE_URL/">
   <!-- set at publish --><meta property="og:image" content="LIVE_URL/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Grubstake: USDC over Circle CCTP, landed in a Stellar address with no account, in one transaction. Stellar testnet.">
+  <meta property="og:image:alt" content="An orange payment slip headed ${esc(`${T('hero.title1')} ${T('hero.title2')}`)}. Arrived 5.0000000 USDC, minus 0.3190285 paid back to the relayer, equals 4.6809715 kept.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  ${['barlow-condensed-800', 'ibm-plex-sans-latin', 'ibm-plex-mono-600'].map(font).join('\n  ')}
   <link rel="stylesheet" href="/style.css">
-  <script src="/theme.js"></script>
+  <script src="/lang-hold.js"></script>
   <script defer src="/vendor/stellar-sdk.min.js"></script>
   <script defer src="/vendor/varial-sdk.min.js"></script>
   <link rel="modulepreload" href="/i18n.mjs">
@@ -147,579 +732,7 @@ export function render(EN) {
   <script type="module" src="/chrome.mjs"></script>
   <script type="module" src="/app.js"></script>
 </head>
-<body>
-  ${t('a', 'a11y.skip', 'class="skip-link" href="#try"')}
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="#top" ${a({ 'aria-label': 'a11y.home' })}>${MARK}<span class="brand-name" translate="no">Grubstake</span></a>
-      ${t('span', 'app.network', 'class="pill pill-net"')}
-      <nav class="site-nav" ${a({ 'aria-label': 'nav.label' })}>
-        <ul>
-          ${[['try', 'try'], ['how', 'how'], ['evidence', 'evidence'], ['run', 'run']].map(([k, id]) => `<li><a href="#${id}">${t('span', `nav.${k}`, 'class="nav-long"')}${t('span', `nav.short.${k}`, 'class="nav-short"')}</a></li>`).join('\n          ')}
-        </ul>
-      </nav>
-      <div class="header-tools">
-        <label class="lang-pick">${ICON.globe}${t('span', 'lang.label', 'class="vh"')}<select id="lang-select" autocomplete="off">
-          <option value="en" lang="en" data-short="EN">English</option>
-          <option value="zh-TW" lang="zh-Hant-TW" data-short="繁中">繁體中文</option>
-          <option value="zh-CN" lang="zh-Hans-CN" data-short="简中">简体中文</option>
-          <option value="es" lang="es" data-short="ES">Español</option>
-          <option value="pt-BR" lang="pt-BR" data-short="PT">Português</option>
-        </select></label>
-        <button id="theme-toggle" class="icon-btn" type="button" data-mode="system" aria-label="${esc(EN['theme.label'].replace('{mode}', EN['theme.system']))}">${ICON.system}${ICON.sun}${ICON.moon}</button>
-        <!-- set at publish --><a class="icon-btn source-icon" data-publish="ready" hidden href="REPO_URL" target="_blank" rel="noopener noreferrer" ${a({ title: 'nav.source' })}>${ICON.code}${t('span', 'nav.source', 'class="vh"')}</a>
-      </div>
-    </div>
-  </header>
-
-  <main id="main">
-    <div class="banners container" id="banners">
-      <noscript>${t('p', 'banner.noscript', 'class="banner banner-warn"')}</noscript>
-      <p id="pin-note" class="banner banner-info" role="note" hidden></p>
-      <p id="page-alert" class="banner banner-danger" role="alert" hidden></p>
-    </div>
-
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          ${t('p', 'hero.overline', 'class="overline"')}
-          ${t('h1', 'hero.title', 'id="hero-title"')}
-          ${t('p', 'hero.plain', 'class="hero-plain"')}
-          ${t('p', 'hero.lede', 'class="lede"')}
-          <div class="hero-cta">
-            <a id="hero-try" class="btn btn-primary btn-lg" href="#try">${t('span', 'hero.try')}${ICON.arrow}</a>
-            ${t('a', 'nav.evidence', 'class="btn btn-secondary btn-lg" href="#evidence"')}
-            <!-- set at publish -->${ext('REPO_URL/blob/main/packages/sdk/README.md', 'hero.wallets', 'class="text-link" data-publish="ready" hidden')}
-          </div>
-          <ul class="hero-points">
-            <li>${ICON.check}${t('span', 'hero.point1')}</li>
-            <li>${ICON.check}${t('span', 'hero.point2')}</li>
-            <li>${ICON.check}${t('span', 'hero.point3')}</li>
-          </ul>
-        </div>
-        <figure class="hero-card">
-          <figcaption>${t('span', 'hero.cardTitle', 'class="hero-card-title"')}${t('span', 'hero.allOrNothing', 'class="hero-card-tag"')}</figcaption>
-          <ol class="mini-flow">
-            ${[1, 2, 3, 4, 5].map((i) => `<li><span class="mini-num" aria-hidden="true">${i}</span>${t('span', `how.short${i}`)}</li>`).join('\n            ')}
-          </ol>
-        </figure>
-      </div>
-    </section>
-
-    <section class="why" aria-labelledby="why-title">
-      <div class="container">
-        ${t('h2', 'why.title', 'id="why-title" class="section-title"')}
-        <div class="stat-grid">
-          <div class="stat"><p class="stat-num" translate="no">2264<span class="stat-of"> / 12 469</span></p>${t('p', 'why.stat1', 'class="stat-text"')}</div>
-          <div class="stat"><p class="stat-num" translate="no">46<span class="stat-of"> / 139</span></p>${t('p', 'why.stat2', 'class="stat-text"')}</div>
-          <div class="stat stat-b0"><p class="stat-head">${t('span', 'why.b0Head')} <span class="tag tag-muted" translate="no">B0</span></p>${n('p', 'why.b0', { link: `<a data-var="link" href="${SE}/tx/b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375" target="_blank" rel="noopener noreferrer">${t('span', 'why.b0Link')} ${NEWTAB}${ICON.ext}</a>` }, 'class="stat-text"')}</div>
-        </div>
-        <div class="why-notes">
-          ${t('p', 'why.note')}
-          ${n('p', 'why.example', { page: `<a data-var="page" href="https://support.metamask.com/configure/networks/stellar/" target="_blank" rel="noopener noreferrer">${t('span', 'why.examplePage')} ${NEWTAB}${ICON.ext}</a>` })}
-          <p class="source-link">${t('span', 'why.sourcePending', 'data-publish="pending"')}<!-- set at publish -->${ext('REPO_URL/blob/main/docs/market/README.md', 'why.source', 'data-publish="ready" hidden')}</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="try" class="try" tabindex="-1" aria-labelledby="try-title">
-      <div class="container">
-        <header class="section-head">
-          ${t('h2', 'try.title', 'id="try-title" class="section-title"')}
-          ${t('p', 'try.lede', 'class="section-lede mode-only" data-only="rehearsal"')}
-          <p class="section-lede mode-only" data-only="circle" hidden>${t('span', 'try.ledeCircle')} ${t('a', 'try.toStep2', 'href="#step-2"')}</p>
-          ${t('p', 'app.testnetNotice', 'class="notice"')}
-        </header>
-        <div class="tabs" role="tablist" ${a({ 'aria-label': 'try.tabs' })}>
-          <button role="tab" type="button" id="tab-rehearsal" class="tab" data-mode="rehearsal" aria-controls="try-panel" aria-selected="true">${ICON.flask}${t('span', 'try.tab.rehearsal')}</button>
-          <button role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1">${ICON.shield}${t('span', 'try.tab.circle')} ${t('span', 'try.tab.oneClick', 'id="tab-one-click" class="tag tag-ok" hidden')}</button>
-        </div>
-        <div id="try-panel" class="try-layout" role="tabpanel" aria-labelledby="tab-rehearsal" data-mode="rehearsal">
-          <div class="try-main">
-            <ol class="stepper" ${a({ 'aria-label': 'steps.label' })}>${STEPS}</ol>
-            <p id="status" class="status" role="status" aria-live="polite" tabindex="-1"></p>
-
-            <article id="step-1" class="step-card" data-step="1" aria-labelledby="step-1-title">
-              ${stepHead(1, 'recipient.heading')}
-              ${t('p', 'guide.step1', 'id="step1-intro" class="step-intro"')}
-              <div class="field">
-                ${t('span', 'recipient.pubkeyLabel', 'class="field-label" id="pubkey-label"')}
-                <div class="keyrow">
-                  <code id="pubkey" class="key mono" translate="no" aria-labelledby="pubkey-label">…</code>
-                  <button id="copy-key" class="btn btn-secondary btn-sm" type="button" ${a({ 'aria-label': 'a11y.copyAddress' })}>${ICON.copy}${t('span', 'recipient.copy', 'class="btn-label"')}</button>
-                </div>
-                ${t('p', 'recipient.hint', 'id="recipient-hint" class="hint"')}
-              </div>
-              <div class="status-row">
-                <span id="badge" class="badge wait">${esc(T('account.checking'))}</span>
-                <button id="refresh" class="btn btn-ghost btn-sm" type="button">${ICON.refresh}${t('span', 'account.refresh')}</button>
-                <a id="account-link" class="ext-link" href="${SE}" target="_blank" rel="noopener noreferrer">${t('span', 'account.explorer')} ${NEWTAB}${ICON.ext}</a>
-              </div>
-              <dl id="account-facts" class="facts"></dl>
-              ${n('p', 'step1.callout', {}, 'id="step1-callout" class="callout callout-info" hidden')}
-              <div id="wallet-note" class="wallet-note" role="status" hidden></div>
-              <div class="step-foot">
-                <div class="btn-row">
-                  <button id="new-key" class="btn btn-ghost btn-sm" type="button" ${a({ title: 'recipient.newKeyHint' })}>${ICON.plus}${t('span', 'recipient.newKey')}</button>
-                  <button id="use-wallet" class="btn btn-ghost btn-sm" type="button" hidden>${ICON.wallet}${t('span', 'wallet.use')}</button>
-                </div>
-                ${chips('address', 'account', 'horizon404')}
-              </div>
-            </article>
-
-            <article id="step-2" class="step-card" data-step="2" aria-labelledby="step-2-title">
-              ${stepHead(2, 'step.name.2')}
-              <div class="mode-only" data-only="rehearsal">
-                <p class="tag tag-warn">${ICON.flask}${t('span', 'step2.disclosure')}</p>
-                ${t('p', 'step2.body', 'class="step-intro"')}
-                <div class="field">
-                  ${t('label', 'rehearsal.amountLabel', 'for="rehearsal-amount" class="field-label"')}
-                  <div class="input-group">
-                    <input id="rehearsal-amount" type="text" inputmode="decimal" value="100" spellcheck="false" autocomplete="off" aria-describedby="amount-error amount-range amount-default amount-hint">
-                    <span class="input-suffix" translate="no">TESTUSD</span>
-                  </div>
-                  <p id="amount-error" class="field-error" hidden></p>
-                  <p id="amount-range" class="hint"><span id="amount-range-text"></span>${t('span', 'rehearsal.decimalHint')}</p>
-                  <p id="amount-default" class="hint" hidden></p>
-                  ${t('p', 'rehearsal.amountHint', 'id="amount-hint" class="hint"')}
-                </div>
-                <div class="step-actions">
-                  ${t('button', 'rehearsal.send', 'id="send-rehearsal" class="btn btn-primary" type="button"')}
-                  <p id="amount-echo" class="hint" aria-live="polite" hidden></p>
-                </div>
-              </div>
-              <div class="mode-only" data-only="circle" hidden>
-                <section id="practice" class="practice" aria-labelledby="practice-title" hidden>
-                  ${t('h4', 'practice.title', 'id="practice-title" class="practice-title" tabindex="-1"')}
-                  ${t('p', 'practice.text')}
-                  <div id="practice-ask" class="step-actions">
-                    ${t('button', 'practice.send', 'id="practice-send" class="btn btn-primary btn-wrap" type="button" aria-describedby="practice-note" disabled')}
-                    <p id="practice-note" class="hint"></p>
-                  </div>
-                  <ol id="practice-steps" class="practice-steps" tabindex="-1" aria-labelledby="practice-title" hidden>
-                    ${PRACTICE_LINES}
-                  </ol>
-                  <p id="practice-keep" class="hint" hidden></p>
-                  <p id="practice-live" class="vh" aria-live="polite"></p>
-                  <div id="practice-alert" class="alert-panel" role="alert" hidden></div>
-                </section>
-                <div class="receipt recorded" id="recorded-landing">
-                  ${t('h4', 'circle.recTitle', 'class="sub-title"')}
-                  ${t('p', 'circle.recNote', 'class="hint"')}
-                  <div class="receipt-sum">
-                    <div class="sum-row">${t('span', 'result.arrived', 'class="sum-label"')}<span class="sum-value" translate="no">5.00 USDC</span></div>
-                    <div class="sum-row fee">${t('span', 'terms.fee', 'class="sum-label"')}<span class="sum-value" translate="no">0.3190285 USDC</span></div>
-                    <dl class="sum-parts">
-                      <div>${n('dt', 'receipt.part.xlm', { xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' })}<dd translate="no">0.1776719 USDC</dd></div>
-                      <div>${t('dt', 'terms.networkFee')}<dd translate="no">0.0913566 USDC</dd></div>
-                      <div>${t('dt', 'terms.margin')}<dd translate="no">0.05 USDC</dd></div>
-                    </dl>
-                    <div class="sum-row keep">${t('span', 'terms.keep', 'class="sum-label"')}${n('span', 'terms.keep.withXlm', { net: '<span data-var="net" translate="no">4.6809715 USDC</span>', xlm: '<span data-var="xlm" translate="no">1.6 XLM</span>' }, 'class="sum-value"')}</div>
-                  </div>
-                  <p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6')}</p>
-                  <p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806')}</p>
-                </div>
-                <details id="manual-steps" class="fold manual" open>
-                ${t('summary', 'practice.yourself', 'hidden')}
-                <p class="callout callout-info">${t('span', 'circle.keepOpen', 'id="keep-open"')}</p>
-                ${t('h4', 'circle.needTitle', 'class="sub-title"')}
-                <ul class="checklist">
-                  ${[1, 2, 3, 5, 4].map((i) => `<li><span class="bullet" aria-hidden="true"></span>${t('span', `circle.need${i}`)}</li>`).join('\n                  ')}
-                </ul>
-                <ol class="sub-steps">
-                  <li>
-                    ${t('p', 'circle.a')}
-                    <p class="link-row">${ext('https://faucet.circle.com', 'circle.faucetCircle', 'class="ext-link"')}${ext('https://docs.base.org/get-started/get-funds', 'circle.faucetBase', 'class="ext-link"')}</p>
-                    ${t('p', 'circle.aNote', 'class="hint"')}
-                    <p id="circle-minimum" class="hint" hidden></p>
-                  </li>
-                  <li>
-                    ${n('p', 'circle.b', { fn: '<code data-var="fn" translate="no">depositForBurnWithHook</code>' })}
-                    <div class="table-wrap" tabindex="0" role="region" ${a({ 'aria-label': 'circle.colParam' })}>
-                      <table role="table" class="kv burn-table">
-                        <thead role="rowgroup"><tr role="row">${t('th', 'circle.colParam', 'scope="col" role="columnheader"')}${t('th', 'circle.colValue', 'scope="col" role="columnheader"')}</tr></thead>
-                        <tbody role="rowgroup">
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">approve</th><td role="cell"><span class="kv-note" data-i18n="circle.vToken">${esc(T('circle.vToken'))}</span> ${plainId('0x036CbD53842c5426634e7929541eC2318f3dCF7e')}<br><span class="kv-note" data-i18n="circle.vSpender">${esc(T('circle.vSpender'))}</span> ${plainId('0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">amount</th><td role="cell">${t('span', 'circle.vAmount', 'class="kv-note"')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">destinationDomain</th><td role="cell"><code translate="no">27</code> ${t('span', 'circle.vStellar', 'class="kv-note"')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">mintRecipient</th><td role="cell">${t('span', 'circle.vForwarder', 'class="kv-note"')} <span class="hash"><code id="burn-forwarder" translate="no" title="0x3de86ac50b47eaf2840fe23e48179551660fd1072fba6f445d4a6bd7af4ab93e">0x3de86ac5…af4ab93e</code><button type="button" class="copy-icon" id="copy-forwarder" data-copy="0x3de86ac50b47eaf2840fe23e48179551660fd1072fba6f445d4a6bd7af4ab93e" ${a({ 'aria-label': 'a11y.copyValue', title: 'a11y.copyValue' })}>${ICON.copy}${ICON.copied}</button></span></td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">burnToken</th><td role="cell">${plainId('0x036CbD53842c5426634e7929541eC2318f3dCF7e')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">destinationCaller</th><td role="cell">${t('span', 'circle.vSame', 'class="kv-note"')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">maxFee</th><td role="cell"><code translate="no">0</code> ${t('span', 'circle.vStandard', 'class="kv-note"')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">minFinalityThreshold</th><td role="cell"><code translate="no">2000</code> ${t('span', 'circle.vStandard', 'class="kv-note"')}</td></tr>
-                          <tr role="row"><th scope="row" role="rowheader" translate="no">hookData</th><td role="cell">${t('span', 'circle.vHook', 'class="kv-note"')}</td></tr>
-                        </tbody>
-                      </table>
-                    </div>
-                    ${n('p', 'circle.fast', { api: `<a data-var="api" href="https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/6/27" target="_blank" rel="noopener noreferrer" translate="no">/v2/burn/USDC/fees/6/27 ${NEWTAB}${ICON.ext}</a>` }, 'class="hint"')}
-                    ${n('p', 'circle.verify', { domains: `<a data-var="domains" href="https://developers.circle.com/crosschain-transfers/supported-blockchains" target="_blank" rel="noopener noreferrer">${t('span', 'circle.docsDomains')} ${NEWTAB}${ICON.ext}</a>`, contracts: `<a data-var="contracts" href="https://developers.circle.com/cctp/references/contract-addresses" target="_blank" rel="noopener noreferrer">${t('span', 'circle.docsContracts')} ${NEWTAB}${ICON.ext}</a>` }, 'class="hint"')}
-                    <div class="field">
-                      ${t('span', 'circle.hookLabel', 'class="field-label" id="hook-label"')}
-                      <div class="keyrow">
-                        <code id="hookdata" class="key mono wrap" translate="no" aria-labelledby="hook-label"></code>
-                        <button id="copy-hook" class="btn btn-secondary btn-sm" type="button" ${a({ 'aria-label': 'a11y.copyHook' })}>${ICON.copy}${t('span', 'circle.copyHook', 'class="btn-label"')}</button>
-                      </div>
-                      ${t('p', 'circle.hookLayout', 'class="hint"')}
-                    </div>
-                    ${t('p', 'circle.warning', 'class="callout callout-danger"')}
-                  </li>
-                  <li>
-                    ${t('p', 'circle.c')}
-                    <div class="field">
-                      ${t('label', 'circle.hashLabel', 'for="burn-hash" class="field-label"')}
-                      <div class="input-group input-group-action">
-                        <input id="burn-hash" type="text" spellcheck="false" autocomplete="off" placeholder="0x…" aria-describedby="burn-hash-hint">
-                        <a id="iris-link" class="btn btn-secondary" target="_blank" rel="noopener noreferrer" aria-disabled="true">${t('span', 'circle.openIris')} ${NEWTAB}${ICON.ext}</a>
-                      </div>
-                      ${t('p', 'circle.irisHint', 'id="burn-hash-hint" class="hint"')}
-                    </div>
-                  </li>
-                  <li>
-                    ${t('p', 'circle.d')}
-                    <div class="field">
-                      ${t('label', 'circle.messageLabel', 'for="circle-message" class="field-label"')}
-                      <textarea id="circle-message" rows="3" spellcheck="false" autocomplete="off" translate="no"></textarea>
-                    </div>
-                    <div class="field">
-                      ${t('label', 'circle.attestationLabel', 'for="circle-attestation" class="field-label"')}
-                      <textarea id="circle-attestation" rows="2" spellcheck="false" autocomplete="off" translate="no"></textarea>
-                    </div>
-                    <details class="more">
-                      ${t('summary', 'circle.pasteAll')}
-                      <div class="field">
-                        ${t('label', 'circle.pasteAllLabel', 'for="iris-json" class="field-label"')}
-                        <textarea id="iris-json" rows="3" spellcheck="false" autocomplete="off" translate="no"></textarea>
-                        <p id="iris-json-note" class="hint" role="status"></p>
-                      </div>
-                    </details>
-                  </li>
-                </ol>
-                </details>
-              </div>
-              <div id="message-box" class="message" hidden></div>
-              <div class="mode-only" data-only="rehearsal">${chips('rehearsal', 'testnet', 'cctp')}</div>
-              <div class="mode-only" data-only="circle" hidden>${chips('cctp', 'attestation', 'forwarder', 'hook', 'nonce')}</div>
-            </article>
-
-            <article id="step-3" class="step-card" data-step="3" aria-labelledby="step-3-title">
-              ${stepHead(3, 'step3.title')}
-              ${t('p', 'step3.body', 'class="step-intro"')}
-              <ol class="flow-chips" ${a({ 'aria-label': 'activity.preview' })}>
-                ${[1, 2, 3, 4, 5].map((i) => `<li><span class="mini-num" aria-hidden="true">${i}</span>${i === 4 ? `${t('span', 'how.short4.rehearsal', 'class="mode-only" data-only="rehearsal"')}${t('span', 'how.short4.circle', 'class="mode-only" data-only="circle" hidden')}` : t('span', `how.short${i}`, i === 1 ? 'id="chip-account"' : '')}</li>`).join('\n                ')}
-              </ol>
-              <p class="hint with-icon">${ICON.shield}${t('span', 'step3.checks')}</p>
-              <div class="mode-only" data-only="circle" hidden>${n('p', 'step3.circle', {}, 'class="hint"')}</div>
-              <div class="land-row">
-                <button id="land" class="btn btn-primary btn-lg mode-only" data-only="rehearsal" type="button" disabled aria-describedby="land-hint">${t('span', 'land.button')}${ICON.arrow}</button>
-                <button id="circle-land" class="btn btn-primary btn-lg mode-only" data-only="circle" type="button" aria-describedby="land-hint" hidden>${t('span', 'circle.land')}${ICON.arrow}</button>
-                ${n('p', 'land.hintFirst', {}, 'id="land-hint" class="hint"')}
-              </div>
-              ${['rehearsal', 'circle'].map((mode) => {
-                const asset = mode === 'circle' ? 'USDC' : 'TESTUSD';
-                const field = (id, key) => `<div class="field">
-                    ${t('label', key, `for="${mode}-${id}" class="field-label"`)}
-                    <div class="input-group">
-                      <input id="${mode}-${id}" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="${mode}-limit-hint">
-                      <span class="input-suffix" translate="no">${asset}</span>
-                    </div>
-                  </div>`;
-                const preview = `
-                <label class="review-option"><input type="checkbox" id="preview-quote">${t('span', 'limits.preview')}</label>`;
-                return `<details class="mode-only fold receipt-limits" data-only="${mode}" id="${mode}-limits"${mode === 'circle' ? ' hidden' : ''}>
-                ${t('summary', mode === 'circle' ? 'limits.titleCircle' : 'limits.title')}
-                <div class="receipt-fields">
-                  ${field('min-net', 'limits.minimum')}
-                  ${field('max-fee', 'limits.maximum')}
-                </div>
-                ${t('p', 'limits.hint', `class="hint" id="${mode}-limit-hint"`)}${mode === 'rehearsal' ? preview : ''}
-              </details>`;
-              }).join('\n              ')}
-              <p id="limit-note" class="hint small"></p>
-              <section id="progress" class="progress" tabindex="-1" aria-labelledby="phases-title" hidden>
-                ${t('h4', 'phases.label', 'id="phases-title" class="sub-title"')}
-                <ol id="phases" class="phases">${PHASES}</ol>
-                <p id="progress-why" class="progress-why" hidden></p>
-                <p id="progress-time" class="hint progress-time" hidden></p>
-                <p id="progress-live" class="vh" aria-live="polite"></p>
-              </section>
-              <div id="alert" class="alert-panel" role="alert" hidden></div>
-              <section id="checks" class="checks" aria-labelledby="checks-title" hidden>
-                ${t('h4', 'checks.title', 'id="checks-title" class="sub-title"')}
-                <ul id="checks-list" class="checks-list"></ul>
-                <details class="more">${t('summary', 'checks.why')}${t('p', 'checks.whyText', 'class="hint"')}</details>
-              </section>
-              <section id="receipt" class="receipt" aria-labelledby="receipt-title" hidden>
-                ${t('h4', 'receipt.title', 'id="receipt-title" class="sub-title"')}
-                <div id="receipt-body"></div>
-              </section>
-              ${chips('trustline', 'reserve', 'relayer', 'fee', 'networkFee', 'entry', 'landing')}
-            </article>
-
-            <article id="step-4" class="step-card" data-step="4" aria-labelledby="step-4-title">
-              ${stepHead(4, 'step4.title')}
-              ${t('p', 'step4.empty', 'id="result-empty" class="hint"')}
-              <div id="result" class="result" tabindex="-1" hidden></div>
-              ${chips('explorer')}
-            </article>
-          </div>
-
-          <section class="try-side" aria-labelledby="activity-title">
-            <div class="activity">
-              ${t('h3', 'activity.heading', 'id="activity-title" class="activity-title"')}
-              ${t('p', 'activity.lede', 'class="hint"')}
-              <ol id="timeline" class="timeline">
-                ${n('li', 'timeline.empty', {}, 'class="empty"')}
-              </ol>
-            </div>
-          </section>
-        </div>
-      </div>
-    </section>
-
-    <section id="how" class="section" aria-labelledby="how-title">
-      <div class="container">
-        <header class="section-head">
-          ${t('h2', 'how.title', 'id="how-title" class="section-title"')}
-          ${t('p', 'how.lede', 'class="section-lede"')}
-        </header>
-        <div class="how-parts card">
-          ${t('h3', 'how.partsTitle', 'class="card-title"')}
-          <ol class="parts">
-            ${t('li', 'how.part1')}
-            ${t('li', 'how.part2')}
-            ${t('li', 'how.part3')}
-            ${n('li', 'how.part4', { fn: '<code data-var="fn" translate="no">mint_and_forward</code>' })}
-            ${t('li', 'how.part5')}
-          </ol>
-          ${t('p', 'how.allOrNothing', 'class="callout callout-info"')}
-        </div>
-
-        ${t('h3', 'how.safeTitle', 'class="block-title"')}
-        <ul class="safe-grid">
-          <li class="safe-card">${ICON.shield}${t('h4', 'how.safe1Title')}${t('p', 'how.safe1')}<p class="safe-links">${tx('4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a')} ${tx('40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c')}</p>${t('p', 'how.safe1Link', 'class="safe-caption"')}</li>
-          <li class="safe-card">${ICON.shield}${t('h4', 'how.safe2Title')}${t('p', 'how.safe2')}<p class="safe-links">${tx('470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d')}</p>${t('p', 'how.safe2Link', 'class="safe-caption"')}</li>
-          <li class="safe-card">${ICON.shield}${t('h4', 'how.safe3Title')}${t('p', 'how.safe3')}<p class="safe-links">${idLink('contract', 'CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG')}</p>${t('p', 'how.safe34Link', 'class="safe-caption"')}</li>
-          <li class="safe-card">${ICON.shield}${t('h4', 'how.safe4Title')}${t('p', 'how.safe4')}</li>
-          <li class="safe-card">${ICON.shield}${t('h4', 'how.safe5Title')}${t('p', 'how.safe5')}<p class="safe-links">${plainId('1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33')}</p></li>
-        </ul>
-
-        ${t('h3', 'how.feeTitle', 'class="block-title"')}
-        <div class="fee-card card">
-          ${t('p', 'how.feeLede')}
-          <pre class="formula" translate="no"><code>fee = ceil(XLM advance × price) + ceil(network fee × price) + 0.05</code></pre>
-          ${t('p', 'how.feeExample')}
-          <div class="table-wrap" tabindex="0" role="region" ${a({ 'aria-label': 'how.feeTitle' })}>
-            <table role="table" class="kv receipt-table">
-              <tbody role="rowgroup">
-                <tr role="row">${t('th', 'terms.arrives', 'scope="row" role="rowheader"')}${t('td', 'how.exArrival', 'role="cell" class="amount"')}</tr>
-                <tr role="row">${t('th', 'terms.price', 'scope="row" role="rowheader"')}${t('td', 'how.exPrice', 'role="cell" class="amount"')}</tr>
-                <tr role="row">${t('th', 'terms.advance', 'scope="row" role="rowheader"')}${t('td', 'how.exAdvance', 'role="cell" class="amount"')}</tr>
-                <tr role="row">${t('th', 'terms.networkFee', 'scope="row" role="rowheader"')}${t('td', 'how.exNetwork', 'role="cell" class="amount"')}</tr>
-                <tr role="row">${t('th', 'terms.margin', 'scope="row" role="rowheader"')}${t('td', 'how.exMargin', 'role="cell" class="amount"')}</tr>
-                <tr role="row" class="total">${t('th', 'terms.fee', 'scope="row" role="rowheader"')}${t('td', 'how.exFee', 'role="cell" class="amount"')}</tr>
-                <tr role="row" class="keep">${t('th', 'terms.keep', 'scope="row" role="rowheader"')}${t('td', 'how.exKeep', 'role="cell" class="amount"')}</tr>
-              </tbody>
-            </table>
-          </div>
-          ${t('p', 'how.feeRefused', 'class="hint"')}
-          ${t('p', 'amounts.note', 'class="hint"')}
-        </div>
-
-        ${t('h3', 'how.realTitle', 'class="block-title"')}
-        <div class="real-grid">
-          <div class="real-card real">${t('p', 'how.realLabel', 'class="tag tag-ok"')}${t('p', 'how.real')}</div>
-          <div class="real-card stood">${t('p', 'how.stoodLabel', 'class="tag tag-warn"')}${t('p', 'how.stood')}</div>
-          <div class="real-card notbuilt">${t('p', 'how.notBuiltLabel', 'class="tag tag-muted"')}${t('p', 'how.notBuilt')}</div>
-        </div>
-
-        ${t('h3', 'how.limitsTitle', 'class="block-title"')}
-        <ul class="limits-list">
-          ${t('li', 'how.limit1')}
-          ${t('li', 'how.limit2')}
-          ${t('li', 'how.limit3')}
-          ${t('li', 'how.limit4')}
-        </ul>
-      </div>
-    </section>
-
-    <section id="evidence" class="section section-alt" aria-labelledby="ev-title">
-      <div class="container">
-        <header class="section-head">
-          ${t('h2', 'ev.title', 'id="ev-title" class="section-title"')}
-          ${t('p', 'ev.lede', 'class="section-lede"')}
-        </header>
-        <div class="three card">
-          ${t('h3', 'ev.threeTitle', 'class="card-title"')}
-          <ol class="three-list">
-            <li><span class="three-num" aria-hidden="true">1</span><div>${t('p', 'ev.three1')}${tx('dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370')}</div></li>
-            <li><span class="three-num" aria-hidden="true">2</span><div>${t('p', 'ev.three2')}<p class="labelled-hash">${t('span', 'ev.colLanding', 'class="hash-label"')}${tx('a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6')}</p><p class="labelled-hash">${t('span', 'ev.colBurn', 'class="hash-label"')}${burn('0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806')}</p></div></li>
-            <li><span class="three-num" aria-hidden="true">3</span><div>${t('p', 'ev.three3')}${tx('1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268')}</div></li>
-          </ol>
-        </div>
-
-        <h3 class="block-title">${t('span', 'ev.landingsTitle')} <span class="tag tag-ok" data-i18n="ev.landed">${esc(T('ev.landed'))}</span></h3>
-        ${tableWrap('ev.landingsTitle', `<table class="ev-table" role="table">
-            ${colHeads(['ev.colWhat', 'ev.colBurn', 'ev.colLanding', 'ev.colLedger', 'ev.colResult'])}
-            <tbody role="rowgroup">
-              ${landing('ev.l5What', '0x77c0e918084b3c58ebbe3b91e990a9f2142eb4e80a33d7fca8f65ac4f839c806', 'a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6', '6382399', 'ev.l5Result')}
-              ${landing('ev.l1What', '0x2a0a682f493c607a0d9804be323bac4c172ef55f2ebd27ad9a4a5a3faf01f509', '51c394d21d0e987d104255d60321445b5bc4ef99206158e7f66ab0eafd2b6ec6', '6335189', 'ev.l1Result')}
-              ${landing('ev.l2What', '0x1bfe232a9795e818dbd26d472e1cb83eab946657ed492a70f5d9e9238e14e235', 'ec46200d6793a398dee7769ebf932aee6537596dc992c88788af09879fb07e93', '6335498', 'ev.l2Result')}
-              ${landing('ev.l3What', '0x17b3b6db2c2dcab4f81d9450c338a379f9752f955c3068cfe35871c2698f0dbc', '69d10e1c0aad7f310a1a2f0b23702e963154cbe68607c78208607ecbc8168747', '6335841', 'ev.l3Result')}
-              ${landing('ev.l4What', '0xd756565026a7da00ed3b2de38bc0dbbd79f7c78a7a9e467604599e52dc81fb40', '8e372552b5c156d692dfc35db9cad36d36bc27a03c95e7d33884f1e5d5a5322f', '6337031', 'ev.l4Result')}
-            </tbody>
-          </table>`)}
-        ${t('p', 'ev.landingsNote', 'class="hint table-note"')}
-
-        <details class="fold fold-block">
-        <summary><h3 class="block-title">${t('span', 'ev.refusalsTitle')} <span class="tag tag-neutral">${ICON.shield}<span data-i18n="ev.refused">${esc(T('ev.refused'))}</span></span></h3></summary>
-        ${tableWrap('ev.refusalsTitle', `<table class="ev-table" role="table">
-            ${colHeads(['ev.colStep', 'ev.colTx', 'ev.colBy', 'ev.colShows'])}
-            <tbody role="rowgroup">
-              ${refusal('B0', ['45eb6f0cb19c4f80c27222a1c401021c23a3bcddc2257b29f62d57543ad5ef82', 'b6fbd7fdbcafcac7e2f52aa5fb9d84fe727cf6bfbe774e8a47836b34ac0bb375'])}
-              ${refusal('R1', ['08e25c8912d329d0a66c8376d97d3bd8f75344b76edeeec69625030095a48681', '4f11f0d59104f6546ed86ca2111693ebfb15d81a9823b9c440e935328a46156a'])}
-              ${refusal('R2', ['7d780578c806db9ebe1ac1266a2ab1965fb9681235159b92377faee9d3b27a3e'])}
-              ${refusal('R3', ['edad81b89a6fae180555d7dbfd84443955a268fafc01dbc1714b692052300773'])}
-              ${refusal('R4', ['a8699edad870d1fa77ff7cc11fae2c5b128cb9deed99d8d6e23080c15e72d123'])}
-              ${refusal('R5', ['1936934da25f5a6f0587fb9b7d77d553a9318469b5b93ca25f2180150cd8cb5c'])}
-              ${refusal('R6', ['470b3c0b6bf83441ab2db26d4968c186c60e213bcfe0105490f23e8aed5c810d'])}
-              ${refusal('R7', ['381574d7c1186567bb066a3dabc2a5758eb20b00a1f334491aeed5818ef0ff00'])}
-              ${refusal('R8', ['40fa026e00f96acdf3b7b4674c5f3627d2cacf017badd4706527d39667b0151c'])}
-            </tbody>
-          </table>`)}
-        ${t('p', 'ev.refusalsNote', 'class="hint table-note"')}
-        </details>
-
-        <h3 class="block-title">${t('span', 'ev.rehearsalTitle')} <span class="tag tag-warn">${ICON.flask}<span data-i18n="message.tag.rehearsal">${esc(T('message.tag.rehearsal'))}</span></span></h3>
-        <ul class="reh-list">
-          <li>${tx('6a836081cd7206040d6d9ce7007c4d84f096c1b1aac7fe763854ae3379dc7f8c')}${t('span', 'ev.reh1')}</li>
-          <li>${tx('b46a9d6399214958a61faaadb01bb5935d87cddff92d96a2def3b460ab59dbd6')}${t('span', 'ev.reh2')}</li>
-        </ul>
-
-        <details class="fold fold-block">
-        <summary>${t('h3', 'ev.contractsTitle', 'class="block-title"')}</summary>
-        ${tableWrap('ev.contractsTitle', `<table class="ev-table contracts-table" role="table">
-            ${colHeads(['ev.colItem', 'ev.colId'])}
-            <tbody role="rowgroup">
-              ${contractRow('ev.cCircle', idLink('contract', 'CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG'), true)}
-              ${contractRow('ev.cRehearsal', idLink('contract', 'CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62'), true)}
-              ${contractRow('ev.cWasm', plainId('1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33'))}
-              ${contractRow('ev.cUsdc', idLink('contract', 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'))}
-              ${contractRow('ev.cForwarder', idLink('contract', 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ'))}
-              ${contractRow('ev.cTestusd', idLink('contract', 'CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB'))}
-              ${contractRow('ev.cMock', idLink('contract', 'CB6HFE77QQ36IMNQHW4QVXTX4FPRG3KQJJA7Z32NTRQY5VFAI2SZMYKV'))}
-              ${contractRow('ev.cRelayerCircle', idLink('account', 'GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV'))}
-              ${contractRow('ev.cRelayerRehearsal', idLink('account', 'GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY'))}
-            </tbody>
-          </table>`)}
-        </details>
-
-        <details class="fold fold-block">
-        <summary>${t('h3', 'ev.decodeTitle', 'class="block-title"')}</summary>
-        ${t('p', 'ev.decode')}
-        <div class="code-block"><pre translate="no" tabindex="0"><code>node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org &lt;hash&gt;</code></pre>${copyBtn('node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org ')}</div>
-        ${t('p', 'ev.decodeAfter', 'class="hint"')}
-        </details>
-      </div>
-    </section>
-
-    <section id="run" class="section" aria-labelledby="run-title">
-      <div class="container">
-        <div class="run-body">
-        <header class="section-head">
-          ${t('h2', 'run.title', 'id="run-title" class="section-title"')}
-          ${t('p', 'run.lede', 'class="section-lede"')}
-        </header>
-        ${t('p', 'run.pending', 'class="hint" data-publish="pending"')}
-        <div class="code-block" data-publish="pending"><pre translate="no" tabindex="0"><code>npm ci
-npm run demo</code></pre>${copyBtn('npm ci\nnpm run demo')}</div>
-        <!-- set at publish --><div class="code-block" data-publish="ready" hidden><pre translate="no" tabindex="0"><code>git clone REPO_URL
-cd REPO_NAME
-npm ci
-npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnpm run demo')}</div>
-        ${t('p', 'run.explain')}
-        ${n('p', 'run.verify', { cmd: '<code data-var="cmd" translate="no">npm run verify</code>' }, 'class="hint"')}
-        <!-- set at publish -->${ext('REPO_URL/tree/main/examples/wallet-first-receipt', 'run.guide', 'data-publish="ready" hidden')}
-        </div>
-      </div>
-    </section>
-
-    <section id="glossary" class="section section-alt" aria-labelledby="gl-title">
-      <div class="container">
-        <header class="section-head">
-          ${t('h2', 'gl.title', 'id="gl-title" class="section-title"')}
-          ${t('p', 'gl.lede', 'class="section-lede"')}
-        </header>
-        <details class="fold" data-fold="glossary">
-          ${t('summary', 'gl.show')}
-          <dl class="glossary">
-            ${glossary}
-          </dl>
-        </details>
-      </div>
-    </section>
-
-    <section id="deployment" class="section" aria-labelledby="dep-title">
-      <div class="container">
-        <header class="section-head">
-          ${t('h2', 'dep.title', 'id="dep-title" class="section-title"')}
-          ${t('p', 'dep.lede', 'class="section-lede"')}
-        </header>
-        <details class="fold" data-fold="deployment">
-          ${t('summary', 'dep.show')}
-          <div id="footer" class="deployment">${t('p', 'dep.loading', 'class="hint"')}</div>
-        </details>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">${MARK}<span class="brand-name" translate="no">Grubstake</span></div>
-      ${t('p', 'app.testnetNotice', 'class="footer-note"')}
-      <p class="footer-links">
-        <!-- set at publish -->${ext('REPO_URL', 'nav.source', 'data-publish="ready" hidden')}
-        ${t('span', 'foot.license')}
-        ${n('span', 'foot.by', { author: '<a data-var="author" href="https://github.com/tedinroc" target="_blank" rel="noopener noreferrer" translate="no">Ted Chen (tedinroc)</a>' })}
-      </p>
-    </div>
-  </footer>
-
-  <dialog id="review-dialog" class="dialog" aria-labelledby="review-title" aria-describedby="review-hint">
-    ${t('h2', 'review.title', 'id="review-title" class="dialog-title" tabindex="-1"')}
-    ${t('p', 'requote.title.down', 'class="callout" id="review-lower" hidden')}
-    <div id="review-summary"></div>
-    ${t('p', 'tl.exposed.detail', 'class="callout callout-warn" id="review-exposed" hidden')}
-    <details class="more">
-      ${t('summary', 'review.all')}
-      <div id="review-detail"></div>
-    </details>
-    ${n('p', 'review.hint', { sec: '<span data-var="sec" id="review-sec" translate="no">60</span>' }, 'class="hint" id="review-hint"')}
-    <div class="dialog-actions">
-      ${t('button', 'requote.stop', 'id="review-stop" type="button" class="btn btn-secondary"')}
-      ${t('button', 'review.approve', 'id="review-approve" type="button" class="btn btn-primary"')}
-    </div>
-  </dialog>
-
-  <dialog id="requote-dialog" class="dialog" aria-labelledby="requote-title">
-    <h2 id="requote-title" class="dialog-title" tabindex="-1"></h2>
-    ${t('p', 'dialog.plain', 'class="callout callout-info"')}
-    <div id="requote-body" class="dialog-body"></div>
-    <div id="requote-actions" class="dialog-actions"></div>
-    ${t('p', 'dialog.small', 'class="hint small"')}
-  </dialog>
-
-  <dialog id="newkey-dialog" class="dialog" aria-labelledby="newkey-title">
-    ${t('h2', 'newkey.title', 'id="newkey-title" class="dialog-title"')}
-    ${t('p', 'newkey.text', 'id="newkey-text"')}
-    <div class="dialog-actions">
-      ${t('button', 'newkey.keep', 'type="button" class="btn btn-primary" id="newkey-keep" autofocus')}
-      ${t('button', 'newkey.make', 'type="button" class="btn btn-secondary" id="newkey-make"')}
-    </div>
-  </dialog>
-
-  <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button id="toast-close" type="button" class="icon-btn" ${a({ 'aria-label': 'toast.close' })}>×</button></div>
-  <p id="i18n-live" class="vh" aria-live="polite"></p>
-
+<body>${body}
   ${popovers}
 </body>
 </html>

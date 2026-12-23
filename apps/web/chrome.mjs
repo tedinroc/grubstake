@@ -1,10 +1,8 @@
-// The page around the landing, which works even if the Stellar SDK does not load: the language and
-// theme switches, copy buttons, the glossary chips and popovers, a toast, and the header on small screens.
+// The page around the deposit, which works even if the Stellar SDK does not load: the language switch, copy
+// buttons, the glossary's popovers and fold, a toast, and the language names on small screens.
 // Links that wait for their publish-time address are hidden in the HTML itself (set in the deployed copy by deploy/cloudflare/stage.mjs).
 // Nothing runs at load time without a document, so Node can import it.
-import { i18n, onLocaleChange, paint, ready, setLocale } from './i18n-dom.mjs';
-
-const THEME_STORE = 'grubstake.theme';
+import { i18n, paint, setLocale } from './i18n-dom.mjs';
 
 /** A short message at the bottom of the screen (role=status), closed by its button or after `ms`. */
 let toastTimer = 0;
@@ -18,8 +16,8 @@ export function toast(desc, { ms = 4000 } = {}) {
 }
 
 /**
- * Copies `text`; the button says "Copied" for a moment (its .btn-label, or its label for an icon
- * button). When the browser blocks copying, a toast says so (the text stays selectable).
+ * Copies `text`; the button's word (its .btn-label) says "Copied" for a moment, and so does the toast, which a screen
+ * reader announces. When the browser blocks copying, a toast says so (the text stays selectable).
  */
 export async function copyText(text, button) {
   try {
@@ -28,63 +26,16 @@ export async function copyText(text, button) {
     toast({ key: 'common.copyBlocked' }, { ms: 6000 });
     return false;
   }
-  if (button) {
-    const label = button.querySelector('.btn-label');
-    button.classList.add('copied');
-    if (label) {
-      label.textContent = i18n.t('common.copied');
-      setTimeout(() => {
-        label.textContent = i18n.t(label.dataset.i18n ?? 'recipient.copy');
-        button.classList.remove('copied');
-      }, 1400);
-    } else {
-      // an icon button: a check mark and "Copied" as its name for a moment; the toast is announced (role=status)
-      const name = button.getAttribute('aria-label');
-      const copied = i18n.t('common.copied');
-      button.setAttribute('aria-label', copied);
-      button.title = copied;
-      toast({ key: 'common.copied' }, { ms: 1600 });
-      setTimeout(() => {
-        button.classList.remove('copied');
-        if (button.getAttribute('aria-label') === copied) {
-          button.setAttribute('aria-label', name ?? i18n.t('a11y.copyValue'));
-          button.title = name ?? i18n.t('a11y.copyValue');
-        }
-      }, 1500);
-    }
+  toast({ key: 'common.copied' }, { ms: 1600 });
+  const label = button?.querySelector('.btn-label');
+  if (label) {
+    label.textContent = i18n.t('common.copied');
+    setTimeout(() => (label.textContent = i18n.t(label.dataset.i18n ?? 'recipient.copy')), 1400);
   }
   return true;
 }
 
-function currentTheme() {
-  const v = document.documentElement.getAttribute('data-theme');
-  return v === 'light' || v === 'dark' ? v : 'system';
-}
-function drawThemeButton() {
-  const b = document.getElementById('theme-toggle');
-  if (!b) return;
-  const mode = currentTheme();
-  b.dataset.mode = mode;
-  b.setAttribute('aria-label', i18n.t('theme.label', { mode: i18n.t(`theme.${mode}`) }));
-  b.title = b.getAttribute('aria-label');
-}
-/** The first press always changes what is on screen: system -> the opposite of the system's theme -> the other -> system. */
-function cycleTheme() {
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const order = dark ? ['system', 'light', 'dark'] : ['system', 'dark', 'light'];
-  const next = order[(order.indexOf(currentTheme()) + 1) % order.length];
-  if (next === 'system') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', next);
-  try {
-    if (next === 'system') localStorage.removeItem(THEME_STORE);
-    else localStorage.setItem(THEME_STORE, next);
-  } catch {
-    /* storage blocked: this view only */
-  }
-  drawThemeButton();
-}
-
-/** Places an open glossary popover under its term (from 640 px; below that CSS makes it a bottom sheet). */
+/** Places an open glossary popover under its term (from 640 px; below that CSS puts it across the bottom). */
 function placeTip(tip, anchor) {
   if (!anchor || window.matchMedia('(max-width: 639.98px)').matches) {
     tip.style.removeProperty('top');
@@ -103,7 +54,6 @@ function placeTip(tip, anchor) {
 function wire() {
   const select = document.getElementById('lang-select');
   select?.addEventListener('change', () => setLocale(select.value));
-  document.getElementById('theme-toggle')?.addEventListener('click', cycleTheme);
   document.getElementById('toast-close')?.addEventListener('click', () => (document.getElementById('toast').hidden = true));
 
   // copy buttons with their value in data-copy (evidence hashes, commands)
@@ -111,16 +61,6 @@ function wire() {
     const b = e.target.closest?.('[data-copy]');
     if (b) copyText(b.dataset.copy, b);
   });
-
-  // glossary chips: behind a "Words used here (n)" button on phones (CSS shows them from 640 px)
-  for (const row of document.querySelectorAll('[data-terms]')) {
-    const b = row.querySelector('.terms-toggle');
-    b?.addEventListener('click', () => {
-      const open = !row.hasAttribute('data-open');
-      row.toggleAttribute('data-open', open);
-      b.setAttribute('aria-expanded', String(open));
-    });
-  }
 
   smallScreens();
 
@@ -151,8 +91,8 @@ function wire() {
   // glossary popovers: placed under the term that opened them; "More in the glossary" closes them
   let opener = null;
   document.addEventListener('click', (e) => {
-    const chip = e.target.closest?.('[popovertarget]');
-    if (chip) opener = chip;
+    const word = e.target.closest?.('[popovertarget]');
+    if (word) opener = word;
   });
   for (const tip of document.querySelectorAll('.tip[popover]')) {
     tip.addEventListener('toggle', (e) => {
@@ -165,7 +105,7 @@ function wire() {
     try {
       open = document.querySelector('.tip:popover-open');
     } catch {
-      open = null; // no popover support: the chips do nothing and the glossary below still has every term
+      open = null; // no popover support: the words do nothing and the glossary below still has every term
     }
     if (open) placeTip(open, opener);
   });
@@ -188,49 +128,18 @@ export function unfold(hash) {
   return opened;
 }
 
-/**
- * Small screens: the language names shorten to codes below 480 px; the sticky header keeps only the section
- * links once the page scrolls (its first row scrolls away), and anchors land below what stays (--sticky-h);
- * the section links fade at an edge that has more to scroll.
- */
+/** Small screens: the language names shorten to codes. */
 function smallScreens() {
-  const header = document.querySelector('.site-header');
-  const nav = document.querySelector('.site-nav');
   const select = document.getElementById('lang-select');
-  const narrow = window.matchMedia('(max-width: 479.98px)');
-  const names = () => {
+  const narrow = window.matchMedia('(max-width: 639.98px)');
+  const fit = () => {
     for (const o of select?.options ?? []) {
       if (!o.dataset.long) o.dataset.long = o.textContent;
       o.textContent = narrow.matches ? o.dataset.short ?? o.dataset.long : o.dataset.long;
     }
   };
-  narrow.addEventListener?.('change', names);
-  names();
-  if (!header || !nav) return;
-  const root = document.documentElement;
-  const measure = () => {
-    const brand = header.querySelector('.brand');
-    const wrapped = !!brand && nav.offsetTop >= brand.offsetTop + brand.offsetHeight; // the links are on their own row
-    const stick = wrapped ? Math.max(0, nav.offsetTop - 4) : 0;
-    root.style.setProperty('--header-stick', `${-stick}px`);
-    root.style.setProperty('--sticky-h', `${header.offsetHeight - stick}px`);
-  };
-  const fade = () => {
-    const max = nav.scrollWidth - nav.clientWidth;
-    nav.classList.toggle('fade-end', max > 2 && nav.scrollLeft < max - 2);
-    nav.classList.toggle('fade-start', max > 2 && nav.scrollLeft > 2);
-  };
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => (measure(), fade())).observe(header);
-  window.addEventListener('resize', () => (measure(), fade()));
-  nav.addEventListener('scroll', fade, { passive: true });
-  onLocaleChange(() => requestAnimationFrame(() => (measure(), fade())));
-  measure();
-  fade();
+  narrow.addEventListener?.('change', fit);
+  fit();
 }
 
-if (typeof document !== 'undefined') {
-  wire();
-  drawThemeButton();
-  ready.then(drawThemeButton);
-  onLocaleChange(drawThemeButton);
-}
+if (typeof document !== 'undefined') wire();

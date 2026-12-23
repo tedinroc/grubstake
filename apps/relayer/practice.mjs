@@ -1123,11 +1123,11 @@ export function makePractice({
    * background it reads the balances again, at most once a minute, and looks up what is still unmined, so that an answer
    * of 'busy' ends by itself.
    */
-  function view({ outside = null, perHour }) {
+  function view({ outside = null, perHour, perDay }) {
     if (now() - triedAt >= BALANCE_EVERY_MS && !stopped) later(readBalances);
     for (const rec of pendingBurns()) look(rec, STUCK_LOOK_MS);
     const reason = closed() ?? outside;
-    return { amount6: String(PRACTICE_AMOUNT6), sourceDomain: BASE_SEPOLIA_DOMAIN, wallet, available: reason === null, reason, coversNetworkFee: true, perHour };
+    return { amount6: String(PRACTICE_AMOUNT6), sourceDomain: BASE_SEPOLIA_DOMAIN, wallet, available: reason === null, reason, coversNetworkFee: true, perHour, ...(perDay ? { perDay } : {}) };
   }
   /** /healthz's operator part: from memory. */
   function health({ outside = null } = {}) {

@@ -1,14 +1,8 @@
-// Before first paint (a classic, blocking script; the CSP allows it as a file): the visitor's color
-// theme, and, when the page will switch language, a short hold so the English does not flash.
+// Before first paint (a classic, blocking script; the CSP allows it as a file): when the page will switch
+// language, a short hold so the English does not flash, and an early start for the visitor's catalog.
 // The hold always ends: by the language module, or after 0.6 s whatever happens.
 (function () {
   var html = document.documentElement;
-  try {
-    var theme = localStorage.getItem('grubstake.theme');
-    if (theme === 'light' || theme === 'dark') html.setAttribute('data-theme', theme);
-  } catch (e) {
-    /* storage blocked: the system theme */
-  }
   var wanted = null;
   try {
     wanted = new URLSearchParams(location.search).get('lang') || localStorage.getItem('grubstake.lang');

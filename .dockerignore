@@ -16,6 +16,7 @@
 !apps/web/*.png
 !apps/web/*.ico
 !apps/web/*.txt
+!apps/web/*.woff2
 !packages/sdk/src/*.mjs
 !scripts/topup.mjs
 !scripts/demo.mjs

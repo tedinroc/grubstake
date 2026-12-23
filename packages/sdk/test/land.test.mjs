@@ -724,7 +724,9 @@ test('prepareLanding: refusals before and during the recording simulation', asyn
   await assert.rejects(prepareLanding(prepArgs(fakeServer(), { networkPassphrase: '' })), /networkPassphrase/);
 });
 
-test('submitLanding: a browser-signed entry lands, and sends exactly what land() sends', async () => {
+test('submitLanding: a browser-signed entry lands, and sends exactly what land() sends', async (t) => {
+  // Both transactions carry a time limit, so the clock stands still while the two are built.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const server = fakeServer({ notFoundPolls: 1 });
   const p = await prepareLanding(prepArgs(server));
   const r = await submitLanding({ server, relayerKeypair: relayerKp, session: p.session, signedEntryXdr: await browserSign(p.recipientEntryXdr), sleep: async () => {} });

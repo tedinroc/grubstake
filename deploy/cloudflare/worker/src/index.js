@@ -207,7 +207,7 @@ export default {
     const ip = request.headers.get('x-forwarded-for') ?? '';
     if (!ONE_ADDRESS.test(ip)) return json(400, { error: 'this request carries no client address: nothing was done', code: 'NoClientAddress' });
     // A coarse per-visitor ceiling at the edge (EDGE_LIMIT: 1,200 requests a minute, page files and API together;
-    // a page load is about 25), so a flood from one address is refused before it reaches the Durable Object and the
+    // a page load is about 32), so a flood from one address is refused before it reaches the Durable Object and the
     // container. Below it the relayer's own limits apply (API: 120 at once, then 2 a second; the page's files: 600
     // at once, then 10 a second).
     if (env.EDGE_LIMIT) {

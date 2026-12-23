@@ -44,13 +44,14 @@ import * as pageSdk from '/sdk/page.mjs';
 import { configure, errorView, localizeText, priceSource, termsRows } from '/i18n.mjs';
 import { descOf, i18n, onLocaleChange, paint, ready, redraw } from '/i18n-dom.mjs';
 import { copyText, toast } from '/chrome.mjs';
-import { NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
+import { NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '/ui-state.mjs';
 
 /** The product name, in one place. */
 const PRODUCT_NAME = 'Grubstake';
 
 const S = globalThis.StellarSdk;
 const KEY_STORE = 'landing.recipient.secret';
+const KEY_MADE = 'landing.recipient.made'; // when this tab made it, for the log
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -59,6 +60,8 @@ const state = {
   config: null,
   kp: null,
   account: null,
+  checking: false, // the account is being looked up
+  noRelayer: false, // /api/config failed in a way that is not waited out (loadConfig)
   message: null,
   busy: false,
   stale: false,
@@ -135,24 +138,30 @@ const p$ = (tag, attrs, desc) => paint(el(tag, attrs), desc);
 function linkTo(href, desc, attrs = {}) {
   const external = /^https?:/.test(href);
   const a = el('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}), ...attrs }, p$('span', {}, desc));
-  if (external) a.append(' ', p$('span', { class: 'vh' }, { key: 'a11y.newTab' }));
+  if (external) a.append(p$('span', { class: 'vh' }, { key: 'a11y.newTab' })); // its text starts with the space
   return a;
 }
-const ICON_CHECK = () => {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 20 20');
-  s.setAttribute('class', 'ico');
-  s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', 'M4.5 10.5l3.5 3.5 7.5-8');
-  p.setAttribute('fill', 'none');
-  p.setAttribute('stroke', 'currentColor');
-  p.setAttribute('stroke-width', '2');
-  p.setAttribute('stroke-linecap', 'round');
-  p.setAttribute('stroke-linejoin', 'round');
-  s.append(p);
-  return s;
-};
+/** A box: crossed for a thing done, struck out for one that was not. */
+const crossBox = (done) => el('span', { class: done ? 'x' : 'x struck', 'aria-hidden': 'true' });
+/**
+ * An amount written into cells ("24.7562 USDC" -> 24 . 7562000, then the asset's code). The cells hold real text, which
+ * selects and copies; a screen reader gets the number whole. Anything that is not such an amount stays plain text.
+ */
+function cells(amount, { unit = true } = {}) {
+  const [, int, dec = '', code = ''] = /^(\d{1,7})(?:\.(\d{1,7}))?(?: ([A-Z]+))?$/.exec(amount) ?? [];
+  if (int === undefined) return el('span', { translate: 'no' }, amount);
+  const digits = dec.padEnd(7, '0');
+  const strip = (text, n) => el('span', { class: `comb n${n}` }, el('i', {}, text));
+  const amt = el('span', { class: 'amt', role: 'img', 'aria-label': `${int}.${digits}` }, strip(int, int.length), el('b', {}, '.'), strip(digits, 7));
+  return el('span', { class: 'nw', translate: 'no' }, amt, unit && code ? el('span', { class: 'unit' }, ` ${code}`) : null);
+}
+/** Amounts one above the other: `box`'s cells keep room for the longest whole part (--i), so the points and the ends line up. */
+function lineUp(box, amounts) {
+  box.style.setProperty('--i', Math.max(...amounts.map((v) => String(v).split('.')[0].length)));
+  return box;
+}
+/** A Stellar transaction's hash as the page shortens them everywhere. */
+const shortTx = (hash) => `${hash.slice(0, 8)}…${hash.slice(-4)}`;
 /** Two decimals, rounded up (a rehearsal amount from 7-decimal stroops). */
 function upToCents(v7) {
   const cents = (BigInt(v7) + 99_999n) / 100_000n;
@@ -195,6 +204,7 @@ function loadKey() {
   }
   const kp = S.Keypair.random();
   sessionStorage.setItem(KEY_STORE, kp.secret());
+  sessionStorage.setItem(KEY_MADE, new Date().toISOString());
   return kp;
 }
 
@@ -243,6 +253,7 @@ function clearCircleFields() {
 /** The page starts over with `kp`'s address: this tab's key, or the connected wallet as a signer. */
 function takeAddress(kp) {
   state.kp = kp;
+  state.takenAt = new Date();
   state.message = null;
   state.landed = null;
   state.failed = false;
@@ -262,7 +273,6 @@ function takeAddress(kp) {
   resetLanding();
   // the old address's facts go in the same tick, before the new address is looked up
   $('account-facts').replaceChildren();
-  $('step1-callout').hidden = true;
   paint($('step1-intro'), { key: state.wallet ? 'account.checking' : 'guide.step1' });
   paint($('badge'), { key: 'account.checking' });
   $('badge').className = 'badge wait';
@@ -281,7 +291,7 @@ const WALLET_SITE = 'https://varialwallet.com/';
 
 /** Whose address step 1 shows, in words: this tab's own key, or the wallet's. */
 function drawKeySource() {
-  paint($('step-1-title'), { key: state.wallet ? 'wallet.heading' : 'recipient.heading' });
+  paint($('step-1-name'), { key: state.wallet ? 'wallet.heading' : 'recipient.heading' });
   paint($('recipient-hint'), { key: state.wallet ? 'wallet.hint' : 'recipient.hint' });
   paint($('keep-open'), { key: state.wallet ? 'circle.keepOpenWallet' : 'circle.keepOpen' });
   $('use-wallet').hidden = state.wallet;
@@ -317,7 +327,7 @@ async function useWallet() {
     takeAddress(signer);
     toast({ key: 'wallet.connected' });
   } catch (e) {
-    walletNote(errorView(e, errCtx()).headline, e?.code === 'NoWallet' ? linkTo(WALLET_SITE, { key: 'wallet.get' }, { class: 'ext-link' }) : null);
+    walletNote(errorView(e, errCtx()).headline, e?.code === 'NoWallet' ? linkTo(WALLET_SITE, { key: 'wallet.get' }) : null);
   } finally {
     state.connecting = false;
     updateButtons();
@@ -336,6 +346,8 @@ async function refreshAccount() {
   const badge = $('badge');
   badge.className = 'badge wait';
   paint(badge, { key: 'account.checking' });
+  state.checking = true;
+  drawSteps();
   try {
     let a;
     try {
@@ -363,7 +375,6 @@ async function refreshAccount() {
         facts.append(p$('dt', {}, { key: 'account.trustline', vars: { asset: c } }), p$('dd', {}, line ? { key: 'account.trustline.open', vars: { balance: fmtAmount(line.balance) } } : { key: 'account.trustline.none' }));
       }
     }
-    $('step1-callout').hidden = !!a.exists || state.wallet;
     const [fresh, created] = state.wallet ? ['step1.wallet', 'step1.walletCreated'] : ['guide.step1', 'step1.created'];
     paint($('step1-intro'), { key: !a.exists ? fresh : state.createdHere ? created : 'step1.exists' });
     if (state.landed) drawBalance(a);
@@ -371,6 +382,7 @@ async function refreshAccount() {
     badge.className = 'badge wait';
     paint(badge, { key: 'account.lookupFailed', vars: { reason: errorView(e, errCtx()).headline } });
   }
+  state.checking = false;
   updateButtons();
 }
 
@@ -392,20 +404,54 @@ function setStatus(text, kind = '') {
   statusLook();
   paint($('land-hint'), landHint());
 }
-/** While a panel or a field error says it next to the control, the status line is for screen readers only. */
+/** While a panel, a field error or the receipt says it, the status line is for screen readers only. */
 function statusLook() {
-  $('status').classList.toggle('vh', !$('alert').hidden || !$('amount-error').hidden);
+  $('status').classList.toggle('vh', !$('alert').hidden || !$('amount-error').hidden || (!!state.landed && !$('result').hidden));
 }
 
-/** What the Activity column says while nothing is in it: what comes next (kept up to date by drawPractice). */
-function emptyLine() {
-  if (state.mode !== 'circle') return { key: 'timeline.empty' };
-  if (practiceOn() && circleFilled()) return { key: 'practice.line3' };
-  if (practiceUnderWay() && !state.practice.error) return { key: 'practice.hintWait' };
-  return { key: practiceOn() && practiceOfferNow() === 'send' ? 'practice.timelineEmpty' : 'timeline.emptyCircle' };
+/** One line of the log: a box, what happened, when (null: this page was not there to see it), and the details. */
+function logLine(kind, at) {
+  const title = el('div', { class: 'title' });
+  const detail = el('div', { class: 'detail' });
+  const time = at ? el('time', { datetime: at.toISOString(), translate: 'no' }, at.toTimeString().slice(0, 8)) : null;
+  return { title, detail, li: el('li', { class: kind }, el('span', { class: 'tl-dot', 'aria-hidden': 'true' }), el('div', { class: 'tl-body' }, el('div', { class: 'tl-top' }, title, time), detail)) };
 }
+/** What had happened before a deposit starts: the address, and in the Circle tab the demo's own transfer to it. */
+function logStart() {
+  const out = [];
+  if (state.kp) {
+    const made = new Date(state.wallet ? state.takenAt : sessionStorage.getItem(KEY_MADE) ?? NaN);
+    out.push([state.wallet ? 'tl.address.wallet' : 'tl.address', Number.isNaN(made.getTime()) ? null : made, { code: short(state.kp.publicKey(), 4) }]);
+  }
+  const run = state.mode === 'circle' ? state.practice : null;
+  if (run?.burnTx && ['attesting', 'complete'].includes(run.phase)) out.push(['tl.burned', run.times.attesting ?? null, { node: linkTo(burnUrl(run.burnTx), { key: 'practice.viewBurn' }) }]);
+  if (run?.message) {
+    out.push(['tl.attested', run.times.complete ?? null, { key: 'tl.circle.detail', vars: run.detail }]);
+    if (!run.landed) out.push(['practice.line3', run.times.complete ?? null, null]);
+  }
+  return out;
+}
+/** The log starts over with logStart's lines; `step` adds the deposit's own under them. */
 function resetTimeline() {
-  $('timeline').replaceChildren(p$('li', { class: 'empty' }, emptyLine()));
+  const lines = logStart();
+  $('timeline').replaceChildren(...lines.map(([key, at, detail]) => {
+    const l = logLine('ok', at);
+    paint(l.title, { key });
+    paint(l.detail, detail);
+    l.li.dataset.start = key;
+    return l.li;
+  }));
+  quietLog();
+}
+/** On a narrow screen the log is not shown for the address alone (style.css). */
+function quietLog() {
+  document.querySelector('.log-col').toggleAttribute('data-quiet', $('timeline').children.length < 2);
+}
+/** The same while no deposit has started, when one of those lines is new (drawPractice). */
+function freshenLog() {
+  const have = [...$('timeline').children];
+  if (have.some((li) => !li.dataset.start && !li.classList.contains('empty'))) return;
+  if (have.map((li) => li.dataset.start).join() !== logStart().map(([key]) => key).join()) resetTimeline();
 }
 
 /** English (from the fixed functions) or a descriptor, drawn in the visitor's language. */
@@ -421,7 +467,8 @@ function detailDesc(nodes) {
     if (n === null || n === undefined || n === false || n === '') continue;
     if (typeof n === 'string') {
       if (!n.trim()) continue;
-      if (/^[\s·:,;.\-–—]+$/.test(n)) out.push({ raw: n.trim() });
+      if (n.trim() === '·') continue; // what stood on its two sides stands apart without it
+      if (/^[\s:,;.\-–—]+$/.test(n)) out.push({ raw: n.trim() });
       else out.push(...localizeText(n).parts);
     } else if (n instanceof Element) {
       if (!n.hasAttribute('data-l10n') && n.children.length === 0 && n.textContent.trim()) {
@@ -439,10 +486,9 @@ function detailDesc(nodes) {
 function step(title, detail = '', kind = 'wait') {
   const t = $('timeline');
   t.querySelector('.empty')?.remove();
-  const titleEl = el('div', { class: 'title' });
-  const detailEl = el('div', { class: 'detail' });
-  const li = el('li', { class: kind }, el('span', { class: 'tl-dot', 'aria-hidden': 'true' }), el('div', { class: 'tl-body' }, titleEl, detailEl));
+  const { li, title: titleEl, detail: detailEl } = logLine(kind, new Date());
   t.append(li);
+  quietLog();
   paintText(titleEl, title);
   paint(detailEl, detailDesc([detail]));
   const phase = phaseOf(title);
@@ -487,10 +533,10 @@ function quoteLine({ t, asset }) {
 
 /** Folded under "Technical details": the exact signed call, the fee measurements. */
 function technical(desc) {
-  return el('details', { class: 'more tl-tech' }, p$('summary', {}, { key: 'details.technical' }), p$('div', { class: 'tl-tech-body' }, desc));
+  return el('details', { class: 'more' }, p$('summary', {}, { key: 'details.technical' }), p$('div', {}, desc));
 }
 
-/** The newest step stays in view inside the Activity column when it scrolls on its own (wide screens); the page never moves. */
+/** The newest step stays in view inside the log when that scrolls on its own (wide screens); the page never moves. */
 function followTimeline(list) {
   const box = list.closest('.activity');
   if (box && box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== 'visible') box.scrollTop = box.scrollHeight;
@@ -576,12 +622,12 @@ function resetLanding() {
   hideAlert();
 }
 
-/** "Ledger N · <tx>": the landing is on the ledger. */
+/** "Ledger N · <tx>": the landing is on the ledger. The hash goes on a line of its own. */
 function drawSubmitted(detailEl, nodes) {
   const a = nodes[3];
-  a.classList.add('id');
-  paint(a, { raw: a.textContent });
-  paint(detailEl, { key: 'tl.submit.done', vars: { ledger: nodes[1], tx: { node: a } } });
+  a.classList.add('id', 'tl-tx');
+  paint(a, { raw: shortTx(a.href.split('/').pop()) });
+  paint(detailEl, [{ key: 'tl.submit.done', vars: { ledger: nodes[1] } }, { node: a }]);
   state.landed = { ledger: nodes[1], explorer: a.href, instance: state.message?.instance ?? state.mode };
   practiceLanded(state.message);
 }
@@ -598,6 +644,7 @@ function drawChecks(nodes) {
     item(costOk, costOk ? 'checks.costOk' : 'checks.costWarn'),
     item(true, 'checks.window'),
   );
+  $('checks').open = true; // folded once the deposit has arrived (drawResult)
   $('checks').hidden = false;
 }
 
@@ -649,17 +696,18 @@ function fillAlert(box, v, acts) {
   const wait = v.wait ? p$('p', { class: 'alert-wait' }, { key: 'err.retry', vars: { wait: { wait: v.wait } } }) : null;
   fill(box,
     p$('p', { class: 'alert-title', tabindex: '-1' }, v.headline),
-    v.next ? p$('p', { class: 'alert-next' }, v.next) : null,
-    v.funds ? el('p', { class: 'alert-funds' }, p$('strong', {}, { key: 'funds.heading' }), ' ', p$('span', {}, v.funds)) : null,
-    v.reattest ? p$('p', { class: 'alert-reattest' }, v.reattest) : null,
+    v.rows ? el('dl', { class: 'facts alert-rows' }, v.rows.flatMap(([label, amount]) => [p$('dt', {}, label), p$('dd', {}, amount)])) : null,
+    v.next ? p$('p', {}, v.next) : null,
+    v.funds ? el('p', {}, p$('strong', {}, { key: 'funds.heading' }), ' ', p$('span', {}, v.funds)) : null,
+    v.reattest ? p$('p', {}, v.reattest) : null,
     wait,
     actions.childElementCount ? actions : null,
     v.code || v.original
       ? el(
           'details',
-          { class: 'more alert-details' },
+          { class: 'more' },
           p$('summary', {}, { key: 'details.technical' }),
-          el('dl', { class: 'facts' }, v.code ? [p$('dt', {}, { key: 'details.code' }), el('dd', {}, el('code', { translate: 'no' }, v.code))] : null, v.original ? [p$('dt', {}, { key: 'details.original' }), el('dd', { lang: 'en', class: 'src-en' }, v.original)] : null),
+          el('dl', { class: 'facts' }, v.code ? [p$('dt', {}, { key: 'details.code' }), el('dd', {}, el('code', { translate: 'no' }, v.code))] : null, v.original ? [p$('dt', {}, { key: 'details.original' }), el('dd', { lang: 'en' }, v.original)] : null),
         )
       : null,
   );
@@ -758,7 +806,7 @@ function drawFailure(detailEl, f, nodes) {
   const v = errorView(f.e, errCtx(f));
   const a = nodes.find((n) => n instanceof Element && n.tagName === 'A');
   if (a) paint(a, { key: 'common.transaction' });
-  paint(detailEl, [v.headline, v.funds, a ? [{ raw: ' · ' }, { node: a }] : null]);
+  paint(detailEl, [v.headline, v.funds, a ? { node: a } : null]);
   showAlert(v, f.e, { stepNo: 3 });
 }
 
@@ -798,9 +846,11 @@ function drawTooSmall(nodes) {
   }
   // Rehearsals can be regenerated. A real burn already happened on the source chain.
   const next = rehearsal
-    ? (need === null ? null : [{ key: 'tooSmall.needRehearsal', vars: { need: `${upToCents(need)} TESTUSD` } }, suggest])
+    ? (need === null ? null : [{ key: 'tooSmall.need', vars: { need: `${upToCents(need)} TESTUSD` } }, suggest])
     : [need === null ? null : { key: 'receipt.circleNeed', vars: { need: `${fmt7(need)} USDC` } }, { key: lastTooSmall?.exposed ? 'err.exposedWait' : 'receipt.circleRetry' }];
-  showAlert({ headline: nodes[0], next, funds: null, tone: 'safe', code: 'ArrivalTooSmall', original: lastTooSmall?.original, wait: null, tx: null, reattest: null }, null, { stepNo: 3, action });
+  showAlert({ headline: nodes[0], next, funds: null, tone: 'safe', code: 'ArrivalTooSmall', original: lastTooSmall?.original, wait: null, tx: null, reattest: null }, null, { stepNo: rehearsal ? 2 : 3, action });
+  // a rehearsal is asked for again in step 2: the panel is there, under its button, and step 3 is as before the first one
+  if (rehearsal) $('progress').hidden = $('receipt').hidden = true;
 }
 
 /** An error outside landMessage (asking for a rehearsal, a pasted message, the config): status and panel. */
@@ -829,14 +879,18 @@ function updateButtons() {
   $('circle-land').disabled = off || (practiceOn() && !circleFilled());
   $('new-key').disabled = state.busy;
   $('use-wallet').disabled = state.busy || state.connecting;
-  $('send-rehearsal').className = m?.instance === 'rehearsal' && !m.refused ? 'btn btn-secondary' : 'btn btn-primary';
+  // black is the next thing to press: not this button again once a rehearsal is ready, was too small (the panel under it
+  // has the amount that is enough), or has arrived
+  $('send-rehearsal').className = m || state.landed ? 'btn btn-secondary' : 'btn btn-primary';
   paint($('land-hint'), landHint());
-  // step 3's first part, for an address that has an account and lacks this token's trustline: no account is opened
+  // the blank receipt's first line, for an address that has an account and lacks this token's trustline: no account is opened
   const has = state.account?.exists ? state.account.instances?.[state.mode] : null;
-  paint($('chip-account'), has?.landingNeeded ? { key: 'how.short1.has', vars: { xlm: `${fmt7(BigInt(has.quoteAdvance), 0)} XLM` } } : { key: 'how.short1' });
-  // while a landing runs: the glossary chips and the empty result step make room for the progress, and the
-  // status line stays quiet (the progress announces each phase once)
+  // (and the lead line does not say that it has no account)
+  if (!state.account || state.account.instances?.circle?.landingNeeded) paint($('circle-lede'), { key: state.account?.exists ? 'try.ledeCircleOpen' : 'try.ledeCircle' });
+  paint($('chip-account'), has?.landingNeeded ? { key: 'did.advanced', vars: { xlm: `${fmt7(BigInt(has.quoteAdvance), 0)} XLM` } } : { key: 'did.account' });
+  // while a landing runs the status line stays quiet (the progress announces each phase once)
   $('try-panel').toggleAttribute('data-busy', landing);
+  $('try-panel').toggleAttribute('data-landed', !!state.landed);
   $('status').setAttribute('aria-live', landing ? 'off' : 'polite');
   if (!landing && clock) stopClock();
   drawPractice();
@@ -846,17 +900,18 @@ function updateButtons() {
     const target = state.focusAfter === 'land' ? (land.disabled || land.hidden ? $('status') : land) : state.focusAfter;
     state.focusAfter = null;
     target.focus({ preventScroll: true });
-    if (target instanceof HTMLInputElement) target.select();
+    if (target instanceof HTMLInputElement) target.setSelectionRange(target.value.length, target.value.length); // to go on typing
   }
 }
 
-/** Why "Land it" is not available yet, or that it is. */
+/** Why the button of step 3 is not available yet, or that it is. */
 function landHint() {
-  if (state.untrusted || state.stale || !state.config) return { key: 'land.hintBlocked' };
+  if (state.untrusted || state.stale) return { key: 'land.hintBlocked' };
+  if (!state.config) return state.noRelayer ? null : { key: 'land.hintWaiting' }; // null: the status line says it
   if (state.landed) return state.busy ? { key: 'land.hintReading' } : null;
   if (state.busy && state.inLanding) return { key: 'land.hintBusy' };
   if (state.stopped) return state.stopped;
-  if (state.failed && !$('alert').hidden && $('alert').closest('#step-3')) return { key: 'land.hintFailed' };
+  if (state.failed && !$('alert').hidden && $('alert').closest('#step-3')) return null; // the panel says it
   if (state.mode === 'circle') {
     if (circleFilled() || (!practiceOn() && state.message?.instance === 'circle')) return null;
     if (practiceUnderWay() && !state.practice.error) return { key: 'practice.hintWait' };
@@ -878,37 +933,33 @@ function drawSteps() {
   const inst = state.account?.instances?.[circle ? 'circle' : 'rehearsal'];
   const states = stepStates({
     accountKnown: !!state.account,
+    checking: state.checking || !state.config,
+    unavailable: !!state.noRelayer,
     notNeeded: !!inst && !inst.landingNeeded && !state.landed,
     hasMessage: circle ? circleFilled() || state.message?.instance === 'circle' : state.message?.instance === 'rehearsal',
     landing: state.busy && state.inLanding,
     failed: state.failed,
     landed: !!state.landed,
-    refused: !!state.message?.refused,
+    // a wrong amount is put right in step 2, also after a transfer that was fine
+    refused: !!state.message?.refused || (!circle && !$('amount-error').hidden),
   });
   const active = activeStep(states);
-  for (const li of document.querySelectorAll('.stepper-item')) {
-    const i = Number(li.dataset.step);
-    li.dataset.state = states[i];
-    const a = li.querySelector('a');
-    if (i === active) a.setAttribute('aria-current', 'step');
-    else a.removeAttribute('aria-current');
-    paint(li.querySelector('.stepper-state'), { key: `step.state.${states[i]}` });
-  }
+  // the demo's own Circle transfer is on its way: nothing for the visitor to do in step 2 but wait
+  if (circle && states[2] === 'current' && practiceUnderWay() && !state.practice.error && !state.practice.paused) states[2] = 'working';
   for (const card of document.querySelectorAll('.step-card')) {
     const s = states[card.dataset.step];
     card.dataset.state = s;
+    if (Number(card.dataset.step) === active) card.setAttribute('aria-current', 'step');
+    else card.removeAttribute('aria-current');
     const badge = card.querySelector('.step-badge');
-    const show = ['done', 'attention', 'working', 'blocked'].includes(s);
-    badge.hidden = !show;
     badge.dataset.state = s;
-    if (show) paint(badge, { key: `step.state.${s}` });
-    paint(card.querySelector('.step-of'), { key: 'step.of', vars: { n: card.dataset.step, name: { key: `step.name.${card.dataset.step}` } } });
+    paint(badge, { key: `step.state.${s}` });
   }
 }
 
 /**
  * Each mode keeps its own landing (message, progress, receipt, checks, result, Activity and status): a
- * rehearsal's test-token terms never show in the Circle tab, and coming back shows the rehearsal as it was.
+ * rehearsal's test-token amounts never show in the Circle tab, and coming back shows the rehearsal as it was.
  */
 const MODE_FIELDS = ['message', 'landed', 'failed', 'stopped', 'phases', 'lastTerms', 'lastAction'];
 const MODE_KIDS = ['timeline', 'message-box', 'receipt-body', 'checks-list', 'result', 'alert'];
@@ -953,6 +1004,9 @@ function loadMode(mode) {
   paint($('status'), s.status.desc ?? null);
   $('status').className = s.status.cls;
   for (const id of MODE_KIDS) redraw($(id)); // in case the language changed meanwhile
+  $('checks').open = !state.landed;
+  freshenLog();
+  quietLog();
   paintPhases();
   statusLook();
 }
@@ -1008,10 +1062,11 @@ async function sendRehearsal() {
     const amount = normalizeAmount(input.value, i18n.locale) || state.amount.fallback;
     if (amount !== state.amount.shown) hideAmountDefault(); // its note is about the page's own default
     const amount6 = rehearsalAmount6(amount);
-    if (input.value.trim() !== amount) input.value = amount;
-    // canonical, as every other amount on the page: "100" -> "100.00 TESTUSD" (6 decimals at most, so exact)
-    paint($('amount-echo'), { key: 'rehearsal.amountEcho', vars: { amount: `${fmt7(amount6 * 10n)} TESTUSD` } });
-    $('amount-echo').hidden = false;
+    // said only when it is not what was typed ("2,5" -> 2.50 TESTUSD; 6 decimals at most, so exact)
+    const asTyped = input.value.trim() === amount;
+    if (!asTyped) input.value = amount;
+    paint($('amount-echo'), asTyped ? null : { key: 'rehearsal.amountEcho', vars: { amount: `${fmt7(amount6 * 10n)} TESTUSD` } });
+    $('amount-echo').hidden = asTyped;
     const r = await api('/api/rehearsal/message', { recipient: state.kp.publicKey(), amount });
     state.message = rehearsalMessageFor(r, state.kp.publicKey(), { amount6 });
     state.landed = null;
@@ -1019,7 +1074,11 @@ async function sendRehearsal() {
     const { parsed } = state.message;
     showMessage(state.message);
     resetTimeline();
-    step({ key: 'tl.rehearsal.title' }, { key: 'tl.rehearsal.detail', vars: { amount: `${fmt7(parsed.arrival7)} ${assetCode(r.asset)}`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } } }, 'ok');
+    step({ key: 'tl.rehearsal.title' }, [
+      { key: 'tl.circle.detail', vars: messageVars(parsed, assetCode(r.asset)) },
+      { node: p$('p', { class: 'tl-disclosure' }, { key: 'step2.disclosure' }) },
+      { node: technical({ key: 'tl.rehearsal.technical' }) },
+    ], 'ok');
     const inst = state.account?.instances?.rehearsal;
     if (inst && !inst.landingNeeded) setStatus({ key: 'rehearsal.notNeeded', vars: { asset: assetCode(inst.asset) } }, 'muted');
     else setStatus({ key: 'rehearsal.ready' });
@@ -1032,12 +1091,13 @@ async function sendRehearsal() {
   if (state.message?.instance === 'rehearsal' && !state.failed && !$('land').disabled) $('land').focus();
 }
 
+/** What a transfer's message says, for the log: how much, to whom, its nonce. */
+const messageVars = (parsed, code) => ({ amount: `${fmt7(parsed.arrival7)} ${code}`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } });
+
 function showMessage(m) {
   const box = $('message-box');
-  const rehearsal = m.instance === 'rehearsal';
   const asset = PINNED.instances[m.instance].asset;
   fill(box,
-    el('div', { class: 'msg-head' }, p$('span', { class: `tag ${rehearsal ? 'tag-warn' : 'tag-info'}` }, { key: rehearsal ? 'message.tag.rehearsal' : 'message.tag.circle' }), p$('span', { class: 'hint' }, { key: `instance.${m.instance}.label` })),
     el(
       'dl',
       { class: 'facts' },
@@ -1073,28 +1133,29 @@ function termsView(t, asset) {
   return [d];
 }
 
-const sumRow = (label, desc, cls = '') => el('div', { class: `sum-row ${cls}` }, p$('span', { class: 'sum-label' }, { key: label }), p$('span', { class: 'sum-value' }, desc));
-/** The parts of the fee, under it: [label, amount] rows (termsRows' split). */
+const sumRow = (label, desc, cls = '') => el('div', { class: `sum-row ${cls}` }, p$('span', { class: 'sum-label' }, typeof label === 'string' ? { key: label } : label), p$('span', { class: 'sum-value' }, desc));
+/** The parts of the fee, under it: [label, amount] rows (termsRows' split), seven decimals each and no unit. */
 const sumParts = (split) => (split ? el('dl', { class: 'sum-parts' }, split.map(([label, amount]) => el('div', {}, p$('dt', {}, label), p$('dd', {}, amount)))) : null);
 const sumNote = (desc) => (desc ? p$('p', { class: 'sum-note' }, desc) : null);
-/** What the recipient keeps: the tokens, and the XLM now in their own account. */
-const keepOf = (net, xlm) => (xlm ? { key: 'terms.keep.withXlm', vars: { net, xlm } } : { amount: net });
-
 /**
- * The receipt, with the same lines wherever it is shown (the terms, the review, a re-quote; the result in the past
- * tense): what arrives, the fee and what it is made of, what you keep. `r`: rowsFor's answer.
+ * The quote as a sum, with the same lines wherever it is shown (step 3, the review, a re-quote): what arrives, the fee
+ * and what it is made of, what you keep. `r`: rowsFor's answer.
  */
 function receiptSum(r, { id = null, first = null } = {}) {
-  return el(
+  return lineUp(el(
     'div',
     { class: 'receipt-sum', id },
     first,
-    sumRow('terms.arrives', { amount: r.arrival }),
-    sumRow('terms.fee', { amount: r.fee }, 'fee'),
+    sumRow('terms.arrives', { node: cells(r.arrival) }),
+    sumRow('terms.fee', { node: cells(r.fee) }, 'fee'),
     sumParts(r.split),
-    r.covered ? sumRow('terms.keep', keepOf(r.net, r.xlm), 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
+    r.covered ? sumRow(r.xlm ? { key: 'rec.keep', vars: { xlm: r.xlm } } : 'terms.keep', { node: cells(r.net) }, 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
     sumNote(r.rent),
-  );
+  ), [r.arrival, r.fee, r.covered ? r.net : '0']);
+}
+/** The rehearsal says so wherever its quote is: step 3, the review, a re-quote. */
+function sayRehearsal(box) {
+  box.querySelector('[data-disclosure]').hidden = (state.message?.instance ?? state.mode) !== 'rehearsal';
 }
 function drawReceipt(t, asset) {
   const r = rowsFor(t, asset);
@@ -1102,6 +1163,7 @@ function drawReceipt(t, asset) {
     receiptSum(r),
     el('details', { class: 'more' }, p$('summary', {}, { key: 'receipt.breakdown' }), termsDl(r), r.note ? p$('p', { class: 'note' }, r.note) : null),
   );
+  sayRehearsal($('receipt'));
   $('receipt').hidden = false;
 }
 
@@ -1109,11 +1171,12 @@ function drawReceipt(t, asset) {
 function openRequote(title, nodes, actions) {
   const dlg = $('requote-dialog');
   paintText($('requote-title'), title);
+  sayRehearsal(dlg);
   const text = nodes.filter((n) => typeof n === 'string');
   const parts = text.flatMap((s) => localizeText(s).parts);
   const body = parts.length ? { node: p$('p', {}, parts) } : null; // one paragraph: each part alone would be a grid row
   const revised = state.lastTerms ? rowsFor(state.lastTerms.t, state.lastTerms.asset) : null;
-  const receipt = revised ? el('details', { class: 'more receipt-mini' }, p$('summary', {}, { key: 'review.all' }), termsDl(revised)) : null;
+  const receipt = revised ? el('details', { class: 'more' }, p$('summary', {}, { key: 'review.all' }), termsDl(revised)) : null;
   const summary = revised?.covered ? receiptSum(revised, { id: 'requote-summary' }) : null;
   paint($('requote-body'), [summary ? { node: summary } : null, body, receipt ? { node: receipt } : null]);
   const buttons = [...actions.querySelectorAll('button')];
@@ -1229,9 +1292,10 @@ const REVIEW_SEC = 60;
  */
 function reviewFirstReceipt(r, exposed, change) {
   const dialog = $('review-dialog');
+  sayRehearsal(dialog);
   $('review-lower').hidden = change !== 'lower';
   const rows = rowsFor(state.lastTerms.t, assetCode(r.asset));
-  $('review-summary').replaceChildren(receiptSum(rows, { first: sumRow('review.to', { code: short(r.recipient, 4) }) }));
+  $('review-summary').replaceChildren(receiptSum(rows, { first: sumRow('review.to', { code: short(r.recipient, 4) }, 'to') }));
   $('review-exposed').hidden = !exposed;
   const details = $('review-detail');
   details.closest('details').open = false;
@@ -1376,140 +1440,133 @@ async function showEffects(hash, instance) {
     drawResult(null);
     return;
   }
-  $('timeline').append(p$('li', { class: 'divider' }, { key: 'tl.effects.divider' }));
-  const items = fx.steps.map((st) => effectView(st, instance, recipient));
-  // the dot keeps a space on each side in every language (zh joins its parts without one)
-  for (const v of items) step(v.title, [v.detail, { raw: ' · ' }, { node: v.target() }], v.done ? 'ok fx' : 'skip fx');
-  drawResult(items);
+  if (fx.steps.some((st) => st.key === 'account' && st.done && st.title === 'Account created')) state.createdHere = true;
+  drawResult(fx.steps);
 }
 
 /**
- * One effect read back from Horizon, as descriptors (the relayer's step keys; its English is not shown). `detail` has
- * the exact amount (the Activity column); `brief` the same line in cents, for the result card, except what was
- * delivered: exact there too, since cents would say 1.00 for the 0.99987 that arrived.
+ * The five boxes of the blank slip, crossed: `got`, what Horizon recorded of this transaction by the relayer's step keys
+ * (null: not read yet, the boxes stay open), each with what it was. The signature is the one box Horizon has no entry
+ * for: the contract refuses a deposit without it, so a transaction that went through had it checked.
  */
-function effectView(st, instance, recipient) {
-  const code = st.asset && st.asset !== 'XLM' ? st.asset : assetCode(PINNED.instances[instance].asset);
+function didBoxes(got, instance) {
+  const amount = (st) => `${fmtAmount(st.amount, st.asset === 'XLM' ? 0 : 2)} ${st.asset}`;
   const issuer = PINNED.instances[instance].asset.split(':')[1] ?? '';
-  const exact = st.amount ? `${fmtAmount(st.amount, st.asset === 'XLM' ? 0 : 2)} ${st.asset}` : '';
-  const cents = st.amount ? (st.asset === 'XLM' ? exact : `${cents7(stroops(st.amount))} ${st.asset}`) : '';
-  const target = () => (st.key === 'fee' ? linkTo(explorer('account', instanceRelayer(PINNED, instance)), { key: 'fx.linkRelayer' }) : el('a', { class: 'id', href: explorer('account', recipient), target: '_blank', rel: 'noopener noreferrer' }, short(recipient, 4)));
-  let title;
-  let detailOf;
-  switch (st.key) {
-    case 'account':
-      if (st.done && st.title !== 'Account created') {
-        title = { key: 'fx.account.advanced' };
-        detailOf = (amount) => ({ key: 'fx.account.advancedDetail', vars: { amount } });
-      } else {
-        title = { key: 'fx.account.created' };
-        detailOf = (amount) => (st.done ? { key: 'fx.account.createdDetail', vars: { amount } } : { key: 'fx.account.none' });
-      }
-      break;
-    case 'trustline':
-      title = { key: 'fx.trustline.title', vars: { asset: code } };
-      detailOf = () => (st.done ? { key: 'fx.trustline.detail', vars: { asset: code, issuer: { code: short(issuer, 4) } } } : { key: 'fx.trustline.none' });
-      break;
-    case 'credited':
-      title = { key: 'fx.credited.title', vars: { asset: code } };
-      detailOf = () => (st.done ? { key: 'fx.credited.detail', vars: { amount: exact } } : { key: 'fx.credited.none', vars: { asset: code } });
-      break;
-    case 'fee':
-      title = { key: 'fx.fee.title' };
-      detailOf = (amount) => (st.done ? { key: 'fx.fee.detail', vars: { amount } } : { key: 'fx.fee.none' });
-      break;
-    default:
-      title = { en: st.title };
-      detailOf = () => ({ en: st.detail ?? '' });
-  }
-  if (st.key === 'account' && st.done && st.title === 'Account created') state.createdHere = true;
-  return { done: !!st.done, title, detail: detailOf(exact), brief: detailOf(cents), target, st };
+  const advanced = got?.account && got.account.title !== 'Account created'; // the account was there and got the XLM
+  const boxes = [
+    [advanced ? { key: 'did.advanced', vars: { xlm: amount(got.account) } } : { key: 'did.account' }, got?.account, (st) => (advanced ? null : { key: 'fx.account', vars: { amount: amount(st) } })],
+    [{ key: 'did.signature' }, got, () => ({ key: 'fx.signature' })],
+    [{ key: 'did.trustline' }, got?.trustline, () => ({ key: 'fx.trustline', vars: { issuer: { code: short(issuer, 4) } } })],
+    [{ key: instance === 'rehearsal' ? 'did.mock' : 'did.usdc' }, got?.credited, (st) => ({ amount: amount(st) })],
+    [{ key: 'did.relayer' }, got?.fee, (st) => ({ amount: amount(st) })],
+  ];
+  return el('ul', { class: 'did result-fx' }, boxes.map(([label, st, detail]) => el(
+    'li',
+    { class: st ? 'ok' : got ? 'skip' : 'unread' },
+    got ? crossBox(!!st) : el('span', { class: 'x blank', 'aria-hidden': 'true' }),
+    el('span', { class: 'fx-text' }, p$('span', { class: 'fx-title' }, label), got ? p$('span', { class: 'fx-detail' }, st ? detail(st) : { key: 'fx.none' }) : null),
+  )));
 }
 
+/** One of the receipt's three amounts: its label, and the number in cells. */
+const bigSum = (label, amount) => el('div', { class: 'sum-f' }, p$('span', { class: 'l' }, label), cells(amount, { unit: false }));
+
 /**
- * Step 4: the result card. It leads with what the visitor now has (two decimals, rounded down), then the receipt
- * lines with exact amounts (in the past tense: "Arrived"), what the one transaction did (effectView's `brief`), and
- * where to go next.
+ * Step 4: the blank slip, filled in. The outcome and what the visitor now has, their address and the exact amounts in
+ * cells, the same five boxes crossed (didBoxes), what the fee was made of, and where to go next. `steps`: the relayer's
+ * reading of the transaction from Horizon, null when it could not be read.
  */
-function drawResult(items) {
+function drawResult(steps) {
   const L = state.landed;
   if (!L) return;
   const recipient = state.kp.publicKey();
   const inst = L.instance;
   const code = assetCode(PINNED.instances[inst].asset);
   const card = $('result');
-  const fx = Object.fromEntries((items ?? []).filter((v) => v.done && v.st?.amount).map((v) => [v.st.key, v.st]));
+  const got = steps && Object.fromEntries(steps.filter((st) => st.done).map((st) => [st.key, st]));
+  const fx = Object.fromEntries(Object.entries(got ?? {}).filter(([, st]) => st.amount));
   const terms = state.lastTerms?.t ?? null;
   // what arrived and what the fee was: as recorded on chain when Horizon has it, else as the terms said
   const arrival7 = fx.credited ? stroops(fx.credited.amount) : terms ? BigInt(terms.arrival7) : null;
   const fee7 = fx.fee ? stroops(fx.fee.amount) : terms ? BigInt(terms.fee7) : null;
   const net7 = arrival7 !== null && fee7 !== null ? arrival7 - fee7 : null;
   const xlm = fx.account ? `${fmtAmount(fx.account.amount, 0)} XLM` : null;
-  const net = net7 !== null ? `${floorCents7(net7)} ${code}` : null; // the headline: never more than the account got
-  const headline = !net
+  const net = net7 !== null ? `${fmt7(net7)} ${code}` : null;
+  const said = !net
     ? { key: 'result.landed', vars: { ledger: L.ledger } }
     : !xlm
-      ? { key: 'result.doneOnly', vars: { net } }
-      : { key: fx.account.title === 'Account created' ? 'result.done' : 'result.doneExisting', vars: { net, xlm } };
+      ? { key: 'result.doneOnly', vars: { net, ledger: L.ledger } }
+      : { key: fx.account.title === 'Account created' ? 'result.done' : 'result.doneExisting', vars: { net, xlm, ledger: L.ledger } };
   // the split and the rent note are the terms' own; shown only when the fee on chain is the one they said
-  const said = terms && fee7 !== null && BigInt(terms.fee7) === fee7 ? rowsFor(terms, code) : null;
-  const summary =
-    arrival7 !== null && fee7 !== null
+  const fee = terms && fee7 !== null && BigInt(terms.fee7) === fee7 ? rowsFor(terms, code) : null;
+  const op = (sign) => el('b', { class: `op ${sign === '=' ? 'op-equals' : 'op-minus'}`, 'aria-hidden': 'true' }, sign);
+  const summary = [
+    el('div', { class: 'addr-field' }, p$('span', { class: 'l' }, { key: 'rec.paidTo' }), el('span', { class: 'addr' }, el('span', { class: 'comb' }, el('code', { translate: 'no' }, recipient)))),
+    net7 !== null
       ? el(
           'div',
-          { class: 'receipt-sum result-sum' },
-          sumRow('result.arrived', { amount: `${fmt7(arrival7)} ${code}` }),
-          sumRow('terms.fee', { amount: `${fmt7(fee7)} ${code}` }, 'fee'),
-          sumParts(said?.split),
-          sumRow('terms.keep', keepOf(`${fmt7(net7)} ${code}`, xlm), 'keep'),
-          sumNote(said?.rent),
+          { class: 'sum result-sum' },
+          bigSum({ key: 'rec.arrived', vars: { asset: code } }, `${fmt7(arrival7)} ${code}`),
+          op('−'),
+          bigSum({ key: 'rec.fee' }, `${fmt7(fee7)} ${code}`),
+          op('='),
+          bigSum(xlm ? { key: 'rec.keep', vars: { xlm } } : { key: 'rec.keepOnly' }, `${fmt7(net7)} ${code}`),
         )
-      : null;
+      : null,
+  ];
   // after a rehearsal the real thing is one click away while the demo's wallet can send it, or has: then it comes first
   // (this address has an account now but no USDC trustline, so it can still receive it)
   const real = inst === 'rehearsal' && (practiceUnderWay() || (!state.practice?.landed && practiceOn() && practiceOfferNow() === 'send'));
   const startOver = btn({ key: 'result.startOver' }, askNewKey, !real);
-  const next = [startOver, linkTo('#evidence', { key: 'result.seeCircle' }, { class: 'btn btn-secondary' })];
+  const next = [startOver, linkTo('#evidence', { key: 'result.seeCircle' }, { class: 'btn btn-ghost' })];
   if (inst === 'rehearsal') {
     const b = p$('button', { type: 'button', class: real ? 'btn btn-primary' : 'btn btn-ghost' }, { key: 'result.tryCircle' });
     b.addEventListener('click', () => {
+      // this address has an account by now: a new one shows the account being opened too. Not a wallet's, nor one that a burn
+      // is, or may be, addressed to
+      if (!state.wallet && !practiceUnderWay() && !savedBurn(recipient) && !$('burn-hash').value.trim() && !$('circle-message').value.trim()) newKey();
       // this button goes away with the rehearsal's result: the focus moves to the tab, or to what there is to press or follow
       setMode('circle', { focus: true });
       if (state.practice?.message && !state.practice.taken && !$('circle-land').disabled) return toStep3();
-      $('step-2').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      showButton();
       ['practice-send', 'practice-steps', 'practice-title'].map($).find((n) => !n.disabled && !n.closest('[hidden]'))?.focus({ preventScroll: true });
     });
     if (real) next.unshift(b);
     else next.push(b);
   }
   fill(card,
+    p$('h4', { class: 'result-title outcome' }, { key: 'three.arrived' }),
+    p$('p', { class: 'result-say' }, said),
+    inst === 'rehearsal' ? p$('p', { class: 'disclosure' }, { key: 'step2.disclosure' }) : null,
+    summary,
+    el('div', { class: 'done' }, p$('p', { class: 'l' }, { key: got ? 'rec.done' : 'result.pending' }), didBoxes(got, inst)),
     el(
       'div',
-      { class: 'result-head' },
-      el('span', { class: 'result-icon', 'aria-hidden': 'true' }, ICON_CHECK()),
-      el('div', { class: 'result-titles' }, p$('h4', { class: 'result-title' }, headline), net ? p$('p', { class: 'result-sub' }, { key: 'result.ledgerLine', vars: { ledger: L.ledger } }) : null),
+      { class: 'result-more' },
+      fee?.split ? el('div', { class: 'fee-parts' }, p$('p', { class: 'l' }, { key: 'receipt.partsIn', vars: { asset: code } }), sumParts(fee.split), sumNote(fee.rent)) : null,
+      el(
+        'div',
+        { class: 'result-look' },
+        el('p', { id: 'result-balance', hidden: 'hidden' }),
+        el('p', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }), linkTo(explorer('account', recipient), { key: 'result.viewAccount' }), linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' })),
+      ),
     ),
-    inst === 'rehearsal' ? p$('p', { class: 'tag tag-warn' }, { key: 'result.disclosure' }) : null,
-    summary,
-    el('div', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }, { class: 'ext-link' }), linkTo(explorer('account', recipient), { key: 'result.viewAccount' }, { class: 'ext-link' })),
-    items
-      ? el('div', { class: 'result-what' }, p$('p', { class: 'sub-title' }, { key: 'result.whatHappened' }), el('ul', { class: 'result-fx' }, items.map((v) => el('li', { class: v.done ? 'ok' : 'skip' }, el('span', { class: 'fx-icon', 'aria-hidden': 'true' }, v.done ? ICON_CHECK() : '–'), el('span', { class: 'fx-text' }, p$('span', { class: 'fx-title' }, v.title), p$('span', { class: 'fx-detail' }, v.brief))))))
-      : p$('p', { class: 'hint' }, { key: 'result.pending' }),
-    el(
-      'details',
-      { class: 'more result-details' },
-      p$('summary', {}, { key: 'result.details' }),
-      el('p', { id: 'result-balance', class: 'result-balance', hidden: 'hidden' }),
-      el('p', {}, linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' }, { class: 'ext-link' })),
-    ),
-    el('div', { class: 'result-next' }, p$('p', { class: 'sub-title' }, { key: 'result.next' }), el('div', { class: 'btn-row' }, next)),
+    el('div', { class: 'result-next btn-row' }, next),
   );
+  // longer amounts make smaller cells: the stylesheet needs the cells in the widest amount, and in all three
+  if (net7 !== null) {
+    const n = [arrival7, fee7, net7].map((v) => String(v / 10_000_000n).length + 7);
+    const sum = lineUp(card.querySelector('.sum'), [fmt7(arrival7), fmt7(fee7), fmt7(net7)]);
+    sum.style.setProperty('--w', Math.max(...n));
+    sum.style.setProperty('--t', n[0] + n[1] + n[2]);
+  }
   card.hidden = false;
   $('result-empty').hidden = true;
   $('receipt').hidden = true;
-  drawSteps();
+  $('checks').open = false;
+  updateButtons();
   card.focus({ preventScroll: true });
-  card.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  $('step-4').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
 
 function drawBalance(a) {
@@ -1543,7 +1600,8 @@ function landCircle() {
   resetTimeline();
   const fast = parsed.expirationBlock !== 0n ? { key: 'tl.circle.fast', vars: { ledger: String(parsed.expirationBlock) } } : null;
   const ours = !!state.practice?.message && state.practice.message === state.message.messageHex;
-  step({ key: ours ? 'practice.received' : 'tl.circle.title' }, [{ key: 'tl.circle.detail', vars: { amount: `${fmt7(parsed.arrival7)} USDC`, recipient: { code: short(parsed.recipient, 4) }, nonce: { code: short(parsed.nonce, 8) } } }, fast], 'ok');
+  // the demo's own transfer is in the log already, up to "Ready to receive"
+  if (!ours) step({ key: 'tl.circle.title' }, [{ key: 'tl.circle.detail', vars: messageVars(parsed, 'USDC') }, fast], 'ok');
   startWithLimits(state.message);
 }
 
@@ -1601,6 +1659,39 @@ function sendPractice() {
   setStatus('');
   runPractice();
   $('practice-steps').focus({ preventScroll: true }); // the button that had it is gone
+  $('practice-steps').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+/** "Try the rehearsal instead": the demo's wallet cannot send now, and a rehearsal needs nothing of it. */
+function rehearseInstead() {
+  if (state.busy) return;
+  state.tabChosen = true;
+  setMode('rehearsal');
+  $('send-rehearsal').focus({ preventScroll: true });
+  showButton();
+}
+/** The refusals after which it is offered: not when the relayer itself did not answer, or a new address is what helps. */
+const REHEARSE_AFTER = new Set(['RateLimited', 'PracticeEmpty', 'PracticeOff', 'RelayerLow', 'BurnFailed', 'PracticeAnswer']);
+
+/** The button to press now, enabled or not yet: step 2's, or step 3's once it is its turn. None in the manual steps. */
+function nextButton() {
+  const all = [...document.querySelectorAll('#step-2 .btn-primary, #step-3[aria-current] .btn-primary')].filter((b) => b.offsetParent);
+  return all.find((b) => !b.disabled) ?? all[0] ?? null;
+}
+/** Brings it into view near the bottom edge, so that what comes before it stays above it; without one, step 2. */
+function showButton() {
+  const b = nextButton();
+  (b ?? $('step-2')).scrollIntoView({ block: b ? 'end' : 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+/** "Try it" goes to the top of the section, or as far down as the button to press when that would be below the edge. */
+function tryIt(e) {
+  const b = nextButton();
+  if (!b || state.landed || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const top = $('try').getBoundingClientRect().top;
+  if (b.getBoundingClientRect().bottom - top + 116 <= innerHeight) return; // 20 px above the section, 96 below the button (style.css)
+  e.preventDefault();
+  if (location.hash !== '#try') history.pushState(null, '', '#try');
+  $('try').focus({ preventScroll: true }); // as the link does
+  showButton();
 }
 
 /**
@@ -1646,7 +1737,7 @@ function clearFilled(run) {
 
 /** One transfer from the click (or its known burn) to Circle's signature. Ends when the tab changes address. */
 async function runPractice(burnTx = null) {
-  const run = { address: state.kp.publicKey(), burnTx, phase: burnTx ? 'burning' : 'asking', again: false, paused: null, error: null, message: null, attestation: null, filled: {}, taken: false, landed: false };
+  const run = { address: state.kp.publicKey(), burnTx, phase: burnTx ? 'burning' : 'asking', again: false, paused: null, error: null, message: null, attestation: null, filled: {}, taken: false, landed: false, resumed: !!burnTx, times: {}, detail: null };
   if (state.practice) clearFilled(state.practice); // asked again
   state.practice = run;
   try {
@@ -1716,11 +1807,16 @@ async function watchBurn(run) {
   };
   run.paused = null;
   updateButtons();
+  // for the log: when this page saw the burn confirmed and signed; what the first look after a reload finds came before it
+  let seen = run.phase !== 'burning' || !run.resumed;
   for (;;) {
     let retryAfter = 0;
     try {
       const r = await lookApi(`/api/practice/${run.burnTx}`);
       if (state.practice !== run) return;
+      if (seen && run.phase === 'burning' && ['attesting', 'complete'].includes(r.status)) run.times.attesting = new Date();
+      if (seen && r.status === 'complete') run.times.complete = new Date();
+      seen = true;
       if (r.status === 'complete') return practiceReady(run, r);
       if (r.status === 'failed') throw Object.assign(new Error('the burn was reverted on Base Sepolia'), { code: 'BurnFailed' });
       if (r.status !== run.phase && ['burning', 'attesting'].includes(r.status)) {
@@ -1743,7 +1839,9 @@ async function watchBurn(run) {
 /** Circle has signed it: checked as a pasted message is, then into the fields, and on to step 3. */
 function practiceReady(run, { message, attestation }) {
   try {
-    run.message = circleMessageFor({ messageHex: message, attestationHex: attestation, recipient: run.address, pinned: PINNED }).messageHex;
+    const m = circleMessageFor({ messageHex: message, attestationHex: attestation, recipient: run.address, pinned: PINNED });
+    run.message = m.messageHex;
+    run.detail = messageVars(m.parsed, 'USDC');
   } catch (e) {
     throw Object.assign(new Error(e.message), { code: 'PracticeAnswer' });
   }
@@ -1828,7 +1926,6 @@ function drawPractice() {
   const card = $('practice');
   const run = state.practice;
   const on = practiceOn();
-  $('tab-one-click').hidden = state.config?.practice?.available !== true;
   if (card.hidden === on) {
     card.hidden = !on;
     // the manual steps are the only way without the card, and the other way with it (left open where someone is at them)
@@ -1836,8 +1933,7 @@ function drawPractice() {
     fold.querySelector('summary').hidden = !on;
     fold.open = !on || !!$('burn-hash').value.trim() || !!$('circle-message').value.trim();
   }
-  const empty = $('timeline').querySelector('.empty');
-  if (empty) paint(empty, emptyLine());
+  freshenLog();
   const keyNeeded = practiceUnderWay() || (!!state.kp && !!savedBurn(loadKey().publicKey()));
   window[keyNeeded ? 'addEventListener' : 'removeEventListener']('beforeunload', askBeforeLeaving);
   if (!on) return;
@@ -1851,15 +1947,17 @@ function drawPractice() {
   const said = off ? 'off' : checkingWallet() ? 'checking' : offer;
   if (note.dataset.said !== said) {
     note.dataset.said = said;
-    const n = state.config.practice.perHour;
-    const yourself = { node: linkTo('#manual-steps', { key: 'practice.yourself' }) }; // chrome.mjs opens the fold
+    const { perHour: hour, perDay: day } = state.config.practice;
     if (off) paint(note, { key: 'land.hintBlocked' });
-    else if (offer === 'send') paint(note, n ? { plural: 'practice.perHour', count: n } : null);
+    else if (offer === 'send') paint(note, [{ key: 'practice.time' }, hour && day ? { key: 'practice.perHourDay', vars: { hour, day } } : hour ? { plural: 'practice.perHour', count: hour } : null]);
     else if (offer === 'notNeeded') paint(note, { key: 'land.hintNotNeeded' });
     else if (said === 'checking') paint(note, { key: 'practice.checking' });
     else if (offer === 'low') paint(note, { key: 'err.RelayerLow', vars: { instance: { key: 'instance.circle.name' } } }); // a burn of one's own could not land either
-    else paint(note, [{ key: `practice.${offer}` }, yourself]);
+    else paint(note, { key: `practice.${offer}` });
   }
+  const instead = $('practice-else');
+  instead.hidden = off || state.account?.instances?.rehearsal?.landingNeeded === false || !(run ? REHEARSE_AFTER.has(run.error?.code) : ['low', 'empty', 'limit', 'busy', 'unread'].includes(said));
+  $('practice-rehearse').className = run ? 'btn btn-secondary' : 'btn btn-primary'; // black: the next thing to press
   clearTimeout(practiceTimer);
   if (!off && (run ? refusedForNow() : ['low', 'empty', 'limit', 'busy', 'unread'].includes(offer))) {
     practiceTimer = setTimeout(() => state.mode === 'circle' && refreshPractice(), checkingWallet() ? 5_000 : 60_000);
@@ -1928,9 +2026,8 @@ function drawPracticeAlert(run) {
     return;
   }
   const v = errorView(run.error, { ...errCtx(), practice: true });
-  const own = ['newKey', 'reload', 'burnYourself'].includes(v.action);
-  const yourself = !own && !['BurnFailed', 'RelayerLow'].includes(run.error.code) ? linkTo('#manual-steps', { key: 'practice.yourself' }, { class: 'btn btn-secondary' }) : null;
-  fillAlert(box, v, [own ? actionFor(v, run.error) : btn({ key: 'action.tryAgain' }, sendPractice), yourself]);
+  // the other ways are under the panel: the rehearsal (drawPractice), then the fold with the steps for one's own test USDC
+  fillAlert(box, v, [['newKey', 'reload', 'burnYourself'].includes(v.action) ? actionFor(v, run.error) : btn({ key: 'action.tryAgain' }, sendPractice)]);
 }
 /** "Check again", after the page stopped looking: another ten minutes for the same burn. */
 function watchAgain(run) {
@@ -1989,10 +2086,10 @@ function contractItem(label, id) {
   return el(
     'span',
     { class: 'contract-id' },
-    p$('span', { class: 'dep-label' }, { key: 'footer.contractNote', vars: { label: localizeText(label).parts } }),
+    p$('span', { class: 'dep-label' }, localizeText(label).parts),
     ' ',
     link(explorer('contract', id), short(id, 4)),
-    p$('strong', { class: 'never' }, { key: 'footer.contractNever' }),
+    p$('strong', { class: 'never' }, { key: 'ev.never' }),
   );
 }
 
@@ -2027,7 +2124,7 @@ function drawDeployment() {
   for (const child of [...box.children]) {
     const text = child.textContent;
     if (child.classList.contains('contract-id')) contracts.append(child);
-    else if (/^Fee: /.test(text)) policy.append(...feeRows(c, text));
+    else if (/^Fee: /.test(text)) policy.append(...feeRows(c));
     else if (/^XLM price /.test(text) && c.price) policy.append(p$('dt', {}, { key: 'footer.priceLabel' }), p$('dd', {}, { key: 'footer.price', vars: { price: c.price.xlmUsd, source: priceSource(c.price) } }));
     else {
       const first = child.firstChild;
@@ -2038,8 +2135,8 @@ function drawDeployment() {
   box.replaceChildren(el('div', { class: 'dep-grid' }, accounts, contracts), policy);
 }
 
-/** The fee policy and the limits from the config's numbers; the relayer's own English under a fold. */
-function feeRows(c, english) {
+/** The fee policy and the limits from the config's numbers. */
+function feeRows(c) {
   const fp = c.feePolicy ?? {};
   const lim = c.limits ?? {};
   const count = (n) => i18n.t.fmt.count(n);
@@ -2056,7 +2153,6 @@ function feeRows(c, english) {
       {},
       el('ul', { class: 'limits' }, limit('limits.perVisitor', lim.landingsPerHourPerIp), limit('limits.per48', lim.landingsPerHourPer48), limit('limits.perInstance', lim.landingsPerHourPerInstance), limit('limits.waiting', lim.waitingPerGroup), limit('limits.practice', c.practice?.perHour)),
       p$('p', { class: 'hint' }, { key: 'limits.note' }),
-      el('details', { class: 'more' }, p$('summary', {}, { key: 'footer.relayerWording' }), el('p', { lang: 'en', class: 'src-en' }, english)),
     ),
   ];
 }
@@ -2159,7 +2255,10 @@ function wire() {
   $('rehearsal-amount').addEventListener('input', () => {
     state.amount.typed = true; // the visitor's own amount: the default from current costs never replaces it
     hideAmountDefault();
-    if (!$('amount-error').hidden) clearAmountError();
+    if ($('amount-error').hidden) return;
+    clearAmountError();
+    state.failed = false;
+    updateButtons();
   });
   // a default that came while the cursor was in the untouched field goes in once the cursor leaves it (not when only
   // the window lost focus: the cursor comes back into the field with the window)
@@ -2172,6 +2271,7 @@ function wire() {
   });
   $('circle-land').addEventListener('click', landCircle);
   $('practice-send').addEventListener('click', sendPractice);
+  $('practice-rehearse').addEventListener('click', rehearseInstead);
   $('burn-hash').addEventListener('input', drawIrisLink);
   $('iris-json').addEventListener('input', readPastedAnswer);
   for (const id of ['circle-message', 'circle-attestation']) $(id).addEventListener('input', updateButtons);
@@ -2228,6 +2328,7 @@ function wireExtras() {
   }
   $('use-wallet').addEventListener('click', useWallet);
   $('use-wallet').hidden = false;
+  for (const a of document.querySelectorAll('#hero-try, .site-nav a[href="#try"]')) a.addEventListener('click', tryIt);
 }
 
 /**
@@ -2253,7 +2354,12 @@ async function loadConfig() {
       const desc = wait === null ? { key: 'app.relayerUnavailable', vars: { reason } } : { key: 'app.relayerRetry', vars: { reason, wait: { wait } } };
       showPageAlert(desc);
       setStatus(desc, 'bad');
-      if (wait === null) return null;
+      if (wait === null) {
+        state.noRelayer = true;
+        paint($('badge'), { key: 'account.lookupFailed', vars: { reason } });
+        updateButtons();
+        return null;
+      }
       await sleep(wait * 1000);
     }
   }
@@ -2308,7 +2414,7 @@ async function start() {
   if (!state.untrusted && !state.stale) state.amount.pending = followCosts().catch(() => {}); // never in the way of a rehearsal
   await refreshAccount();
   if (state.untrusted) {
-    const why = [{ key: 'banner.untrustedPlain' }, { en: trust.note }];
+    const why = [{ key: 'banner.untrustedPlain' }, { en: `${trust.note.charAt(0).toUpperCase()}${trust.note.slice(1)}.` }];
     showPageAlert(why);
     setStatus(why, 'bad');
   } else if (state.stale) {

@@ -88,7 +88,8 @@ export function formatters(locale) {
     wait(sec) {
       const s = Math.max(0, Math.ceil(Number(sec)));
       if (!Number.isFinite(s)) return null;
-      return s < 90 ? rel.format(s, 'second') : rel.format(Math.ceil(s / 60), 'minute');
+      if (s < 90) return rel.format(s, 'second');
+      return s <= 5_400 ? rel.format(Math.ceil(s / 60), 'minute') : rel.format(Math.ceil(s / 3_600), 'hour');
     },
     utcTime(iso) {
       const d = new Date(iso);
@@ -530,14 +531,15 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
     net: covered ? usd(terms.net7) : null,
     shortfall: covered ? null : usd(b.shortfall7),
     xlm: xlm > 0n ? xlmOf(xlm) : null,
-    // the fee's three parts, [label, amount]: they add up to it. A network fee the relayer pays is 0 of it, and is
-    // shown even when no XLM is advanced; `rent` under it then says what it is quoted at
+    asset,
+    // the fee's three parts, [label, amount in `asset`]: seven decimals each, so the column adds up by eye. A network fee
+    // the relayer pays is 0 of it, and is shown even when no XLM is advanced; `rent` under it says what it is quoted at
     split:
       xlm > 0n || paid
         ? [
-            ...(xlm > 0n ? [[k('receipt.part.xlm', { xlm: xlmOf(xlm) }), { amount: usd(b.advanceValue7) }]] : []),
-            [k(networkLabel), paid ? { amount: `0 ${asset}` } : k('receipt.part.network', networkValue)],
-            [k('terms.margin'), { amount: usd(b.margin7) }],
+            ...(xlm > 0n ? [[k('receipt.part.xlm', { xlm: xlmOf(xlm) }), { amount: fmt7(b.advanceValue7, 7) }]] : []),
+            [paid ? k(networkLabel) : k('receipt.part.network', { xlm: networkValue.xlm }), { amount: fmt7(paid ? 0n : b.networkFee7, 7) }],
+            [k('terms.margin'), { amount: fmt7(b.margin7, 7) }],
           ]
         : null,
     rent: rentNote(BigInt(b.networkFeeStroops), { paid, fmt7 }),
@@ -748,12 +750,12 @@ export function errorHeadline(e, ctx = {}) {
     case 'AboveFeeLimit': {
       const r = e.receipt;
       const money = (v) => `${fmt7(v)} ${ctx.instance === 'circle' ? 'USDC' : 'TESTUSD'}`;
+      if (code === 'NoNetReceipt') return { parts: [k('err.NoNetReceipt')], kind: code };
+      // the two figures stand under the title, one to a row
       const known = [r?.net7, r?.fee7, r?.minNet7, r?.limit7].every((v) => typeof v === 'bigint');
-      let said = k('err.NoNetReceipt');
-      if (code === 'BelowMinimum') said = known ? k('err.BelowMinimum', { net: money(r.net7), limit: money(r.minNet7) }) : k('err.BelowMinimum.plain');
-      else if (code === 'AboveFeeLimit') said = known ? k('err.AboveFeeLimit', { fee: money(r.fee7), limit: money(r.limit7) }) : k('err.AboveFeeLimit.plain');
-      // never "later" for a message anyone can submit (errorView says to land it now)
-      return { parts: code === 'NoNetReceipt' || e.exposed === true ? [said] : [said, k('err.limitLater')], kind: code };
+      const rows = code === 'BelowMinimum' ? [['err.row.keep', r?.net7], ['err.row.minimum', r?.minNet7]] : [['err.row.fee', r?.fee7], ['err.row.limit', r?.limit7]];
+      // "later" is never said of a message anyone can submit (errorView says to receive it now)
+      return { parts: [k(`err.${code}`)], rows: known ? rows.map(([label, v]) => [k(label), { amount: money(v) }]) : null, next: k('err.limitLater'), kind: code };
     }
     case 'ReviewCancelled':
       return { parts: [k(ctx.reviewExpired ? 'err.ReviewExpired' : 'err.ReviewCancelled')], kind: code };
@@ -878,8 +880,9 @@ export function errorView(e, ctx = {}) {
   const nonce = e?.code === 'MessageExpired' || h.kind === 'MessageExpired' ? e?.nonce ?? null : null;
   return {
     headline: h.parts,
+    rows: h.rows ?? null, // the figures behind the headline, as [label, amount]
     // an open destination caller: the message must not be left waiting, whatever stopped this landing
-    next: e?.exposed === true ? k(wait > 0 || NOT_NOW.has(e?.code ?? h.kind) ? 'err.exposedWait' : 'err.exposedNow') : null,
+    next: e?.exposed === true ? k(wait > 0 || NOT_NOW.has(e?.code ?? h.kind) ? 'err.exposedWait' : 'err.exposedNow') : h.next ?? null,
     funds,
     reattest: nonce ? k('refusal.reattest', { nonce: { code: nonce } }) : null,
     reattestRequest: nonce ? `POST /v2/reattest/0x${nonce}` : null,

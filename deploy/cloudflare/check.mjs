@@ -165,6 +165,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const pin = await (await get('/deployment.mjs')).text();
   check(pin === readFileSync(pinFile, 'utf8'), `/deployment.mjs is ${opt('--pin') ? 'the --pin file' : "this repository's apps/web/deployment.mjs"}`);
 
+  // the container runs the image of this version: one kept from before a deploy still serves the old page
+  for (const f of ['app.js', 'style.css']) {
+    const served = await (await get(`/${f}`)).text();
+    check(served === readFileSync(join(repo, 'apps/web', f), 'utf8'), `/${f} is this repository's apps/web/${f}`);
+  }
+
   // 3. Static files and their caching
   const sdk = await get('/vendor/stellar-sdk.min.js', { method: 'HEAD' });
   check(sdk.status === 200 && /max-age=86400/.test(sdk.headers.get('cache-control') ?? ''), 'the SDK bundle is cached for a day', sdk.headers.get('cache-control'));

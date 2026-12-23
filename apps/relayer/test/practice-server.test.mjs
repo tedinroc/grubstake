@@ -403,7 +403,7 @@ test('GET of a hash this process does not know: looked up at Circle on the visit
 test('/api/config practice: from memory, with why it is unavailable; the limits are in the text', async () => {
   const h = relayer({ base: { usdc6: 1_000_000n } });
   const first = (await h.call('/api/config')).body;
-  assert.deepEqual(first.practice, { amount6: '1000000', sourceDomain: 6, wallet: WALLET, available: false, reason: 'unread', coversNetworkFee: true, perHour: 2 });
+  assert.deepEqual(first.practice, { amount6: '1000000', sourceDomain: 6, wallet: WALLET, available: false, reason: 'unread', coversNetworkFee: true, perHour: 2, perDay: 4 });
   assert.match(first.limits.text, /Real Circle transfers from this demo's wallet: 2 an hour and 4 a day per visitor, 4 an hour and 8 a day per IPv6 \/48, 10 an hour and 40 a day for everyone together, counted only for transfers made$/);
   assert.equal(first.upstream.iris.perHour, 3_600);
   await h.app.practice.idle();

@@ -11,7 +11,7 @@ import { ROOT } from '../extend-ttl.mjs';
 import { IRIS_SANDBOX } from '../../packages/sdk/src/iris.mjs';
 import { BASE_SEPOLIA_EXPLORER } from '../../apps/relayer/practice.mjs';
 import EN from '../../apps/web/i18n-en.mjs';
-import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, floorCents7, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
+import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
 import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
 
@@ -40,10 +40,18 @@ test('index.html works under the CSP: no inline style, script or handler; script
     assert.equal(m[2].trim(), '', 'no inline script');
   }
   const served = new Set(readdirSync(WEB).filter((f) => statSync(join(WEB, f)).isFile()));
-  for (const m of HTML.matchAll(/(?:src|href)="\/([a-z0-9.-]+\.(?:js|mjs|css|svg|png|ico))"/gi)) assert.ok(served.has(m[1]), `/${m[1]} is a file in apps/web`);
+  for (const m of HTML.matchAll(/(?:src|href)="\/([a-z0-9.-]+\.(?:js|mjs|css|svg|png|ico|woff2))"/gi)) assert.ok(served.has(m[1]), `/${m[1]} is a file in apps/web`);
+  // the fonts are the page's own files, with their licences next to them; the page is readable before they arrive
+  const css = readFileSync(join(WEB, 'style.css'), 'utf8');
+  const fonts = [...css.matchAll(/url\("?([^")]+)"?\)/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:'));
+  assert.ok(fonts.length >= 5);
+  for (const u of fonts) assert.ok(/^\/[a-z0-9-]+\.woff2$/.test(u) && served.has(u.slice(1)), `${u} is a file in apps/web`);
+  assert.equal([...css.matchAll(/@font-face/g)].length, [...css.matchAll(/font-display: swap/g)].length);
+  for (const f of ['ofl-barlow-condensed.txt', 'ofl-ibm-plex.txt']) assert.ok(served.has(f), f);
+  assert.match(HTML, /<meta name="color-scheme" content="only light">/, 'one look, with no theme switch');
   assert.match(HTML, /<html lang="en" dir="ltr"/);
   assert.match(HTML, /<meta name="viewport" content="width=device-width, initial-scale=1/);
-  assert.doesNotMatch(HTML, /fonts\.googleapis|@import|<link[^>]+https?:\/\/[^>]+stylesheet/i, 'no web fonts or remote styles');
+  assert.doesNotMatch(HTML, /fonts\.googleapis|@import|<link[^>]+https?:\/\/[^>]+stylesheet/i, 'no remote fonts or styles');
 });
 
 test('index.html: every key it names is in the catalog, and its English is the catalog\'s English', () => {
@@ -169,13 +177,17 @@ test('app.js: visible text comes from the catalog; no English literal is drawn o
 
 test('ui-state: the four steps follow the visitor: address, transfer, landing, result', () => {
   const s = (o) => stepStates({ accountKnown: true, notNeeded: false, hasMessage: false, landing: false, failed: false, landed: false, refused: false, ...o });
-  assert.deepEqual(stepStates({ accountKnown: false }), { 1: 'current', 2: 'upcoming', 3: 'upcoming', 4: 'upcoming' });
+  // no answer about the account: being asked, no relayer to ask, or a lookup that failed (Refresh is the visitor's to press)
+  assert.deepEqual(stepStates({ accountKnown: false, checking: true }), { 1: 'working', 2: 'upcoming', 3: 'upcoming', 4: 'upcoming' });
+  assert.equal(stepStates({ accountKnown: false, checking: true, unavailable: true })[1], 'attention');
+  assert.equal(stepStates({ accountKnown: false })[1], 'current');
   assert.deepEqual(s({}), { 1: 'done', 2: 'current', 3: 'upcoming', 4: 'upcoming' });
   assert.deepEqual(s({ hasMessage: true }), { 1: 'done', 2: 'done', 3: 'current', 4: 'upcoming' });
   assert.deepEqual(s({ hasMessage: true, landing: true }), { 1: 'done', 2: 'done', 3: 'working', 4: 'upcoming' });
   assert.deepEqual(s({ hasMessage: true, failed: true }), { 1: 'done', 2: 'done', 3: 'attention', 4: 'upcoming' });
-  // too small: a larger rehearsal (step 2) is the fix, and step 3 shows why
-  assert.deepEqual(s({ hasMessage: true, refused: true }), { 1: 'done', 2: 'attention', 3: 'attention', 4: 'upcoming' });
+  // too small: a larger rehearsal (step 2) is the fix, said there; step 3 waits for it
+  assert.deepEqual(s({ hasMessage: true, refused: true }), { 1: 'done', 2: 'attention', 3: 'upcoming', 4: 'upcoming' });
+  assert.deepEqual(s({ hasMessage: true, refused: true, failed: true }), { 1: 'done', 2: 'attention', 3: 'upcoming', 4: 'upcoming' });
   assert.deepEqual(s({ landed: true }), { 1: 'done', 2: 'done', 3: 'done', 4: 'done' });
   // an address that already has the trustline: nothing to land, a new address starts over
   assert.deepEqual(s({ notNeeded: true, hasMessage: true }), { 1: 'attention', 2: 'done', 3: 'blocked', 4: 'upcoming' });
@@ -268,8 +280,6 @@ test('ui-state: after a too-small refusal the page suggests a comfortable amount
   assert.equal(suggestRehearsal7(50_000_000n, { ...b, marginBps: 200 }).keep7, 100_000_000n - (2_100_000n + 2_000_000n));
   assert.equal(cents7(17_400_000n), '1.74');
   assert.equal(cents7(19_997_400n), '2.00');
-  assert.equal(floorCents7(19_997_400n), '1.99');
-  assert.equal(floorCents7(995_853_357n), '99.58');
   assert.equal(stroops('2.5000000'), 25_000_000n);
   assert.equal(stroops('1.6'), 16_000_000n);
 });
@@ -351,7 +361,7 @@ test('app.js: typing marks the amount as the visitor\'s; the cost default goes t
   // the field's HTML default is the SDK's
   const field = HTML.match(/<input id="rehearsal-amount"[^>]*>/)[0];
   assert.equal(field.match(/\svalue="([^"]*)"/)[1], REHEARSAL_DEFAULT_AMOUNT);
-  assert.match(field, /aria-describedby="amount-error amount-range amount-default amount-hint"/);
+  assert.match(field, /aria-describedby="amount-error amount-range amount-default"/);
   assert.match(HTML, /<p id="amount-default" class="hint" hidden><\/p>/);
 });
 
@@ -371,20 +381,24 @@ test('set-publish-urls: fills the links, drops the pending text, shows the linke
   assert.throws(() => cleanUrl('https://example.com/?a=1', '--repo'));
 });
 
-test('index.html: the step cards say what each mode does; the glossary chips come last in each card', () => {
+test('index.html: step 4 says what each mode does before it is pressed; the terms are words in the sentences that open their meaning', () => {
+  // the last of the five boxes is the only one that differs: a mock forwarder in the rehearsal, Circle's own otherwise
+  const step4 = HTML.slice(HTML.indexOf('id="step-4"'), HTML.indexOf('</article>', HTML.indexOf('id="step-4"')));
+  assert.match(step4, /<span data-i18n="did\.mock" class="mode-only" data-only="rehearsal">[^<]+<\/span><span data-i18n="did\.usdc" class="mode-only" data-only="circle" hidden>[^<]+<\/span>/);
+  assert.match(EN['did.mock'], /test token/i); // the mock forwarder is named in the label above it (web-i18n.test.mjs)
   const step3 = HTML.slice(HTML.indexOf('id="step-3"'), HTML.indexOf('id="step-4"'));
-  assert.match(step3, /data-i18n="how.short4.rehearsal"/);
   assert.match(step3, /class="mode-only" data-only="circle" hidden>[^<]*<?/);
-  assert.doesNotMatch(step3, /data-i18n="how.short4"[\s>]/);
-  for (const id of ['step-1', 'step-2', 'step-3']) {
-    const start = HTML.indexOf(`id="${id}"`);
-    const card = HTML.slice(start, HTML.indexOf('</article>', start));
-    const lastChips = card.lastIndexOf('data-terms');
-    assert.ok(lastChips > 0, `${id} has glossary chips`);
-    for (const later of ['class="step-actions"', 'id="message-box"', 'id="land"', 'class="sub-steps"']) {
-      const at = card.lastIndexOf(later);
-      assert.ok(at < 0 || at < card.indexOf('data-terms'), `${id}: ${later} comes before the chips`);
-    }
+  // no row of chips: every term is a button inside its sentence, and each has its popover with the glossary's own words
+  assert.doesNotMatch(HTML, /data-terms|class="chip/);
+  const words = [...HTML.matchAll(/<button type="button" class="word"[^>]*popovertarget="([^"]+)"[^>]*><span data-i18n="(word\.[A-Za-z0-9]+)">([^<]+)<\/span><\/button>/g)];
+  assert.ok(words.length >= 6, `${words.length} words`);
+  assert.equal(words.length, [...HTML.matchAll(/class="word"/g)].length, 'every word button has a target and a text');
+  assert.deepEqual([...new Set(words.map((m) => m[1]))].sort(), [...HTML.matchAll(/<div id="(tip-[^"]+)" class="tip" popover>/g)].map((m) => m[1]).sort(), 'no popover without a word that opens it');
+  for (const [, target] of words) {
+    const tip = HTML.match(new RegExp(`<div id="${target}" class="tip" popover><p data-i18n="(gl\\.[A-Za-z0-9]+)"[^>]*>[^<]+</p><p data-i18n="(gl\\.[A-Za-z0-9]+\\.def)"`));
+    assert.ok(tip, `${target} is a popover`);
+    assert.equal(tip[2], `${tip[1]}.def`);
+    assert.equal([...HTML.matchAll(new RegExp(`data-i18n="${tip[2].replaceAll('.', '\\.')}"`, 'g'))].length, 2, `${tip[2]}: the glossary says the same`);
   }
 });
 
@@ -423,10 +437,12 @@ test('app.js: the footer says the relayer does not match only after it answered 
   for (const k of ['dep.unchecked', 'app.relayerRetry']) assert.ok(EN[k], k);
 });
 
-test('index.html: two buttons in the hero and a quiet link; the limits are optional and below the button; long reference parts are folded', () => {
-  const hero = HTML.slice(HTML.indexOf('<div class="hero'), HTML.indexOf('class="hero-steps') > 0 ? HTML.indexOf('class="hero-steps') : HTML.indexOf('<section', HTML.indexOf('<div class="hero')));
-  assert.equal([...hero.matchAll(/class="btn /g)].length, 2);
-  assert.match(hero, /<a id="hero-try"[^>]*href="#try"/);
+test('index.html: one button in the hero; the limits are optional and below the button; long reference parts are folded', () => {
+  const start = HTML.indexOf('<section class="hero');
+  assert.ok(start > 0, 'the hero');
+  const hero = HTML.slice(start, HTML.indexOf('</section>', start));
+  assert.deepEqual([...hero.matchAll(/<(?:a|button)\b[^>]*class="btn [^>]*>/g)].length, 1);
+  assert.match(hero, /<a\b(?=[^>]*\sid="hero-try")(?=[^>]*\shref="#try")[^>]*>/);
   assert.match(HTML, /REPO_URL\/blob\/main\/packages\/sdk\/README\.md"[^>]*data-publish="ready" hidden/);
   for (const mode of ['rehearsal', 'circle']) {
     const at = HTML.indexOf(`id="${mode}-limits"`);
@@ -435,10 +451,10 @@ test('index.html: two buttons in the hero and a quiet link; the limits are optio
     for (const id of ['min-net', 'max-fee']) assert.ok(HTML.includes(`id="${mode}-${id}"`), `${mode}-${id}`);
   }
   assert.doesNotMatch(HTML, /max-percent/);
-  for (const id of ['glossary', 'deployment']) {
-    assert.match(HTML, new RegExp(`<details class="fold" data-fold="${id}">`));
-    assert.match(HTML, new RegExp(`<(?:section|div)[^>]* id="${id}"|id="${id}"`));
-  }
+  assert.match(HTML, /<details class="fold" data-fold="deployment">/, 'the live settings start folded');
+  // so does the glossary: every term a sentence needs opens in place, and a link into it opens the fold (chrome.mjs unfold)
+  assert.match(HTML, /<details class="fold" data-fold="glossary">/);
+  for (const id of ['glossary', 'deployment']) assert.match(HTML, new RegExp(`<(?:section|div|details)[^>]* id="${id}"|id="${id}"`));
   // links the page itself makes to a part of it: each has its target
   for (const m of HTML.matchAll(/href="#([^"]+)"/g)) assert.ok(HTML.includes(`id="${m[1]}"`), `#${m[1]}`);
 });
@@ -507,21 +523,21 @@ test('ui-state: the card\'s lines, and what it offers', () => {
   for (const bad of ['', '0x12', `0x${'a'.repeat(63)}"`, null, undefined, 'javascript:alert(1)']) assert.equal(burnUrl(bad), null);
 });
 
-test('index.html: on the Circle tab the card comes first, then the recorded landing, then the manual steps in a fold that is open until the page knows better', () => {
+test('index.html: on the Circle tab the card comes first, then the manual steps in a fold that is open until the page knows better', () => {
   const at = (s) => {
     const i = HTML.indexOf(s);
     assert.ok(i > 0, s);
     return i;
   };
-  const order = ['id="practice"', 'id="recorded-landing"', 'id="manual-steps"', 'id="keep-open"', 'class="sub-steps"', 'id="burn-hash"', 'id="circle-message"', 'id="circle-attestation"', 'id="message-box"'].map(at);
+  const order = ['id="practice"', 'id="manual-steps"', 'id="keep-open"', 'class="sub-steps"', 'id="burn-hash"', 'id="circle-message"', 'id="circle-attestation"', 'id="message-box"'].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.match(HTML, /<section id="practice"[^>]* aria-labelledby="practice-title" hidden>/, 'no card before the relayer said it has a wallet');
-  assert.match(HTML, /<details id="manual-steps" class="fold manual" open>\s*<summary[^>]* hidden>Burn it yourself instead<\/summary>/);
-  const card = HTML.slice(at('id="practice"'), at('id="recorded-landing"'));
+  assert.match(HTML, /<details id="manual-steps" class="fold manual" open>\s*<summary[^>]* hidden>Use your own test USDC<\/summary>/);
+  const card = HTML.slice(at('id="practice"'), at('id="manual-steps"'));
   assert.equal([...card.matchAll(/<li class="phase" data-line="\d" data-state="todo">/g)].length, 3);
-  assert.deepEqual([...card.matchAll(/class="phase-name">([^<]+)</g)].map((m) => m[1]), ['1 USDC burn on Base Sepolia', "Circle's signature", 'Ready to land']);
+  assert.deepEqual([...card.matchAll(/class="phase-name">([^<]+)</g)].map((m) => m[1]), ['1 USDC burn on Base Sepolia', 'Circle’s signature', 'Ready to receive']);
   assert.match(card, /id="practice-live" class="vh" aria-live="polite"/);
-  assert.match(card, /<button[^>]*id="practice-send"[^>]*>Send me 1 real test USDC<\/button>/);
+  assert.match(card, /<button[^>]*id="practice-send"[^>]*>Send me 1 test USDC<\/button>/);
   assert.match(card, /id="practice-alert"[^>]*role="alert"/);
   // a real transfer: nothing on the card calls it a rehearsal, in any language
   for (const [k, v] of Object.entries(EN)) if (k.startsWith('practice.')) assert.doesNotMatch(v, /rehears|practice/i, k);

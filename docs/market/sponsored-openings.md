@@ -1,16 +1,15 @@
-# Are accounts opened in advance used at once?
+# Accounts two sponsors opened in advance
 
-A wallet can open and sponsor a Stellar account, with its USDC trustline, when it creates the address.
-That works, also for a recipient who will be offline. We checked how many such accounts were used on
-their first day.
+A wallet can open and sponsor a Stellar account, with its USDC trustline, when it creates the address. That also works for a
+recipient who will be offline. I checked how many such accounts were used on their first day.
 
-**Two Stellar mainnet sponsors opened 209 accounts between 12 and 18 Dec 2026. 168 of them had no
-further successful operation in the next 24 hours.**
+Two Stellar mainnet sponsors opened 209 accounts between 12 and 18 Dec 2026. 168 of them had no further successful operation in the
+next 24 hours.
 
-These are other teams' accounts. A quiet account can still be a useful one, and at least 7 of the 168 were
-used later. Nothing here shows lost money, an abandoned wallet, or demand for Grubstake.
+These are other teams' accounts. A quiet account can still be a useful one, and at least 7 of the 168 were used later. The numbers say
+nothing about demand for Grubstake.
 
-## What we counted
+## What I counted
 
 | Sponsor | Opened | CCTP deposit within 24 h | Only other activity within 24 h | Quiet for 24 h | Quiet and still sponsored at the later read | Reserve behind those |
 |---|---:|---:|---:|---:|---:|---:|
@@ -21,10 +20,9 @@ used later. Nothing here shows lost money, an abandoned wallet, or demand for Gr
 - The openings run from 12 Dec 2026 16:00 to 18 Dec 15:00 UTC, end excluded.
 - The later read was on 21 Dec, 18:20:56 to 18:38:26 UTC. All 209 accounts and USDC trustlines still had
   the same sponsor. 161 of the 168 quiet accounts had no operation at all up to that read. The other 7 did.
-- **The reserve is refundable.** It is three base reserves of 0.5 XLM per account (two for the account, one
-  for the trustline). A sponsor gets it back when the entries are removed or their sponsorship moves
+- The reserve is refundable. It is three base reserves of 0.5 XLM per account (two for the account, one for the trustline). A sponsor
+  cannot use that balance meanwhile, and gets it back when the entries are removed or their sponsorship moves
   ([sponsored reserves](https://developers.stellar.org/docs/build/guides/transactions/sponsored-reserves)).
-  It is a balance the sponsor cannot use meanwhile, not money spent.
 - Of the 30 accounts with only other activity, the first operation was a payment in 29 and a strict-send
   path payment in one.
 
@@ -37,13 +35,12 @@ used later. Nothing here shows lost money, an abandoned wallet, or demand for Gr
 | Under 72 hours | 161 | 48 | 13 | 33 | 2 |
 
 Each row covers the same 209 accounts once. For 35 of the 48 accounts active within three days, the first
-use was an ordinary payment, not a CCTP deposit. A wallet that opened accounts only on CCTP deposits would
-have missed those. For the first sponsor 11 of 30 active accounts started with a CCTP deposit, for the
+use was an ordinary payment. A wallet that opened accounts only on CCTP deposits would have missed those. For the first sponsor 11 of 30 active accounts started with a CCTP deposit, for the
 second 2 of 18.
 
 ## What opening them cost in fees
 
-Network fees are small and separate from the reserve. We checked 248 successful transactions against
+Network fees are small and separate from the reserve. I checked 248 successful transactions against
 Horizon on 21 Dec 2026.
 
 | Transactions | Count | Network fees | Paid by |
@@ -54,8 +51,8 @@ Horizon on 21 Dec 2026.
 | All first-day CCTP deliveries to those accounts | 14 | 0.3506676 XLM | the sponsor in 12 |
 | Openings in the later window (below) | 25 | 0.0011100 XLM | the sponsor, all 25 |
 
-The median opening cost 0.0000400 XLM. So opening accounts early is cheap in fees, and Grubstake does not
-claim to save them. What it changes is when the account is opened and who pays for it. Of the 11 accounts
+The median opening cost 0.0000400 XLM. Opening accounts early is cheap in fees, and Grubstake saves none of
+them. It changes when the account is opened and who pays for it. Of the 11 accounts
 with a CCTP deposit within a day, 3 received a second one and 8 did not. A second deposit to a ready
 account should use Circle's forwarder directly.
 
@@ -70,18 +67,18 @@ Same two sponsors, same rule, openings from 19 Dec 16:00 to 20 Dec 16:00 UTC, re
 | `GCMZMAC3…` | 11 | 0 | 11 | 11 |
 | **Total** | **25** | **2** | **23** | **23** |
 
-The 23 quiet accounts correspond to 34.5 XLM of reserve. We have no complete CCTP event set for this window,
+The 23 quiet accounts correspond to 34.5 XLM of reserve. I have no complete CCTP event set for this window,
 so it has no CCTP count.
 
 ## How the sample was chosen, and its limits
 
-1. We started from four funding addresses seen in the [first-deposit study](first-deposit/README.md) and kept
+1. I started from four funding addresses seen in the [first-deposit study](first-deposit/README.md) and kept
    the two that both funded and sponsored a zero-XLM account with its USDC trustline in one sponsorship
    block. So this is a selected sample. Two addresses need not be two organizations.
-2. For each sponsor we read every successful operation in the window. An opening counts only if the
+2. For each sponsor I read every successful operation in the window. An opening counts only if the
    transaction starts with these four operations in order: begin sponsorship, create the account with
    0 XLM, open the Circle USDC trustline, end sponsorship. The read stops if one differs.
-3. For each account we read the first successful operation after the opening. It counts if it came less than
+3. For each account I read the first successful operation after the opening. It counts if it came less than
    86,400 seconds later. Off-chain work, failed transactions and operations Horizon does not index to the
    account are not seen.
 4. CCTP deposits are matched by address against all 4,006 forwarded mints in the

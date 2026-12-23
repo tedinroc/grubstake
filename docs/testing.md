@@ -1,14 +1,14 @@
 # Checking the code
 
-The checks on this page need no key and send nothing. Transactions are sent only by `npm run demo`, by a rehearsal sent on
-purpose (`UI_LAND=1`) and by the landing, burn and upkeep [scripts](#scripts), all on testnets.
+The checks on this page need no key and send nothing. Transactions are sent only by `npm run demo`, by the page test with
+`UI_LAND=1`, and by the deposit, burn and upkeep [scripts](#scripts), all on testnets.
 
 ## Without installing anything
 
 Node 22.12 or later:
 
 ```sh
-npm run wallet               # six recipient states: which need Grubstake, which do not
+npm run wallet               # six kinds of recipient, and which of them need Grubstake
 npm run study                # what two mainnet sponsors funded before a first deposit
 ```
 
@@ -17,15 +17,15 @@ npm run study                # what two mainnet sponsors funded before a first d
 ```sh
 npm run wallet:signer        # a SEP-43 wallet reviews and signs a first deposit on a simulated network
 npm run study:setup          # sponsor-then-forward against one transaction, replayed from a local ledger archive
-npm run proof                # the five Circle receipts and thirteen refusals, offline (-- --live also reads the testnet)
+npm run proof                # the five Circle deposits and thirteen refusals, offline (-- --live also reads the testnet)
 npm test                     # SDK, page logic and its five catalogs, relayer, scripts, hosting files, market data
 ```
 
 ## Everything CI checks
 
 Requirements: Node 22.12 or later, Rust through `rustup` (the toolchain and the `wasm32v1-none` target are pinned in
-`rust-toolchain.toml`), stellar-cli exactly 30.1.0, Python 3, bash and perl. Use exactly stellar-cli 30.1.0: the CLI version is
-embedded in the Wasm, so another version (30.0.1, for example) builds a different hash and the hash pin fails.
+`rust-toolchain.toml`), stellar-cli 30.1.0, Python 3, bash and perl. It has to be exactly stellar-cli 30.1.0, because the CLI
+version is embedded in the Wasm. Another version (30.0.1, for example) builds a different hash and the hash pin fails.
 
 ```sh
 npm ci
@@ -43,8 +43,6 @@ in CI only.
 | `STELLAR` | path to stellar-cli 30.1.0 when it is not on `PATH` |
 | `CARGO_NET_OFFLINE=true` | build from crates already in `~/.cargo` |
 
-Neither is a secret.
-
 ### Single steps
 
 ```sh
@@ -53,23 +51,23 @@ cargo test -p gangway                        # 70 contract tests
 GANGWAY_TEST_MODE=wasm cargo test -p gangway # the same tests against the built Wasm
 npm run test:stress                          # heavy socket floods, run alone (not part of npm test)
 python3 -I scripts/mutants.py                # 26 breakages of the contract, each must be caught
-node scripts/testnet-health.mjs              # read-only check of everything a testnet landing needs
+node scripts/testnet-health.mjs              # read-only check of everything a testnet deposit needs
 ```
 
-Crate names, file paths and the test switch keep the project's working codename, `gangway` (`contracts/gangway`,
-`wasm/gangway.wasm`, `-p gangway`, `GANGWAY_TEST_MODE`), so the deployed Wasm and its pinned hash stay exactly as built.
+`gangway` was the project's working name. The crate, the file paths and the test switch keep it so the deployed Wasm and its pinned
+hash stay exactly as built.
 
 ## What the contract tests cover
 
-- 70 contract tests, run natively and again against the built Wasm. Every landing in them is authorized with real ed25519
-  signatures. There is no `mock_all_auths` on any landing under test.
-- A 500-case seeded randomized check. Its model predicts every outcome, including the reason for a refusal.
-- A 1,984-case differential check of the Rust and JavaScript message parsers.
-- Every CCTP message received on Stellar mainnet in the 7-day window of the [arrivals study](market/arrivals.md), run through the
+- 70 contract tests run natively and again against the built Wasm. Every deposit delivered in them is authorized with real
+  ed25519 signatures. `mock_all_auths` is never used on a `land` call.
+- A 500-case seeded randomized check has a model that predicts every outcome, including the reason for a refusal.
+- 1,984 cases compare the Rust and JavaScript message parsers.
+- Every CCTP message received on Stellar mainnet in the 7-day window of the [arrivals study](market/arrivals.md) goes through the
   contract's parser and the built Wasm. Each `G...` message parses to exactly the address Circle's forwarder paid.
-- 26 deliberate breakages of the contract (`scripts/mutants.py`), each caught by the tests.
+- `scripts/mutants.py` breaks the contract in 26 ways, and the tests catch each one.
 
-How the relayer's limits are tested is in [limits](limits.md#how-the-limits-are-tested).
+[Relayer limits](relayer-limits.md#how-the-limits-are-tested) says how those limits are tested.
 
 ## The page in a browser
 
@@ -77,7 +75,7 @@ How the relayer's limits are tested is in [limits](limits.md#how-the-limits-are-
 npm i --no-save playwright-core     # both tests drive an installed Chrome with it; without it they say so and skip
 npm run test:receipt                # isolated browser checks with a simulated ledger and local test keys
 npm run test:ui                     # the page in headless Chrome, every language, phone to desktop widths
-UI_LAND=1 npm run test:ui           # also lands one rehearsal transfer through the page (testnet)
+UI_LAND=1 npm run test:ui           # also sends one rehearsal through the page (testnet)
 node scripts/ui/i18n/build.mjs      # after editing apps/web/i18n-*.mjs: rewrites them and index.html
 ```
 
@@ -92,16 +90,16 @@ against the same relayer, or restart the relayer.
 | Script | What it does |
 |---|---|
 | `scripts/rehearsal-message.mjs` | a fresh recipient and a rehearsal message for the mock forwarder |
-| `scripts/land.mjs` | land one message from the command line (`--simulate-only` sends nothing) |
+| `scripts/land.mjs` | deliver one message from the command line (`--simulate-only` sends nothing) |
 | `scripts/burn-and-attest.mjs` | burn on Base Sepolia toward a `G...` address (`--fast` for Fast Transfer) and wait for Circle's attestation; needs a Base Sepolia test key with ETH and Circle faucet USDC |
-| `scripts/real-run.mjs` | the whole real path: Horizon 404 check, burn, attestation, B0, R1 and the landing |
-| `scripts/relayer-land.mjs` | land an attested Circle message exactly as the relayer service prices and submits it |
-| `apps/relayer/e2e-circle.mjs` | land an attested Circle message through a running relayer with the page's own flow and the recipient's limits |
-| `scripts/evidence.mjs` | put the refusal plan on the ledger for one attested message (resumable) |
+| `scripts/real-run.mjs` | one whole Circle run: the Horizon 404 check, the burn, the attestation, two attempts that must fail and the deposit |
+| `scripts/relayer-land.mjs` | deliver an attested Circle message exactly as the relayer service prices and submits it |
+| `apps/relayer/e2e-circle.mjs` | deliver an attested Circle message through a running relayer with the page's own flow and the recipient's limits |
+| `scripts/evidence.mjs` | send the attempts that must be refused, for one attested message (resumable) |
 | `scripts/archive-evidence.mjs` | archive raw transactions before the RPC drops them |
 | `scripts/horizon-absent.mjs` | strict check that an address has no account (only HTTP 404 counts) |
-| `scripts/testnet-health.mjs` | daily read-only health: rent forecast, landing cost, balances, TTLs |
-| `scripts/extend-ttl.mjs` | extend every ledger entry a landing reads (dry run unless `--send`) |
+| `scripts/testnet-health.mjs` | daily read-only health: rent forecast, cost of a deposit, balances, TTLs |
+| `scripts/extend-ttl.mjs` | extend every ledger entry a deposit reads (dry run unless `--send`) |
 | `scripts/topup.mjs` | testnet only: a fresh Friendbot account merged into the relayer (dry run unless `--send`; no secret is printed or needed) |
 | `scripts/pin-deployment.mjs` | write the deployment the page trusts from `deployments/testnet.json` |
 | `scripts/probe/why-failed.mjs` | decode why a testnet transaction failed ([how](evidence/README.md#decode-a-failure-yourself)) |

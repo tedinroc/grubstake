@@ -1,20 +1,18 @@
 # Market data
 
-Three read-only studies of public Stellar mainnet data. They look at other teams' transfers. They show how
-accounts are set up before a CCTP deposit today. They do not measure demand, failed transfers, or what
-anyone would pay for Grubstake.
+Three read-only studies of public Stellar mainnet data. They show how other teams' users get an account before a CCTP deposit
+today. They do not cover failed transfers or say anything about demand for Grubstake.
 
 | Study | Starts from | Main result |
 |---|---|---|
-| [CCTP arrivals](arrivals.md) | every CCTP mint we could find, 27 Apr to 19 Dec 2026 | 2,264 of 12,469 `G...` addresses (18.2%) had no account 24 hours before their first known arrival |
+| [CCTP arrivals](arrivals.md) | every CCTP mint I could find, 27 Apr to 19 Dec 2026 | 2,264 of 12,469 `G...` addresses (18.2%) had no account 24 hours before their first known deposit |
 | [First deposits](first-deposit/README.md) | one complete week of mints, 12 to 19 Dec 2026 | 46 of 139 first-time addresses had an account less than a day old, opened by 22 funding addresses |
 | [Sponsored openings](sponsored-openings.md) | accounts opened in advance by two sponsors, 12 to 18 Dec 2026 | 168 of 209 had no further activity in the next 24 hours |
 
-The samples overlap. Do not add their numbers.
+The samples overlap, so their numbers cannot be added.
 
-**Accounts opened in advance often wait.** Two selected sponsors opened 209 accounts from 12 to 18 December. 168 of them
-did nothing more in their first 24 hours. That is not lost money: the 1.5 XLM reserve behind each is refundable, and
-seven became active later. One sponsor opened 137 of the 209.
+Two selected sponsors opened 209 accounts from 12 to 18 December, in the third study. 168 of them did nothing more in their first
+24 hours. The 1.5 XLM reserve behind each is refundable, and seven became active later. One sponsor opened 137 of the 209.
 
 ## Where each number comes from
 
@@ -29,9 +27,9 @@ From the arrivals study, computed into [`arrivals-summary.json`](arrivals-summar
 | median 1,600 s (about 27 minutes) from account creation to first arrival, over those 2,264 | `recipients.createDelaySecondsFresh24h.p50` |
 | 1,939 of those 2,264 that started below 1 XLM, so another account sponsored their reserves | `recipients.freshStartingBalanceBelow1Xlm` |
 
-One funding address, `GAMYNQ6E…`, opened 1,527 of the 2,264. Without it the count is 737 of 7,927 (9.3%)
-and the median gap is 973 seconds (about 16 minutes). [`first-deposit/reproduce.mjs`](first-deposit/reproduce.mjs)
-computes both.
+One funding address, `GAMYNQ6E…`, opened 1,527 of the 2,264. Leaving out all 4,542 of the 12,469 that it
+opened, the count is 737 of 7,927 (9.3%) and the median gap is 973 seconds (about 16 minutes).
+[`first-deposit/reproduce.mjs`](first-deposit/reproduce.mjs) computes both.
 
 The first forwarder mint in the data is from 2026-04-27T21:16:44Z.
 

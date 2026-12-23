@@ -1,9 +1,9 @@
 # First USDC deposit in a wallet
 
-Can a wallet leave a new `G...` address unopened until a CCTP deposit arrives? This example shows when Grubstake helps,
-when it does not, and what a wallet has to provide. It never asks for a key and sends nothing to any chain.
+With Grubstake a wallet can leave a new `G...` address unopened until a CCTP deposit arrives. This example shows which recipients
+need that, which do not, and what the wallet has to provide. It asks for no key and sends nothing to any chain.
 
-## 1. Six recipient states
+## 1. Which recipients need it
 
 Node 22.12 or later, no install:
 
@@ -14,8 +14,8 @@ npm run wallet -- --live                   # also reads three public testnet acc
 ```
 
 The default is 14.70 USDC, counted after Circle's own fee. The wallet in the example wants to keep at least 14.40. It also
-refuses a fee above 2% of the arrival (`--bps 200`). Both are the wallet's own limits, not part of the price. The XLM
-price and network fee are fixed inputs, not live quotes, and the fee is the [published policy](../../docs/fee-policy.md).
+refuses a fee above 2% of the arrival (`--bps 200`). Both are the wallet's own limits. The XLM price and network fee are fixed
+examples here, and the fee follows the [published policy](../../docs/fee-policy.md).
 
 | Recipient | Decision | USDC kept | XLM kept | Cost (service + network) |
 |---|---|---:|---:|---:|
@@ -28,8 +28,8 @@ price and network fee are fixed inputs, not live quotes, and the fee is the [pub
 
 In the first row the recipient signs a fee of 0.2300192 USDC. 0.1778200 of it buys the 1.6 XLM they keep.
 
-The limits belong to the wallet. If a quote misses one, the code stops before asking for a signature. Try
-`npm run wallet -- --min 14.60`: the new account then stops with `BelowMinimum`.
+If a quote misses one of the wallet's limits, the code stops before asking for a signature. With
+`npm run wallet -- --min 14.60` the new account stops with `BelowMinimum`.
 
 The command also decodes the five archived Circle messages and checks route, recipient and amounts
 ([`inspect.mjs`](../../scripts/probe/inspect.mjs)). It does not authenticate Circle's attestation.
@@ -42,12 +42,12 @@ npm run wallet:signer
 ```
 
 [`wallet-demo.mjs`](wallet-demo.mjs) runs the full sequence on a simulated ledger with temporary keys: prepare, review, one
-`signAuthEntry`, one submit. A deposit of 25 is signed with a fee of 0.2438000 and leaves 24.7562000 USDC and 1.6 XLM, at the
-simulator's own price and network fee.
+`signAuthEntry`, one submit. At the simulator's own price and network fee, a deposit of 25 is signed with a fee of 0.2438000 and
+leaves 24.7562000 USDC and 1.6 XLM.
 
 [`receiveWithWallet`](../../packages/sdk/src/deposit-wallet.mjs) accepts a
 [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) wallet with `getAddress`, `getNetwork`
-and `signAuthEntry`. **Testnet only.** No private key crosses this interface. A wallet that signs only transactions, or cannot
+and `signAuthEntry`, on testnet only. No private key crosses this interface. A wallet that signs only transactions, or cannot
 sign for an address with no account, cannot use this route.
 
 | Input | What the integration supplies |
@@ -67,11 +67,11 @@ What the adapter enforces:
 - A higher price needs a new approval. A new quote that only lowers the approved cost is signed without a second review. The
   limits are checked again on every quote.
 - A refusal after signing can leave an earlier authorization at the RPC or relayer. Keep the original message and check its
-  status before trying again. **Never burn twice for one deposit.** A Stellar rollback cannot reverse a burn on the source chain.
+  status before trying again. Never burn twice for one deposit. A Stellar rollback cannot reverse a burn on the source chain.
 
 The [adapter tests](../../packages/sdk/test/deposit-wallet.test.mjs) cover both authorization formats, refusal, timeouts and
-changed fees with a simulated signer. They do not show support from any third-party wallet. More on each module is in the
-[SDK guide](../../packages/sdk/README.md).
+changed fees with a simulated signer. No third-party wallet has been tested. The [SDK guide](../../packages/sdk/README.md) says more
+about each module.
 
 ## 3. Compare with sponsoring first
 

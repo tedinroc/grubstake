@@ -68,10 +68,22 @@ test('public text: every language keeps to the product', () => {
 test('the rehearsal says plainly, in every language, that it is a test token and a mock forwarder, not Circle', () => {
   const NOT_CIRCLE = { en: /not Circle/i, 'zh-TW': /(不是|非) ?Circle/, 'zh-CN': /(不是|非) ?Circle/, es: /no (es )?(de )?Circle/i, 'pt-BR': /não (é )?(da |a )?Circle/i };
   const MOCK = { en: /mock forwarder/, 'zh-TW': /模擬轉發合約/, 'zh-CN': /模拟转发合约/, es: /reenviador simulado/, 'pt-BR': /encaminhador simulado/ };
-  const keys = ['guide.step2', 'term.rehearsal', 'instance.rehearsal.label', 'tl.rehearsal.detail', 'message.tag.rehearsal', 'result.disclosure', 'step2.disclosure'];
+  // one wording, word for word, wherever a rehearsal is shown: step 2, the quote of step 3, the review and the re-quote
+  // dialogs in the HTML; the log and the filled receipt from app.js
+  assert.equal(EN['step2.disclosure'], 'Test token and mock forwarder, not Circle.');
+  const html = readFileSync(join(WEB, 'index.html'), 'utf8');
+  const app = readFileSync(join(WEB, 'app.js'), 'utf8');
+  const part = (from, to) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
+  const places = [['id="step-2"', '</article>'], ['id="receipt"', '</section>'], ['id="review-dialog"', '</dialog>'], ['id="requote-dialog"', '</dialog>']];
+  for (const [from, to] of places) assert.match(part(from, to), /data-i18n="step2\.disclosure"[^>]*>Test token and mock forwarder, not Circle\.</, from);
+  // hidden in the HTML, shown whenever the quote there is a rehearsal's
+  assert.equal(html.match(/data-disclosure hidden/g).length, 3);
+  assert.match(app, /querySelector\('\[data-disclosure\]'\)\.hidden = \(state\.message\?\.instance \?\? state\.mode\) !== 'rehearsal';/);
+  assert.equal(app.match(/^\s*sayRehearsal\(/gm).length, 3, 'the quote, the review, the re-quote');
+  assert.equal(app.match(/\{ key: 'step2\.disclosure' \}/g).length, 2, 'the log and the receipt');
   for (const l of I.LOCALES) {
-    for (const k of keys) assert.match(CATALOGS[l][k], NOT_CIRCLE[l], `${l} ${k}`);
-    for (const k of ['guide.step2', 'term.rehearsal', 'instance.rehearsal.label', 'tl.rehearsal.detail', 'result.disclosure', 'step2.disclosure']) assert.match(CATALOGS[l][k], MOCK[l], `${l} ${k}`);
+    assert.match(CATALOGS[l]['step2.disclosure'], NOT_CIRCLE[l], l);
+    for (const k of ['step2.disclosure', 'gl.rehearsal.def']) assert.match(CATALOGS[l][k], MOCK[l], `${l} ${k}`);
   }
 });
 
@@ -109,13 +121,14 @@ test('detectLocale: ?lang= first (not stored), then the stored choice, then the 
 test('createT: placeholders, plurals, amounts kept as written, the default variables, and a missing key falls back to English', () => {
   const zh = I.createT(CATALOGS['zh-TW'], 'zh-TW');
   const en = I.createT(EN, 'en');
-  assert.equal(en('step.of', { n: 2, name: 'X' }), 'Step 2 of 4: X');
-  assert.match(zh('step.of', { n: 2, name: 'X' }), /2.*X/);
+  assert.equal(en('rehearsal.range', { min: '2', max: 'X' }), 'From 2 to X.');
+  assert.match(zh('rehearsal.range', { min: '2', max: 'X' }), /2.*X/);
   assert.match(I.flatten(en.describe({ plural: 'step3.limit', count: 1 })), /up to 1 time an hour/);
   assert.match(I.flatten(en.describe({ plural: 'step3.limit', count: 5 })), /up to 5 times an hour/);
   assert.equal(I.flatten(en.describe({ amount: '0.2944253 TESTUSD' })), '0.2944253 TESTUSD');
   assert.equal(I.flatten(en.describe({ count: 12469 })), '12\u202F469');
-  assert.match(en('step1.callout'), /Grubstake/);
+  assert.deepEqual([45, 90, 5_400, 5_401, 63_720].map((s) => I.formatters('en').wait(s)), ['in 45 seconds', 'in 2 minutes', 'in 90 minutes', 'in 2 hours', 'in 18 hours']);
+  assert.match(en('a11y.home'), /Grubstake/);
   const gap = { ...CATALOGS.es };
   delete gap['hero.try'];
   const partial = I.createT(gap, 'es');
@@ -227,10 +240,12 @@ test('termsRows: the fee in three parts that add up exactly, and the rent note o
   const terms = { asset: 'TESTUSD:G', accountExists: false, arrival7: '1000000000', fee7: '2438000', net7: '997562000', xlmAdvance: '16000000', breakdown: b };
   const r = I.termsRows(terms, 'TESTUSD', { floor: 100000n });
   assert.deepEqual(r.split, [
-    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.192 TESTUSD' }],
-    [{ key: 'terms.networkFee', vars: undefined }, { key: 'receipt.part.network', vars: { value: '0.0018 TESTUSD', xlm: '0.015 XLM' } }],
-    [{ key: 'terms.margin', vars: undefined }, { amount: '0.05 TESTUSD' }],
+    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.1920000' }],
+    [{ key: 'receipt.part.network', vars: { xlm: '0.015 XLM' } }, { amount: '0.0018000' }],
+    [{ key: 'terms.margin', vars: undefined }, { amount: '0.0500000' }],
   ]);
+  assert.equal(r.asset, 'TESTUSD', 'the unit is named once, above them');
+  assert.equal(r.split.reduce((sum, [, v]) => sum + BigInt(v.amount.replace('.', '')), 0n), BigInt(terms.fee7), 'they add up as printed');
   assert.equal(BigInt(b.advanceValue7) + BigInt(b.margin7) + BigInt(b.networkFee7), BigInt(terms.fee7));
   assert.equal(r.rent, null);
   const fee = (stroops) => I.termsRows({ ...terms, breakdown: { ...b, networkFeeStroops: String(stroops) } }, 'TESTUSD', { floor: 100000n }).rent;
@@ -247,9 +262,9 @@ test('termsRows: a network fee the relayer pays is 0 for the visitor, with who p
   const sdk = page.termsLines(terms, 'USDC', { floor: 100000n });
   assert.equal(r.rows.length, sdk.rows.length);
   assert.deepEqual(r.split, [
-    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.192 USDC' }],
-    [{ key: 'terms.networkFee.covered', vars: undefined }, { amount: '0 USDC' }],
-    [{ key: 'terms.margin', vars: undefined }, { amount: '0.05 USDC' }],
+    [{ key: 'receipt.part.xlm', vars: { xlm: '1.6 XLM' } }, { amount: '0.1920000' }],
+    [{ key: 'terms.networkFee.covered', vars: undefined }, { amount: '0.0000000' }],
+    [{ key: 'terms.margin', vars: undefined }, { amount: '0.0500000' }],
   ]);
   assert.equal(BigInt(b.advanceValue7) + BigInt(b.margin7), BigInt(terms.fee7), 'the parts add up without the network fee');
   assert.deepEqual(r.rent, { key: 'receipt.coveredRent', vars: { xlm: '4.95 XLM' } });
@@ -279,15 +294,20 @@ test('errors: a missed limit is said with both numbers and leads to its field; a
     const t = I.createT(CATALOGS[l], l);
     const say = (e, ctx = {}) => {
       const v = I.errorView(e, { t, instance: 'rehearsal', ...ctx });
-      return { ...v, text: I.flatten(t.describe(v.headline)), more: I.flatten(t.describe(v.next)) };
+      return { ...v, text: I.flatten(t.describe(v.headline)), more: I.flatten(t.describe(v.next)), figures: v.rows?.map((row) => row.map((d) => I.flatten(t.describe(d)).replace(/\u00a0/g, ' '))) };
     };
+    // the title says which limit; both numbers stand under it, each with its name, whoever may submit the message
+    const c = CATALOGS[l];
     const low = say(make('BelowMinimum', { receipt }));
-    assert.match(low.text, /99\.7562 TESTUSD[\s\S]*99\.90 TESTUSD/, l);
+    assert.equal(low.text, c['err.BelowMinimum']);
+    assert.deepEqual(low.figures, [[c['err.row.keep'], '99.7562 TESTUSD'], [c['err.row.minimum'], '99.90 TESTUSD']], l);
     const high = say(make('AboveFeeLimit', { receipt }));
-    assert.match(high.text, /0\.2438 TESTUSD[\s\S]*0\.10 TESTUSD/, l);
-    assert.deepEqual([low.action, high.action, low.more], ['changeLimit', 'changeLimit', '']);
-    const later = CATALOGS[l]['err.limitLater'];
-    assert.ok(low.text.endsWith(later), l);
+    assert.equal(high.text, c['err.AboveFeeLimit']);
+    assert.deepEqual(high.figures, [[c['err.row.fee'], '0.2438 TESTUSD'], [c['err.row.limit'], '0.10 TESTUSD']], l);
+    assert.deepEqual(say(make('BelowMinimum', { receipt, exposed: true })).figures, low.figures, l);
+    assert.equal(say(make('BelowMinimum')).figures, undefined, 'no figures, no rows');
+    const later = c['err.limitLater'];
+    assert.deepEqual([low.action, high.action, low.more, high.more], ['changeLimit', 'changeLimit', later, later]);
     const open = say(make('BelowMinimum', { receipt, exposed: true }));
     assert.ok(!open.text.includes(later) && open.more === CATALOGS[l]['err.exposedNow'], l);
     // what would meet the same refusal again says so, instead of "land it now"
@@ -433,7 +453,7 @@ test('a button name put in by a var stays inside its quotes on one line, and a "
   const NAMES = { land: 'land.button', newKey: 'recipient.newKey', circle: 'try.tab.circle' };
   const QUOTED = /([“「])\{(land|newKey|circle)\}([”」])/g;
   const quoted = Object.keys(EN).filter((k) => I.LOCALES.some((l) => [...CATALOGS[l][k].matchAll(QUOTED)].length));
-  assert.ok(quoted.length >= 10, `${quoted.length} keys quote a button name through a var`);
+  assert.ok(quoted.length >= 9, `${quoted.length} keys quote a button name through a var`);
   let checked = 0;
   for (const l of I.LOCALES) {
     const t = I.createT(CATALOGS[l], l);

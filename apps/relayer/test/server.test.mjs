@@ -1706,6 +1706,18 @@ test('static files: page, app, SDK bundle (compressed), shared SDK modules; noth
   assert.match(r.headers.get('content-type'), /javascript/);
   assert.match(r.headers.get('cache-control'), /max-age/);
 
+  // the page's own fonts, with their licence texts beside them: self-hosted (the policy above names no font origin),
+  // kept by the browser, and sent as they are (they are compressed already)
+  for (const f of ['barlow-condensed-800', 'ibm-plex-sans-latin', 'ibm-plex-sans-latin-ext', 'ibm-plex-mono-500', 'ibm-plex-mono-600']) {
+    r = await h.call(`/${f}.woff2`, { headers: { 'accept-encoding': 'gzip, br' } });
+    assert.equal(r.status, 200, f);
+    assert.equal(r.headers.get('content-type'), 'font/woff2', f);
+    assert.match(r.headers.get('cache-control'), /max-age/, f);
+    assert.equal(r.headers.get('content-encoding'), null, f);
+    assert.equal(r.text.slice(0, 4), 'wOF2', f);
+  }
+  for (const f of ['ofl-barlow-condensed.txt', 'ofl-ibm-plex.txt']) assert.match((await h.call(`/${f}`)).text, /SIL OPEN FONT LICENSE Version 1\.1/, f);
+
   // the connected wallet's client, as published on npm (the content security policy allows no other origin)
   r = await h.call('/vendor/varial-sdk.min.js');
   assert.equal(r.status, 200);
