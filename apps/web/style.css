@@ -26,7 +26,11 @@
   --gap: clamp(56px, 5.6vw, 80px); /* between sections */
   /* 7 px dash, 5 px gap: where the slip tears */
   --tear: repeating-linear-gradient(to right, var(--black) 0 7px, transparent 7px 12px);
-  --strike: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--ink) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + 1px));
+  /* the marks in the boxes: a tick is a thing done, a cross is a thing that failed, a dash is a line with nothing in it */
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.6 12.6 9.8 17.8 19.6 6.4' fill='none' stroke='%23141414' stroke-width='3.2'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.5 5.5 18.5 18.5M18.5 5.5 5.5 18.5' fill='none' stroke='%23A82B00' stroke-width='3.2'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12H18' fill='none' stroke='%23141414' stroke-width='2.6'/%3E%3C/svg%3E") center / auto 24px no-repeat;
+  --bang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4.5V14.5M12 16.8V20' fill='none' stroke='%23141414' stroke-width='3'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 :lang(zh-Hans), :lang(zh-CN) { --cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans SC"; --sans: "Plex", var(--cjk), "Helvetica Neue", Arial, sans-serif; --mono: "Plex Mono", Menlo, Consolas, var(--cjk), monospace; --poster: "Barlow C", var(--cjk), "Arial Narrow", Impact, sans-serif; }
 
@@ -103,14 +107,11 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .n7 { min-width: calc(var(--c) * 7 + 1px); }
 .unit { margin-left: 8px; }
 
-/* a crossed box is a thing done, and only that; .blank is the box before */
-.x { flex: none; display: inline-block; width: 24px; height: 24px; border: 1px solid var(--ink); background:
-    linear-gradient(45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 15px 15px no-repeat,
-    linear-gradient(-45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 15px 15px no-repeat,
-    var(--white); }
+/* .blank is the box before anything is written in it */
+.x { flex: none; display: inline-block; width: 24px; height: 24px; border: 1px solid var(--ink); background: var(--tick), var(--white); }
 .x.blank { background: var(--white); }
-/* struck out: nothing can be written here */
-.void, .x.struck { background: var(--strike), var(--white); }
+/* nothing to write here */
+.void, .x.none { background: var(--dash), var(--white); }
 
 .sum { container-type: inline-size; display: grid; grid-template-columns: auto 1fr auto 1fr auto; align-items: end; margin-top: 22px; }
 .sum .l { margin-bottom: 6px; }
@@ -259,18 +260,16 @@ input::placeholder { color: var(--second); opacity: 1; font-weight: 500; }
 .warning { padding: 14px 18px; border: 2px solid var(--black); background: var(--white); font-weight: 500; }
 .link-row { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 
-/* a line per thing that has to happen; its box is crossed when it has */
+/* a line per thing that has to happen; its box is ticked when it has */
 .phases, .practice-steps { border-bottom: 1px solid var(--ink); }
 .phase { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 9px 0; border-top: 1px solid var(--ink); font-size: 19px; }
 .phase .x { background: var(--white); }
-.phase[data-state="done"] .x { background:
-    linear-gradient(45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 15px 15px no-repeat,
-    linear-gradient(-45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 15px 15px no-repeat,
-    var(--white); }
+.phase[data-state="done"] .x { background: var(--tick), var(--white); }
 .phase:is([data-state="active"], [data-state="waiting"]) { font-weight: 600; }
 .phase:is([data-state="active"], [data-state="waiting"]) .x { border: 2px solid var(--black); }
 .phase[data-state="active"] .x { background: linear-gradient(var(--black), var(--black)) 3px 3px / 0 14px no-repeat, var(--white); animation: write 1.6s steps(4, end) infinite; }
-.phase:is([data-state="failed"], [data-state="stopped"]) .x { background: var(--strike), var(--white); }
+.phase[data-state="failed"] .x { background: var(--cross), var(--white); }
+.phase[data-state="stopped"] .x { background: var(--dash), var(--white); }
 @keyframes write { to { background-size: 19px 14px, auto; } }
 .practice-line { display: flex; flex-wrap: wrap; flex: 1; justify-content: space-between; gap: 2px 20px; }
 .practice-link { font-size: 17px; font-weight: 500; }
@@ -318,10 +317,7 @@ summary h4 { display: inline; font: inherit; }
 .limit-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin: 8px 0 12px; }
 .review-option { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 6px; font-weight: 500; cursor: pointer; }
 .review-option input { appearance: none; flex: none; width: 26px; height: 26px; margin: 0; border: 1px solid var(--ink); border-radius: 0; background: var(--white); }
-.review-option input:checked { background:
-    linear-gradient(45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 16px 16px no-repeat,
-    linear-gradient(-45deg, transparent calc(50% - 1.5px), var(--black) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.5px)) center / 16px 16px no-repeat,
-    var(--white); }
+.review-option input:checked { background: var(--tick), var(--white); }
 
 /* what went wrong, what happened to the money, what to do */
 .alert-panel { display: grid; gap: 10px; padding: 20px 22px 22px; border: 2px solid var(--black); background: var(--white); }
@@ -337,11 +333,9 @@ summary h4 { display: inline; font: inherit; }
 .receipt .disclosure { display: inline-block; margin-top: 10px; }
 .checks-list { display: grid; gap: 8px; margin: 12px 0 4px; }
 .checks-list li { position: relative; padding-left: 36px; font-size: 17px; }
-.checks-list li::before { content: "" / ""; position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border: 1px solid var(--ink); background:
-    linear-gradient(45deg, transparent calc(50% - 1.4px), var(--black) calc(50% - 1.2px) calc(50% + 1.2px), transparent calc(50% + 1.4px)) center / 13px 13px no-repeat,
-    linear-gradient(-45deg, transparent calc(50% - 1.4px), var(--black) calc(50% - 1.2px) calc(50% + 1.2px), transparent calc(50% + 1.4px)) center / 13px 13px no-repeat; }
+.checks-list li::before { content: "" / ""; position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border: 1px solid var(--ink); background: var(--tick), var(--white); }
 .checks-list li.warn { font-weight: 600; }
-.checks-list li.warn::before { background: var(--strike); }
+.checks-list li.warn::before { background: var(--bang), var(--white); }
 
 /* a quote as a sum: arrives, the fee and its parts, what is left. One grid for all of it (label, cells, unit), and cells
    as wide as the longest amount needs (--i, app.js lineUp), so that the points and the right edges stand in line */
@@ -380,10 +374,9 @@ summary h4 { display: inline; font: inherit; }
 .timeline > li.empty { display: block; }
 .timeline > li.empty { font-size: 16px; }
 .tl-dot { width: 20px; height: 20px; border: 1px solid var(--ink); background: var(--white); margin-top: 1px; }
-.timeline > .ok .tl-dot { background:
-    linear-gradient(45deg, transparent calc(50% - 1.2px), var(--black) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1.2px)) center / 12px 12px no-repeat,
-    linear-gradient(-45deg, transparent calc(50% - 1.2px), var(--black) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1.2px)) center / 12px 12px no-repeat; }
-.timeline > :is(.fail, .skip) .tl-dot { background: var(--strike); }
+.timeline > .ok .tl-dot { background: var(--tick), var(--white); }
+.timeline > .fail .tl-dot { background: var(--cross), var(--white); }
+.timeline > .skip .tl-dot { background: var(--dash), var(--white); }
 .timeline > .wait .tl-dot { border: 2px solid var(--black); }
 .tl-body { min-width: 0; }
 .tl-top { display: flex; justify-content: space-between; gap: 12px; }

@@ -141,8 +141,8 @@ function linkTo(href, desc, attrs = {}) {
   if (external) a.append(p$('span', { class: 'vh' }, { key: 'a11y.newTab' })); // its text starts with the space
   return a;
 }
-/** A box: crossed for a thing done, struck out for one that was not. */
-const crossBox = (done) => el('span', { class: done ? 'x' : 'x struck', 'aria-hidden': 'true' });
+/** A box: ticked for a thing done, a dash for one that did not have to be. */
+const markBox = (done) => el('span', { class: done ? 'x' : 'x none', 'aria-hidden': 'true' });
 /**
  * An amount written into cells ("24.7562 USDC" -> 24 . 7562000, then the asset's code). The cells hold real text, which
  * selects and copies; a screen reader gets the number whole. Anything that is not such an amount stays plain text.
@@ -1463,7 +1463,7 @@ function didBoxes(got, instance) {
   return el('ul', { class: 'did result-fx' }, boxes.map(([label, st, detail]) => el(
     'li',
     { class: st ? 'ok' : got ? 'skip' : 'unread' },
-    got ? crossBox(!!st) : el('span', { class: 'x blank', 'aria-hidden': 'true' }),
+    got ? markBox(!!st) : el('span', { class: 'x blank', 'aria-hidden': 'true' }),
     el('span', { class: 'fx-text' }, p$('span', { class: 'fx-title' }, label), got ? p$('span', { class: 'fx-detail' }, st ? detail(st) : { key: 'fx.none' }) : null),
   )));
 }

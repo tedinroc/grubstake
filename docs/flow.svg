@@ -34,8 +34,8 @@
   <text class="h" x="78" y="462">The relayer is repaid from that USDC</text>
   <text class="s" x="78" y="484">The signed fee, never more than arrived.</text>
   <path d="M16.5 502.5h447v95h-447z" fill="#ffffff" stroke="#f98e58"/>
-  <path class="w" d="M32.5 514.5h30v30h-30z"/><path d="M39.5 521.5l16 16m0-16l-16 16" fill="none" stroke="#141414" stroke-width="2.5"/>
+  <path class="w" d="M32.5 514.5h30v30h-30z"/><path d="M38.5 530.5l6.3 6.3 12-14.3" fill="none" stroke="#141414" stroke-width="3.5"/>
   <text class="h" x="78" y="536">If all five succeed, the recipient is paid</text>
-  <path class="w" d="M32.5 556.5h30v30h-30zM32.5 586.5l30-30"/>
+  <path class="w" d="M32.5 556.5h30v30h-30z"/><path d="M39.5 563.5l16 16m0-16l-16 16" fill="none" stroke="#a82b00" stroke-width="3.5"/>
   <text class="h" x="78" y="578">If any step fails, all five are undone</text>
 </svg>

@@ -715,7 +715,7 @@ try {
       assert.ok(await page.locator('#result a[href*="/tx/"]').count());
       // the blank slip's five boxes, in its words, crossed; and the one next step is the only black button of the form
       assert.deepEqual(await page.locator('#result .did .fx-title').allTextContents(), ['Account opened', 'Signature checked', 'Trustline opened', mode === 'circle' ? 'USDC delivered' : 'Test token delivered', 'Relayer paid back']);
-      assert.equal(await page.locator('#result .did .x:not(.struck):not(.blank)').count(), 5);
+      assert.equal(await page.locator('#result .did .x:not(.none):not(.blank)').count(), 5);
       assert.equal(await page.locator('#try-panel .btn-primary:visible').count(), 1);
       for (const width of [320, 360, 768, 1440]) {
         await resize(width);
