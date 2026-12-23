@@ -67,7 +67,7 @@ The fee is the same for any amount. At those prices more than 0.2300192 USDC mus
 account that already exists usually needs a smaller advance or none, and then its fee is lower.
 
 This is a testnet network fee. It is not a mainnet price, and testnet's own cost
-[has been rising](limits.md#known-limits).
+[can change quickly](limits.md#known-limits).
 
 ## Earlier policies
 

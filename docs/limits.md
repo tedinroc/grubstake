@@ -17,18 +17,19 @@ Two parts: [what Grubstake does not do yet, or cannot do](#known-limits), and
   account yet, and we have not checked which ones do.
 - **Someone must still hold XLM.** The relayer fronts 1.6 XLM per landing and is repaid in USDC, so it has to buy XLM
   again. A service should not wait for a deposit if its users need the account before one arrives.
-- **Testnet rent is climbing steeply.** Stellar charges rent on stored data, and the rate rises with how much data the
+- **Testnet rent can climb steeply.** Stellar charges rent on stored data, and the rate rises with how much data the
   network holds. In the week to 2026-12-19 testnet's fee went from 2,572 to 7,077 stroops per KB. On 2026-12-22 its data
-  passed the target size of 7.0 GB, and the fee was 142,439 at 10:00 UTC. Above the target every further MB adds about
-  19,000, and testnet was growing by about 19 MB an hour. If that growth holds, within a week a landing could need more
-  than 10 USDC or TESTUSD to arrive.
+  passed the target size of 7.0 GB, and the fee was 142,439 at 10:00 UTC. The network fee of a rehearsal landing went from
+  0.0151 XLM at 07:55 UTC to 4.57 XLM at 17:09 UTC. The target was then raised to 11.0 GB: at 19:45 UTC a landing cost
+  0.0088 XLM, and at 01:31 UTC the next day the fee was 1,020 stroops per KB. Testnet was still growing by about 21 MB an
+  hour. At that pace it reaches the new target around 2026-12-30, and costs would climb again.
   - The page measures each landing and the relayer can re-quote. When the amount no longer covers the fee, the landing is
     refused before anything is sent (`ArrivalTooSmall`), and the page says how much must arrive. A Circle test transfer
     of a few USDC can end that way. The Circle panel shows about how much must arrive now, before you burn.
   - `node scripts/testnet-health.mjs` prints today's rate, a conditional forecast for the rehearsal, and the default
     amount the page would offer.
-  - Mainnet is not in this state. At the same time it held 1.63 GB of its 3.00 GB target and charged the minimum, 1,000
-    stroops per KB. `node scripts/testnet-health.mjs --rpc https://mainnet.sorobanrpc.com` prints that rate in its first
+  - Mainnet is not in this state. At 10:00 UTC on 2026-12-22 it held 1.63 GB of its 3.00 GB target and charged the
+    minimum, 1,000 stroops per KB. `node scripts/testnet-health.mjs --rpc https://mainnet.sorobanrpc.com` prints that rate in its first
     lines. The rest of that run fails, because the contracts are on testnet only. A rate is not a landing's cost, which
     has not been measured on mainnet.
 - **Look-alike instances.** Anyone can deploy the same Wasm bound to another token or forwarder. A wallet must pin the

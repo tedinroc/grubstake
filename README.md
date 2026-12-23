@@ -126,10 +126,11 @@ The recipient signs one fee, here 0.2300192 USDC. Of that, 0.1778200 buys the 1.
 This example uses 0.1111375 USD per XLM and a testnet network fee of 197,879 stroops, both read on 21 December 2026. The
 page shows current figures before anyone signs. [Fee policy](docs/fee-policy.md).
 
-**Testnet landings are getting dearer by the hour.** Testnet's stored data passed its target size on 22 December, and its
-storage rent now climbs steeply, so a landing there can cost far more than this example ([details](docs/limits.md#known-limits)).
-Mainnet is well under its target. At 10:00 UTC that day the rent fee was 142,439 stroops per KB on testnet and 1,000, the
-minimum, on mainnet. That compares the two rates. No landing has been made on mainnet.
+**Testnet's network fee can jump.** On 22 December its stored data passed the network's target size, and within ten hours a
+landing went from 0.015 to 4.57 XLM. The target was then raised, and that evening landings cost less than 0.01 XLM again
+([details](docs/limits.md#known-limits)). Mainnet is well under its target. At 10:00 UTC that day the rent fee was 142,439
+stroops per KB on testnet and 1,000, the minimum, on mainnet. That compares the two rates. No landing has been made on
+mainnet.
 
 ## Add it to a wallet
 
