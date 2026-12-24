@@ -9,6 +9,8 @@
 // Both archived Circle landings carried messages from Base Sepolia (CCTP domain 6), so this covers
 // every entry a rehearsal landing reads and every entry a Circle landing of a Base Sepolia message
 // reads; a Circle message from another chain also reads that chain's two entries below.
+// With the contract for deposits signed in advance pinned (deployments/testnet.json sign_first), its
+// Wasm and both of its instances too: with what a landing reads, that is all a delivery reads.
 //
 // --circle-domains: instead, the two entries Circle's testnet TokenMessengerMinter keeps per source
 // domain and reads (extending or restoring them on the landing's account when they run low) for every
@@ -25,7 +27,7 @@
 //   node scripts/extend-ttl.mjs [--min-days 150] [--code-min-days 60] [--send --secret-file .testnet/<key>.secret]
 //   node scripts/extend-ttl.mjs --circle-domains [--min-days 150] [--max-xlm 50] [--send --secret-file .testnet/<key>.secret]
 //
-// The selections (PAIRS, footprintKeys, landingEntries, minLedgersFor; CIRCLE_TESTNET_DOMAINS,
+// The selections (PAIRS, footprintKeys, landingEntries, signFirstEntries, minLedgersFor; CIRCLE_TESTNET_DOMAINS,
 // domainKeys, circleDomainEntries) are exported for the tests and for scripts/testnet-health.mjs,
 // which checks the TTL of the same entries every day.
 import { readFileSync, realpathSync } from 'node:fs';
@@ -51,6 +53,9 @@ export const PAIRS = [
     'docs/evidence/rehearsal-mock/tx-67684734db447fb3ab0b4faebcd3dbb1d86b7c51bfc374150f325469a5b3a686.json',
   ]],
 ];
+
+/** The path label of the sign-first contract's own entries (signFirstEntries). */
+export const SIGN_FIRST = 'sign first';
 
 /**
  * Circle's testnet TokenMessengerMinter (CCTP V2 on Stellar testnet). For every message it mints, it reads
@@ -119,7 +124,7 @@ const OPTIONS = {
 };
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** What a run talks to (main sets it; the tests pass a fake RPC server and a sleep that returns at once). */
+/** What a run talks to (main sets it; the tests pass a fake RPC server, a sleep that returns at once and `deployments`). */
 const IO = { server: null, sleep: realSleep };
 const sleep = (ms) => IO.sleep(ms);
 /** Reads and simulations retried; a send is retried only with the same signed envelope (same hash and sequence). */
@@ -198,6 +203,24 @@ export function landingEntries(pairs = PAIRS, { root = ROOT } = {}) {
   return [...wanted.values()];
 }
 
+/** The ledger key of a contract's instance, and of a Wasm by its hash (hex). */
+export const instanceKey = (id) =>
+  xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(id).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
+export const codeKey = (wasmHex) => xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(wasmHex, 'hex') }));
+
+/**
+ * The entries of the contract for deposits signed in advance, as landingEntries gives them: its Wasm, the Circle-bound
+ * instance and the rehearsal one, whichever `deployments.sign_first` pins (none: an empty list). A delivery reads these in
+ * place of the landing contract's instance and Wasm, and otherwise the persistent entries a landing of the same path reads
+ * (checked against two real deliveries of 2026-12-24).
+ */
+export function signFirstEntries(deployments = readDeployments()) {
+  const s = deployments?.sign_first;
+  const keys = [s?.wasm_sha256 && codeKey(s.wasm_sha256), s?.circle?.contract && instanceKey(s.circle.contract), s?.rehearsal?.contract && instanceKey(s.rehearsal.contract)];
+  return keys.filter(Boolean).map((key) => ({ key, paths: new Set([SIGN_FIRST]) }));
+}
+const readDeployments = () => JSON.parse(readFileSync(join(ROOT, 'deployments/testnet.json'), 'utf8'));
+
 /** Days -> ledgers at LEDGER_SECONDS a ledger. */
 export const daysToLedgers = (days) => Math.round(Number(days) * 86400 / LEDGER_SECONDS);
 
@@ -270,11 +293,13 @@ const maxEntryTtl = await readArchival(server);
 const extendTo = maxEntryTtl - 2; // the furthest a TTL can be extended (relative to the current ledger)
 if (a['circle-domains']) return circleDomains(a, server, kp, extendTo);
 
-const entries = landingEntries();
+const signFirst = signFirstEntries(io.deployments);
+const entries = [...landingEntries(), ...signFirst];
 const live = await retry(() => server.getLedgerEntries(...entries.map((e) => e.key)));
 const latest = live.latestLedger;
 const byKey = new Map(live.entries.map((e) => [e.key.toXdr('base64'), e]));
 console.log(`testnet ledger ${latest}; max entry TTL ${maxEntryTtl} ledgers (~${(maxEntryTtl * LEDGER_SECONDS / 86400).toFixed(0)} days); extending anything under ${a['min-days']} days to ${extendTo} ledgers`);
+if (!signFirst.length) console.log('sign first: no contract pinned in deployments/testnet.json; the entries of a landing only');
 if (kp) console.log(`paying from ${kp.publicKey().slice(0, 6)}…`);
 
 let failures = 0;

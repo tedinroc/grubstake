@@ -6,13 +6,16 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Address, StrKey } from '@stellar/stellar-sdk';
-import { MAIN_SOURCE_DOMAINS, circleDomainEntries, landingEntries } from '../extend-ttl.mjs';
+import { MAIN_SOURCE_DOMAINS, circleDomainEntries, landingEntries, minLedgersFor, signFirstEntries } from '../extend-ttl.mjs';
 import {
   D,
   DOMAIN_TTL_FIX,
   EXTEND_TTL_FIX,
+  OFFER_DAYS,
   TTL_FAIL_DAYS,
   TTL_WARN_DAYS,
+  TTL_WARN_SIGN_FIRST_DAYS,
+  TTL_WARN_SIGN_FIRST_LEDGERS,
   amountCheck,
   balanceDetail,
   balanceLevel,
@@ -23,15 +26,20 @@ import {
   KEEPER_STALE_H,
   QUOTE_WINDOW_H,
   keeperAge,
+  offerRentCheck,
   quoteBasis,
   quoteCheck,
   projectStateWindow,
   rehearsalStressFee,
   rentFeePer1Kb,
+  signFirstPinned,
+  stopped,
   ttlChecks,
   ttlEntries,
   ttlLevel,
 } from '../testnet-health.mjs';
+import { offerNetworkFee } from '../../packages/sdk/src/offer.mjs';
+import { quoteFee } from '../../packages/sdk/src/quote.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** Testnet's rent configuration on 2026-12-19 (configSettingContractLedgerCostV0). */
@@ -119,6 +127,9 @@ test('exitCodeFor: 1 when any check FAILed, else 0', () => {
 
 // ---------------------------------------------------------------- TTL coverage and checks
 
+/** The deployments without and with a contract for deposits signed in advance, whatever testnet.json pins now (made-up ids). */
+const OFF = { ...D, sign_first: { wasm_sha256: null, circle: { contract: null }, rehearsal: { contract: null } } };
+const ON = { ...D, sign_first: { wasm_sha256: 'cd'.repeat(32), circle: { contract: StrKey.encodeContract(Buffer.alloc(32, 0xc1)) }, rehearsal: { contract: StrKey.encodeContract(Buffer.alloc(32, 0xc2)) } } };
 const LATEST = 6_339_000;
 const DAY_LEDGERS = 17_280;
 const instanceOf = (wasmHex) => ({
@@ -138,7 +149,7 @@ const contractOf = (e) => (e.key.type === 'contractData' ? Address.fromScAddress
 const isInstance = (e) => e.key.type === 'contractData' && e.key.contractData.key.type === 'scvLedgerKeyContractInstance';
 
 test('ttlEntries: every persistent entry and Wasm in both landing paths (the extend-ttl selection) and the pinned instances, each once', () => {
-  const entries = ttlEntries();
+  const entries = ttlEntries(OFF);
   const sel = landingEntries();
   const keys = new Set(entries.map((e) => e.key.toXDR('base64')));
   assert.equal(keys.size, entries.length);
@@ -152,14 +163,14 @@ test('ttlEntries: every persistent entry and Wasm in both landing paths (the ext
   }
   assert.ok(entries.find((e) => isInstance(e) && contractOf(e) === D.landing.contract).name.startsWith('landing instance (Circle-bound) CCV64D'));
   // a pinned contract no landing footprint names is still checked (its instance)
-  const extra = { ...D, landing: { ...D.landing, forwarder: StrKey.encodeContract(Buffer.alloc(32, 0xee)) } };
+  const extra = { ...OFF, landing: { ...D.landing, forwarder: StrKey.encodeContract(Buffer.alloc(32, 0xee)) } };
   const more = ttlEntries(extra, sel);
   assert.equal(more.length, entries.length + 1);
   assert.match(more.at(-1).name, /\[pinned\]$/);
 });
 
 test('ttlChecks: all 30+ days -> OK, no fix line; under 30 -> WARN, under 7 or not live -> FAIL, with the extend-ttl command', () => {
-  const entries = ttlEntries();
+  const entries = ttlEntries(OFF);
   const all = ttlChecks({ entries, live: liveFor(entries, () => 180), latest: LATEST, secPerLedger: 5 });
   assert.equal(all.length, entries.length);
   assert.ok(all.every((c) => c.level === 'OK' && /^TTL /.test(c.item)), JSON.stringify(all.filter((c) => c.level !== 'OK')));
@@ -181,7 +192,7 @@ test('ttlChecks: all 30+ days -> OK, no fix line; under 30 -> WARN, under 7 or n
   const inst = entries.find(isInstance);
   const soon = ttlChecks({ entries, live: liveFor(entries, (e) => (e === code ? 7 : e === inst ? 29.9 : 30)), latest: LATEST });
   assert.deepEqual(soon.filter((c) => c.level !== 'OK').map((c) => c.level), ['WARN', 'WARN', 'WARN']);
-  assert.match(soon.at(-1).detail, /^2 of \d+ entries under 30 days/);
+  assert.match(soon.at(-1).detail, /^2 of \d+ entries under 30 days \(or not live\)/);
   assert.equal(exitCodeFor(soon), 0);
 
   // archived (not returned by getLedgerEntries): FAIL
@@ -194,6 +205,90 @@ test('ttlChecks: all 30+ days -> OK, no fix line; under 30 -> WARN, under 7 or n
   assert.equal(wasmFail.length, 1);
   assert.match(wasmFail[0].item, /^Wasm of landing instance \(rehearsal\)/);
   assert.match(wasmFail[0].detail, new RegExp(`^${'ab'.repeat(32)} is not the pinned ${D.wasm_sha256}$`));
+});
+
+test('ttlEntries with the sign-first contract pinned: its Wasm and both instances, named, besides everything a landing reads', () => {
+  assert.deepEqual([signFirstPinned(OFF), signFirstPinned(ON), signFirstPinned({ ...D, sign_first: undefined })], [false, true, false]);
+  assert.equal(signFirstPinned({ ...D, sign_first: { ...OFF.sign_first, wasm_sha256: ON.sign_first.wasm_sha256 } }), false); // uploaded, no instance yet: nothing is delivered through it
+  const off = ttlEntries(OFF);
+  const on = ttlEntries(ON);
+  assert.equal(on.length, off.length + 3);
+  const keys = new Set(off.map((e) => e.key.toXDR('base64')));
+  assert.deepEqual(on.filter((e) => !keys.has(e.key.toXDR('base64'))).map((e) => e.name), [
+    'sign-first Wasm cdcdcdcd… [sign first]',
+    `sign-first instance (Circle-bound) ${ON.sign_first.circle.contract.slice(0, 6)}… [sign first]`,
+    `sign-first instance (rehearsal) ${ON.sign_first.rehearsal.contract.slice(0, 6)}… [sign first]`,
+  ]);
+  // what this deployment pins now is covered, whatever it is
+  assert.equal(ttlEntries().length, off.length + signFirstEntries(D).length);
+});
+
+test('ttlChecks, the sign-first contract: WARN under 37 days (30, and the 7 days an offer lives), FAIL under 7, not live, or on another Wasm; the entries of a landing keep 30', () => {
+  assert.deepEqual([OFFER_DAYS, TTL_WARN_SIGN_FIRST_DAYS, TTL_WARN_SIGN_FIRST_LEDGERS], [7, 37, 37 * DAY_LEDGERS]);
+  const entries = ttlEntries(ON);
+  const own = entries.filter((e) => e.paths.has('sign first'));
+  const wasm = (e) => (own.includes(e) ? ON.sign_first.wasm_sha256 : D.wasm_sha256);
+  const run = (days, opts = {}) => ttlChecks({ entries, live: liveFor(entries, days, { wasm, ...opts.live }), latest: LATEST, signFirst: ON.sign_first, ...opts.args });
+  const bad = (checks) => checks.filter((c) => c.level !== 'OK').map((c) => [c.level, c.item]);
+
+  // exactly 37 days, and a landing's entries at 30: all fine
+  const fine = run((e) => (own.includes(e) ? 37 : 30));
+  assert.deepEqual([fine.length, bad(fine)], [entries.length, []]);
+  assert.equal(stopped(fine), 'a landing would stop'); // only read when something FAILs
+
+  // one ledger less: WARN, with the reason and the fix, exit 0; extend-ttl extends all three at that point
+  const soon = run((e) => (own.includes(e) ? 37 - 1 / DAY_LEDGERS : 30));
+  assert.deepEqual(bad(soon), [...own.map((e) => ['WARN', `TTL ${e.name}`]), ['WARN', 'TTL fix']]);
+  assert.match(soon.find((c) => c.item === `TTL ${own[1].name}`).detail, /~37\.0 days \(.*UTC\); under 37 days \(639360 ledgers\) a delivery may have to pay rent for it that its signed fee does not cover, and is then refused \(FeeTooLow\)$/);
+  assert.match(soon.at(-1).detail, /^3 of \d+ entries under 30 days \(37 for the sign-first contract\) \(or not live\); extend them .*extend-ttl\.mjs/);
+  assert.equal(exitCodeFor(soon), 0);
+  for (const e of own) assert.ok(TTL_WARN_SIGN_FIRST_LEDGERS <= minLedgersFor(e.key), e.name);
+
+  // the contract counts ledgers: 37 days of slow ledgers are fewer than it needs
+  const slow = run((e) => (own.includes(e) ? 36 : 180), { args: { secPerLedger: 5.3 } }); // 36 x 17,280 ledgers, ~38 days
+  assert.deepEqual(bad(slow).map(([l]) => l), ['WARN', 'WARN', 'WARN', 'WARN']);
+
+  // under 7 days, archived, or another Wasm: FAIL, and the last line of the report names what stops
+  const one = (days) => run((e) => (e === own[0] ? days : 180));
+  assert.match(one(-3).find((c) => c.level === 'FAIL').detail, /^not live \(archived or missing\): /); // archived, as some nodes answer: with a TTL in the past
+  for (const days of [6.9, -3, null]) {
+    const c = one(days);
+    assert.deepEqual(bad(c), [['FAIL', `TTL ${own[0].name}`], ['FAIL', 'TTL fix']]);
+    assert.equal(stopped(c.map((x) => ({ ...x, ...x.data }))), 'a deposit signed in advance would not be delivered');
+  }
+  assert.match(one(null).find((c) => c.level === 'FAIL').detail, /^not live \(archived or missing\): no deposit signed in advance is delivered through it until it is restored$/);
+  const swapped = run(() => 180, { live: { wasm: (e) => (e === own[2] ? D.wasm_sha256 : wasm(e)) } });
+  assert.deepEqual(bad(swapped), [['FAIL', `Wasm of ${own[2].name}`]]);
+  assert.equal(swapped.find((c) => c.level === 'FAIL').detail, `${D.wasm_sha256} is not the pinned ${ON.sign_first.wasm_sha256}`);
+  // with an entry of a landing short too, a landing stops
+  const both = run((e) => (e === own[0] || e === entries[0] ? 3 : 180));
+  assert.equal(stopped(both.map((x) => ({ ...x, ...x.data }))), 'a landing would stop');
+});
+
+test('offerRentCheck: a deposit signed now keeps its fee for 7 days; WARN only when a delivery on the last of them may cost more than that fee leaves for it', () => {
+  const at = Date.parse('2026-12-31T12:00:00Z');
+  const price7 = 1_196_953n; // 0.1196953
+  // what the relayer accepts under a fee signed now: all that fee leaves after the XLM advance (apps/relayer/offers.mjs mostStroops)
+  const { networkFeeStroops } = offerNetworkFee();
+  const { fee7, breakdown } = quoteFee({ arrival7: 250_000_000n, xlmAdvance7: 16_000_000n, xlmUsd: '0.1196953', networkFeeStroops });
+  const accepted = ((fee7 - breakdown.advanceValue7) * 10_000_000n) / price7;
+  const check = (later, now = 1_000n) => offerRentCheck({ now, later, at, price7 });
+  const flat = check(1_000n);
+  assert.deepEqual([flat.level, flat.item, flat.data.mostStroops], ['INFO', 'sign first and rent', networkFeeStroops]);
+  assert.ok(flat.data.paysStroops <= accepted && accepted - flat.data.paysStroops < 20n, `${flat.data.paysStroops} against ${accepted}`);
+  // rent 7 times as high, as forecast on 24 December: the service fee in the signed fee still pays for it, so no warning
+  const up = check(7_222n);
+  assert.equal(up.level, 'INFO');
+  assert.equal(up.detail, 'a deposit signed in advance keeps its fee for 7 days; at this pace the rent fee per KB is ~7222 on the last of them, 2026-12-31 12:00 UTC (x7.2 of now). A delivery then costs at most ~0.0558976 XLM, and a fee signed now pays for up to ~0.4254672 XLM: covered.');
+  // the first rent at which it may not, and past the target, where rent rises thousands of times
+  const limit = (flat.data.paysStroops * 1_000n) / networkFeeStroops;
+  assert.deepEqual([check(limit).level, check(limit + 1n).level, check(12_566_017n).level], ['INFO', 'WARN', 'WARN']);
+  assert.match(check(limit + 1n).detail, /: one late in that time may be refused before anything is sent \(FeeTooLow\), and the recipient signs again\.$/);
+  // a dearer XLM: the same service fee pays for less of it. Rent already up now is no reason by itself
+  assert.equal(offerRentCheck({ now: 1_000n, later: 20_000n, at, price7: 5_000_000n }).level, 'WARN');
+  assert.equal(check(7_222n, 7_222n).level, 'INFO');
+  // what the two first deliveries on testnet declared at a rent fee of 1000 is under what this starts from
+  assert.ok(networkFeeStroops >= 70_917n);
 });
 
 test('the CLI: exit code 1 and FAIL lines when nothing can be read (here: an address that refuses connections)', () => {
@@ -214,7 +309,7 @@ test('the CLI: exit code 1 and FAIL lines when nothing can be read (here: an add
 
 test("domainTtlChecks: Circle's two entries per source domain, the main source chains first; WARN under 30 days or archived, not FAIL (no landing stops)", () => {
   const entries = circleDomainEntries();
-  const all = domainTtlChecks({ entries, live: liveFor(entries, () => 180), latest: LATEST, now: Date.parse('2026-12-20T00:00:00Z') });
+  const all = domainTtlChecks({ entries, live: liveFor(entries, () => 180), latest: LATEST, now: Date.parse('2026-12-20T00:00:00Z'), signFirst: false });
   assert.equal(all.length, 33); // one per domain, no fix line
   assert.deepEqual(all.slice(0, 6).map((c) => c.item), ['TTL domain 0 Ethereum Sepolia', 'TTL domain 1 Avalanche Fuji', 'TTL domain 2 OP Sepolia', 'TTL domain 3 Arbitrum Sepolia', 'TTL domain 6 Base Sepolia', 'TTL domain 7 Polygon PoS Amoy']);
   assert.deepEqual(MAIN_SOURCE_DOMAINS, [0, 1, 2, 3, 6, 7]);
@@ -226,7 +321,7 @@ test("domainTtlChecks: Circle's two entries per source domain, the main source c
   const sui = entries.find((e) => e.domain === 8 && e.which === 'RemoteTokenMessenger');
   const ethMessenger = entries.find((e) => e.domain === 0 && e.which === 'RemoteTokenMessenger');
   const live = liveFor(entries, (e) => (e === fujiToken ? 29.9 : e === ethMessenger ? 30 : e === sui ? null : 180));
-  let checks = domainTtlChecks({ entries, live, latest: LATEST });
+  let checks = domainTtlChecks({ entries, live, latest: LATEST, signFirst: false });
   const warn = checks.filter((c) => c.level !== 'OK');
   assert.deepEqual(warn.map((c) => [c.level, c.item]), [['WARN', 'TTL domain 1 Avalanche Fuji'], ['WARN', 'TTL domain 8 Sui Testnet'], ['WARN', 'TTL domain fix']]);
   assert.match(warn[0].detail, /^both live, the shorter ~29\.9 days/);
@@ -237,10 +332,14 @@ test("domainTtlChecks: Circle's two entries per source domain, the main source c
   // archived (returned with its TTL in the past) is told apart from missing; both entries of a domain
   live.set(sui.key.toXDR('base64'), { liveUntilLedgerSeq: 0 });
   live.set(entries.find((e) => e.domain === 8 && e.which === 'RemoteTokenToLocal').key.toXDR('base64'), { liveUntilLedgerSeq: LATEST - 1 });
-  checks = domainTtlChecks({ entries, live, latest: LATEST });
+  checks = domainTtlChecks({ entries, live, latest: LATEST, signFirst: false });
   const s8 = checks.find((c) => c.item === 'TTL domain 8 Sui Testnet');
   assert.equal(s8.detail, 'RemoteTokenMessenger archived, RemoteTokenToLocal archived: a Circle landing of a message from Sui Testnet restores them and pays for that (re-quoted); for up to 6 h after it, visitors it prices too high are re-quoted lower (one more signature each)');
   assert.deepEqual(s8.data.entries.map((x) => x.state), ['archived', 'archived']);
+  // with the sign-first contract pinned, the line adds what that means for a deposit whose fee is signed already
+  const signed = domainTtlChecks({ entries, live, latest: LATEST, signFirst: true });
+  assert.deepEqual(signed.map((c) => c.level), checks.map((c) => c.level));
+  assert.equal(signed.find((c) => c.item === s8.item).detail, `${s8.detail}; a deposit signed in advance is refused there (FeeTooLow) when its fee does not cover that`);
   assert.equal(checks.find((c) => c.item === 'TTL domain 0 Ethereum Sepolia').level, 'OK'); // exactly 30 days: OK
 });
 

@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Keypair, Networks, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { DEMO_PORT, demoFiles, ensureKey, main, missingTrustlines, openTrustlines } from '../demo.mjs';
-import { DEFAULT_OUT, renderPinned } from '../pin-deployment.mjs';
+import { DEFAULT_OUT, renderPinned, signFirstFrom } from '../pin-deployment.mjs';
 import { ROOT } from '../extend-ttl.mjs';
 
 const REAL = JSON.parse(readFileSync(join(ROOT, 'deployments/testnet.json'), 'utf8'));
@@ -214,4 +214,33 @@ test('main: fresh -> Friendbot, one relayer account per instance with the trustl
   writeFileSync(join(root, 'deployments/testnet.json'), JSON.stringify({ ...REAL, network: 'mainnet' }));
   await assert.rejects(main({ root, fetchImpl: () => assert.fail('fetched'), start, log: () => {} }), /testnet only/);
   assert.ok(existsSync(files.secret));
+});
+
+test('main: "sign first" is in the local pin and on when the deployment names its contracts, for these relayers; else it says off', async (t) => {
+  const id = (n) => StrKey.encodeContract(new Uint8Array(32).fill(n));
+  const run = async (sign_first, env = {}) => {
+    const root = scratch(t);
+    writeFileSync(join(root, 'deployments/testnet.json'), JSON.stringify({ ...REAL, sign_first }));
+    const net = fakeNet({ exists: true, lines: ASSETS.map(line) });
+    const logs = [];
+    let given;
+    const out = await main({ env, root, fetchImpl: net.fetchImpl, server: fakeRpc(net), start: async (o) => ((given = o.env), { url: 'http://127.0.0.1:1/' }), sleep: async () => {}, log: (m) => logs.push(m) });
+    const files = demoFiles(root);
+    const { PINNED } = await import(`data:text/javascript;base64,${readFileSync(files.pin).toString('base64')}`);
+    const local = JSON.parse(readFileSync(files.deployments, 'utf8'));
+    return { out, PINNED, local, env: given, said: logs.filter((l) => l.startsWith('sign first, send later: ')) };
+  };
+  const only = await run({ wasm_sha256: 'x', circle: { contract: null }, rehearsal: { contract: id(9) } });
+  assert.deepEqual(only.PINNED.signFirst, { circle: null, rehearsal: id(9) });
+  assert.deepEqual(signFirstFrom(only.local), { circle: null, rehearsal: id(9) }); // what the relayer reads
+  assert.equal(only.PINNED.instances.rehearsal.relayer, only.out.accounts.rehearsal.address);
+  assert.deepEqual(only.said, [`sign first, send later: on, with the published rehearsal contract ${id(9)}`]);
+  const both = await run({ circle: { contract: id(8) }, rehearsal: { contract: id(9) } }, { SIGN_FIRST: '0' });
+  assert.equal(both.env.SIGN_FIRST, '0');
+  assert.deepEqual(both.said, ['sign first, send later: off (SIGN_FIRST=0)']);
+  for (const none of [undefined, { circle: { contract: null }, rehearsal: { contract: null } }]) {
+    const r = await run(none);
+    assert.equal(r.PINNED.signFirst, null);
+    assert.deepEqual(r.said, ['sign first, send later: off (deployments/testnet.json names no contract for it)']);
+  }
 });

@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { quoteAdvance, quoteFee } from '../../packages/sdk/src/quote.mjs';
 import { decimal7 } from '../../packages/sdk/src/receipt.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT } from '../../packages/sdk/src/page.mjs';
-import { DEFAULT_LIMITS } from '../../apps/relayer/settings.mjs';
+import {
+  DEFAULT_LIMITS, MAX_OFFERS, MAX_OPEN_NAMED_BURNS, MAX_OPEN_OFFERS, MAX_OPEN_OFFERS_PER_BURN, MAX_OPEN_OFFERS_PER_CLIENT, MAX_OPEN_OFFERS_PER_GROUP, OFFER_GIVES_WAY_MS, OFFER_UNKNOWN_MS, OFFER_WAIT_MS,
+} from '../../apps/relayer/settings.mjs';
 import { PINNED } from '../../apps/web/deployment.mjs';
 import EN from '../../apps/web/i18n-en.mjs';
 import ES from '../../apps/web/i18n-es.mjs';
@@ -115,6 +117,67 @@ test('the refused rehearsals are listed apart from the refused Circle deliveries
     const { transaction: t } = JSON.parse(read(`docs/evidence/rehearsal-mock/${f}`)).horizon;
     assert.equal(rehearsed.has(t.hash), !t.successful, f);
   }
+});
+
+test('no placeholder is left in the documents', () => {
+  for (const f of files) assert.doesNotMatch(read(f), /<!--|VERIFYTIME|\bTODO\b|\bTBD\b/, f);
+});
+
+test('the documents say how many checks the browser test of signing first has', () => {
+  const checks = read('scripts/ui/sign-first.browser.mjs').split('const CHECKS = {')[1].match(/^  async '/gm).length;
+  assert.ok(read('docs/testing.md').includes(`headless Chrome, ${checks} checks`), `${checks}`);
+});
+
+test('the limits of signing first in the documents are the ones in the code', () => {
+  const limits = flat('docs/relayer-limits.md');
+  const min = (ms) => ms / 60_000;
+  for (const said of [
+    `| ${DEFAULT_LIMITS.offerQuotePerIp[0]} per visitor, ${DEFAULT_LIMITS.offerQuotePer48[0]} per /48 | quotes asked for |`,
+    `| ${DEFAULT_LIMITS.offerPerIp[0]} per visitor, ${DEFAULT_LIMITS.offerPer48[0]} per /48, ${DEFAULT_LIMITS.offerGlobal[0]} for everyone together |`,
+    `| ${MAX_OPEN_OFFERS_PER_CLIENT} per visitor, ${MAX_OPEN_OFFERS_PER_GROUP} per /48, ${MAX_OPEN_OFFERS} for everyone together |`,
+    `at most ${MAX_OPEN_NAMED_BURNS} of the ${MAX_OPEN_OFFERS}`,
+    `up to ${min(OFFER_WAIT_MS)} minutes for Circle, or ${min(OFFER_UNKNOWN_MS)} when Circle knows no transaction with that hash`,
+    `if that has had ${min(OFFER_GIVES_WAY_MS)} minutes and Circle, asked again, still does not know it`,
+    `(Circle knows no transaction with that hash after ${min(OFFER_UNKNOWN_MS)}, or after ${min(OFFER_GIVES_WAY_MS)} when another offer needs the place)`,
+    `so a visitor can end ${DEFAULT_LIMITS.landPerIp[0]} that way in an hour`,
+    `At most ${MAX_OPEN_OFFERS_PER_BURN} offers wait for the same burn`,
+    `holding all ${MAX_OPEN_NAMED_BURNS} places takes ${Math.ceil(MAX_OPEN_NAMED_BURNS / MAX_OPEN_OFFERS_PER_BURN)} burns that wait for finality at the same time, and ${Math.ceil(MAX_OPEN_NAMED_BURNS / MAX_OPEN_OFFERS_PER_CLIENT)} addresses`,
+    `It keeps at most ${MAX_OFFERS}, for a day`,
+  ]) assert.ok(limits.includes(said), said);
+  assert.ok(flat('docs/how-it-works.md').includes(`for up to ${min(OFFER_WAIT_MS)} minutes, or ${min(OFFER_UNKNOWN_MS)} if Circle knows no such transaction`));
+});
+
+test('the documents say when a signature made in advance ends: used, or over; a trustline only keeps it from being used', () => {
+  // the contract asks for the trustline before anything else and stores nothing, so removing the trustline makes it usable again
+  assert.ok(flat('docs/limits.md').includes('It ends when it has been used, or after about 7 days. While the address has a USDC trustline it cannot be used, but it can be again if the trustline is removed before then.'));
+  assert.ok(flat('docs/how-it-works.md').includes('If the recipient removes the trustline after a delivery, another signature that is still unused can be used until it expires'));
+  assert.ok(flat('packages/sdk/README.md').includes('Each stays good until it is used or `validUntilLedger` has passed. While the address has the trustline, none of them can be used.'));
+  for (const f of files) assert.doesNotMatch(flat(f), /(?:ends|expires|void|cancelled)[^.]{0,80}(?:opens|has|gets) (?:its|a|the) USDC trustline/i, f);
+});
+
+test('the deposits and refusals the documents count are the archived ones', () => {
+  const words = { 1: 'one', 3: 'three', 4: 'four', 5: 'five', 13: 'thirteen' };
+  const sent = { true: new Set(), false: new Set() };
+  const first = { true: 0, false: 0 };
+  for (const dir of readdirSync(join(root, 'docs/evidence')).filter((d) => d.startsWith('circle-testnet-'))) {
+    for (const f of readdirSync(join(root, 'docs/evidence', dir)).filter((name) => /^tx-[0-9a-f]{64}\.json$/.test(name))) {
+      const { transaction: t } = JSON.parse(read(`docs/evidence/${dir}/${f}`)).horizon;
+      if (dir !== 'circle-testnet-sign-first') sent[t.successful].add(t.hash);
+      else first[t.successful]++;
+    }
+  }
+  const section = (title) => read('docs/evidence/README.md').split(/^## /m).find((part) => part.startsWith(`${title}\n`));
+  const hashes = (text) => new Set([...text.matchAll(/stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})/g)].map(([, h]) => h));
+  const deposits = hashes(section('Deposits').split('\n').filter((l) => l.startsWith('|')).join('\n'));
+  const refusals = new Set([...hashes(section('Refusals'))].filter((h) => !deposits.has(h)));
+  assert.deepEqual(deposits, sent.true);
+  assert.deepEqual(refusals, sent.false);
+  const [good, bad] = [words[deposits.size], words[refusals.size]];
+  for (const path of ['docs/testing.md', 'docs/evidence/README.md']) assert.ok(flat(path).includes(`the ${good} Circle deposits, the ${bad} refusals and the deposit signed first`), path);
+  assert.ok(flat('docs/evidence/README.md').includes(`The ${words[first.false]} refusals here come on top of the ${refusals.size} below`));
+  assert.ok(flat('README.md').includes(`with ${words[deposits.size - 1]} earlier Circle deposits, the ${refusals.size} Circle deliveries I sent to be refused and the deposit signed first`));
+  assert.ok(flat('docs/how-it-works.md').includes(`The ${good} Circle deposits on the [evidence page](evidence/README.md#deposits), and the one that was signed first`));
+  for (const path of ['README.md', 'docs/how-it-works.md']) assert.match(read(path), new RegExp(`^\\| Real Circle deposits.*\\[${good}\\]\\(.*\\[one\\]\\(`, 'm'), path);
 });
 
 test('the README says how to run it near the top, with the port and versions in use, and stays short', () => {

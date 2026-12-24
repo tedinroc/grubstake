@@ -42,7 +42,6 @@ import {
   Networks,
   Operation,
   SorobanDataBuilder,
-  StrKey,
   TransactionBuilder,
   authorizeEntry,
   inspectAuthEntry,
@@ -53,8 +52,6 @@ import {
 import { hex, parseMessage } from '../packages/sdk/src/message.mjs';
 import {
   CIRCLE_ERRORS,
-  LAND_ERRORS,
-  SAC_ERRORS,
   buildLandOperation,
   describeResources,
   entryAddress,
@@ -64,6 +61,7 @@ import {
   submitLanding,
 } from '../packages/sdk/src/land.mjs';
 import { strictHorizonAbsent } from './horizon-absent.mjs';
+import { verdict as ledgerVerdict } from './verdict.mjs';
 
 const { values: a } = parseArgs({
   options: {
@@ -106,7 +104,6 @@ const contractId = a.contract;
 const relayer = relayerKp.publicKey();
 const recipient = parsed.recipient;
 const nonce = parsed.nonce;
-const explorer = (h) => `https://stellar.expert/explorer/testnet/tx/${h}`;
 const log = (...m) => console.error(new Date().toISOString().slice(11, 19), ...m);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? String(x) : x), 2) + '\n';
@@ -169,62 +166,6 @@ async function horizonExists(g) {
 
 // ------------------------------------------------------------------ verdicts
 
-function errorName(contract, error) {
-  if (!error) return null;
-  if (typeof error.contract === 'number') {
-    const n = error.contract;
-    // Codes below 100 are the host's built-in contract errors, shared by the Stellar Asset
-    // Contract and account authentication (#5 AuthenticationError); the landing's own start at 101.
-    if (n < 100) return SAC_ERRORS[n] ?? `Contract#${n}`;
-    // A Circle error passed up through the landing frame keeps Circle's code.
-    return (contract === contractId ? LAND_ERRORS[n] : null) ?? CIRCLE_ERRORS[n] ?? `Contract#${n}`;
-  }
-  const [type, code] = Object.entries(error)[0] ?? [];
-  return type ? `${type}:${code}` : null;
-}
-
-/** Error events of a transaction, in emission order (the first is where it failed). */
-function decodeErrors(g) {
-  const out = [];
-  for (const ev of g.diagnosticEventsXdr ?? []) {
-    const j = ev.toJson ? ev.toJson() : ev;
-    const v0 = j?.event?.body?.v0;
-    if (!v0 || v0.topics?.[0]?.symbol !== 'error') continue;
-    const error = v0.topics[1]?.error ?? null;
-    const items = Array.isArray(v0.data?.vec) ? v0.data.vec : [v0.data];
-    const text = items.find((x) => x && typeof x === 'object' && 'string' in x)?.string ?? null;
-    const contract = j.event.contract_id ?? null;
-    out.push({ contract, error, name: errorName(contract, error), text });
-  }
-  return out;
-}
-
-function opResult(g) {
-  const r = JSON.stringify(g.resultXdr?.toJson?.() ?? null);
-  return r.match(/"invoke_host_function":\{?"(\w+)"/)?.[1] ?? r.slice(0, 120);
-}
-
-/** How far the call got: contract calls, returns, token events and errors, in order. */
-function trace(g) {
-  const short = (c) => (c ? `${c.slice(0, 6)}…` : '-');
-  const out = [];
-  for (const ev of g.diagnosticEventsXdr ?? []) {
-    const j = ev.toJson ? ev.toJson() : ev;
-    const t = j?.event?.body?.v0?.topics ?? [];
-    const sym = t[0]?.symbol;
-    if (sym === 'fn_call') {
-      let callee = '?';
-      try {
-        callee = StrKey.encodeContract(Buffer.from(t[1].bytes, 'hex'));
-      } catch {}
-      out.push(`call ${short(callee)}.${t[2]?.symbol}`);
-    } else if (sym === 'fn_return') out.push(`return ${short(j.event.contract_id)}.${t[1]?.symbol}`);
-    else if (j.event.type === 'contract' && sym) out.push(`event ${short(j.event.contract_id)} ${sym}`);
-    else if (sym === 'error') out.push(`error ${short(j.event.contract_id)} ${JSON.stringify(t[1]?.error)}`);
-  }
-  return out.slice(0, 60);
-}
-
 /** What each refusal must show; checked against the first error event. */
 const INTENDED = {
   b0: { what: "Circle's USDC SAC: trustline missing (#13), reached through the forwarder",
@@ -242,34 +183,12 @@ const INTENDED = {
   r8: { what: 'landing contract BindMismatch (#105)',
     ok: (r) => r.contract === contractId && r.error?.contract === 105 },
   r3: { what: "Circle's MessageTransmitter NonceAlreadyUsed (#6908)",
-    ok: (r) => r.error?.contract === 6908 },
+    ok: (r) => CIRCLE_ERRORS[r.error?.contract] === 'NonceAlreadyUsed' },
   r4: { what: 'recipient auth nonce already used (Auth ExistingValue "nonce already exists")',
     ok: (r) => r.error?.auth === 'existing_value' && /nonce already exists/.test(r.text ?? '') },
 };
 
-function verdict(label, hash, g, meta = {}) {
-  const errors = g.status === 'FAILED' ? decodeErrors(g) : [];
-  const reason = errors[0] ?? null;
-  const op = opResult(g);
-  const intended = INTENDED[label];
-  const resourceFailure = op !== 'trapped' || errors.some((e) => e.error?.budget !== undefined || e.error?.storage !== undefined);
-  const out = {
-    hash,
-    ledger: g.ledger,
-    status: g.status,
-    explorer: explorer(hash),
-    ...meta,
-    opResult: op,
-    reason,
-    errorChain: errors.slice(0, 6),
-    trace: trace(g),
-  };
-  if (intended) {
-    out.intended = intended.what;
-    out.asIntended = g.status === 'FAILED' && !resourceFailure && !!reason && intended.ok(reason);
-  }
-  return out;
-}
+const verdict = (label, hash, g, meta = {}) => ledgerVerdict(hash, g, { own: contractId, intended: INTENDED[label], meta });
 
 /**
  * Sends a signed envelope and waits for the ledger's verdict. Before every (re)send it looks the

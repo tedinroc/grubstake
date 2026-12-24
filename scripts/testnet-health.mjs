@@ -12,7 +12,8 @@
 //      (soroban-env-host fees.rs compute_rent_write_fee_per_1kb over the average of the
 //      live-state-size window, as the network computes it), the growth over the last ~24 h, the
 //      forecast crossing of the target at that pace, and the rent fee per KB that pace gives on each
-//      forecast date (FORECAST_DATES);
+//      forecast date (FORECAST_DATES). With the contract for deposits signed in advance pinned, also whether a fee
+//      signed now still pays for a delivery on its last day at that pace (offerRentCheck): WARN when it may not;
 //   2. a rehearsal landing's cost, read-only: the recording simulation, the quote the relayer would
 //      give from its own landings on Horizon (those of the last 6 h; none: its floor), a throwaway
 //      recipient's signature and the enforcing simulation of the signed landing (what the page
@@ -34,29 +35,37 @@
 //      FAIL under 7 days (archived before a week is out: landings stop until it is restored), WARN
 //      under 30, with the extend-ttl command that fixes it. Both real Circle landings carried Base
 //      Sepolia (CCTP domain 6) messages, so this covers every rehearsal landing and every Circle landing
-//      of a Base Sepolia message;
+//      of a Base Sepolia message.
+//      With the contract for deposits signed in advance pinned (deployments/testnet.json sign_first), its Wasm and
+//      both of its instances too, and that both run that Wasm. These WARN under 37 days, not 30: every delivery
+//      extends an entry of its contract that has under 30 days left to 30, and pays the rent for it; a recipient
+//      signs the fee up to 7 days before the delivery. Signed with 37 days or more left, no delivery pays that rent;
+//      with less, one may have to, and is then refused when the signed fee does not cover it (FeeTooLow: nothing is
+//      sent, the recipient signs again);
 //   5. the two entries Circle's TokenMessengerMinter reads per source domain (RemoteTokenMessenger and
 //      RemoteTokenToLocal) for every domain it is configured for, the main source chains first: a
 //      Circle message from that chain reads them. WARN under 30 days or archived, not FAIL, because no
 //      landing stops: the landing that reads such an entry restores or extends it and pays for that
 //      (re-quoted upward, for that landing alone). Its cost then sits in the relayer's recent cost for up to
 //      6 hours and can price later visitors above what their tabs measure; each of those is re-quoted lower
-//      once, on its own measurement (one more signature), so it is not locked out. Fix WARNs anyway;
+//      once, on its own measurement (one more signature), so it is not locked out. A deposit signed in advance
+//      cannot be re-quoted: its delivery is refused when the signed fee does not cover the extension. Fix WARNs anyway;
 //   6. Circle's testnet CctpForwarder paused() flag, and whether Circle's USDC SAC answers.
-// Exit 1 on any FAIL (a landing would stop); WARN lines need attention soon.
+// Exit 1 on any FAIL (a landing, or a delivery of a deposit signed in advance, would stop); WARN lines need attention soon.
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Account, Address, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
-import { MAIN_SOURCE_DOMAINS, circleDomainEntries, describe as describeKey, landingEntries } from './extend-ttl.mjs';
+import { MAIN_SOURCE_DOMAINS, SIGN_FIRST, circleDomainEntries, describe as describeKey, instanceKey, landingEntries, liveEntry, signFirstEntries } from './extend-ttl.mjs';
 import { TOPUP_FIX, relayersOf, topUpLevels } from './topup.mjs';
 import { prepareLanding, signRecipientEntries, submitLanding } from '../packages/sdk/src/land.mjs';
 import { readRecentLandings } from '../packages/sdk/src/history.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6, rehearsalDefaultAmount } from '../packages/sdk/src/page.mjs';
 import { buildMessage, hex } from '../packages/sdk/src/message.mjs';
 import { RPC_BY_NETWORK } from '../packages/sdk/src/measure.mjs';
+import { OFFER_VALID_LEDGERS, offerNetworkFee } from '../packages/sdk/src/offer.mjs';
 import {
   DEFAULT_MARGIN_BPS,
   DEFAULT_MIN_FEE7,
@@ -86,6 +95,15 @@ const RUN = { ...DEFAULTS, server: null };
 /** TTL thresholds, in days, for every entry a landing reads: under FAIL a landing stops within a week. */
 export const TTL_FAIL_DAYS = 7;
 export const TTL_WARN_DAYS = 30;
+/** How long an offer (a deposit signed in advance) lives: its signature, and the fee in it, stay as signed for this long. */
+export const OFFER_DAYS = Math.round((OFFER_VALID_LEDGERS * 5) / 86_400);
+/**
+ * The threshold of the sign-first contract's own entries. A delivery extends its contract's instance and Wasm to 30 days
+ * when they have less (contracts/sign-first KEEP_ALIVE_LEDGERS) and the relayer pays; the fee was signed up to 7 days before.
+ */
+export const TTL_WARN_SIGN_FIRST_DAYS = TTL_WARN_DAYS + OFFER_DAYS;
+/** The same in ledgers, as the contract and an offer count: this many left, whatever a ledger takes in seconds. */
+export const TTL_WARN_SIGN_FIRST_LEDGERS = TTL_WARN_DAYS * 17_280 + OFFER_VALID_LEDGERS;
 /** What fixes a short TTL: extending is permissionless; the dry run lists what it would extend and the cost. */
 export const EXTEND_TTL_FIX =
   'node scripts/extend-ttl.mjs (dry run: what and at what cost), then node scripts/extend-ttl.mjs --send --secret-file .testnet/<a funded testnet key>.secret';
@@ -121,6 +139,12 @@ function report(level, item, detail, data = {}) {
 
 /** 0 when no check FAILed, 1 otherwise (the process exit code). */
 export const exitCodeFor = (checks) => (checks.some((c) => c.level === 'FAIL') ? 1 : 0);
+
+/** What the FAILs of a run stop: landings, or only the deliveries of deposits signed in advance (each such check has data `signFirst`). */
+export function stopped(checks) {
+  const fails = checks.filter((c) => c.level === 'FAIL');
+  return fails.length && fails.every((c) => c.signFirst) ? 'a deposit signed in advance would not be delivered' : 'a landing would stop';
+}
 const j = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x)));
 const mb = (b) => `${(Number(b) / 1e6).toFixed(1)} MB`;
 const gb = (b) => `${(Number(b) / 1e9).toFixed(3)} GB`;
@@ -270,8 +294,38 @@ async function stateSection() {
       `at this pace the rent fee per KB is ~${first.fee} on ${utc(FORECAST_DATES[0])} (x${(Number(first.fee) / Number(rentNow)).toFixed(1)} of now) and ~${week.fee} a week later (x${(Number(week.fee) / Number(rentNow)).toFixed(1)}). Recheck the actual simulation before signing.`,
     );
   }
+  if (signFirstPinned()) {
+    const [week] = projectStateWindow({ now, back, ...cfg }, [Date.now() + OFFER_DAYS * DAY]).projected;
+    const c = offerRentCheck({ now: rentNow, later: week.fee, at: Date.parse(week.at), price7: (await marketPrice()).price7 });
+    report(c.level, c.item, c.detail, j(c.data));
+  }
   return data;
 }
+
+/** The rent fee per KB when the network fee a quote starts from was measured (OFFER_MEASURED_STROOPS, 2026-12-24): the network's lowest. */
+const OFFER_MEASURED_RENT = 1000n;
+/**
+ * What rising rent does to a deposit signed now: its fee stays as signed for OFFER_DAYS, the cost of delivering it does
+ * not. `now`, `later`: the rent fee per KB now and, at the present pace, on the offer's last day (`at`); `price7`: the price
+ * of XLM, 7 decimals. WARN when a delivery on that day may cost more than the fee signed now leaves for it:
+ *   mostStroops   what it may cost at most: the network fee a quote starts from, as if all of it were rent (most is not)
+ *   paysStroops   what the relayer accepts under that fee (apps/relayer/offers.mjs mostStroops): the network fee in it and
+ *                 its flat service fee, so rent can rise many times over before a delivery is refused
+ */
+export function offerRentCheck({ now, later, at, price7 }) {
+  const { networkFeeStroops } = offerNetworkFee();
+  const rent = later > OFFER_MEASURED_RENT ? later : OFFER_MEASURED_RENT;
+  const mostStroops = (networkFeeStroops * rent + OFFER_MEASURED_RENT - 1n) / OFFER_MEASURED_RENT;
+  const paysStroops = networkFeeStroops + (DEFAULT_MIN_FEE7 * 10_000_000n) / price7;
+  const what = `a deposit signed in advance keeps its fee for ${OFFER_DAYS} days; at this pace the rent fee per KB is ~${later} on the last of them, ${utc(at)} (x${(Number(later) / Number(now)).toFixed(1)} of now). A delivery then costs at most ~${xlm(mostStroops)}, and a fee signed now pays for up to ~${xlm(paysStroops)}`;
+  const data = { rentFeePer1KbNow: now, rentFeePer1KbThen: later, at: new Date(at).toISOString(), mostStroops, paysStroops };
+  return mostStroops > paysStroops
+    ? { level: 'WARN', item: 'sign first and rent', detail: `${what}: one late in that time may be refused before anything is sent (FeeTooLow), and the recipient signs again.`, data }
+    : { level: 'INFO', item: 'sign first and rent', detail: `${what}: covered.`, data };
+}
+
+/** Whether this deployment has a contract for deposits signed in advance. */
+export const signFirstPinned = (d = D) => Boolean(d.sign_first?.circle?.contract || d.sign_first?.rehearsal?.contract);
 
 // ---------------------------------------------------------------- 2. a rehearsal landing's cost
 
@@ -498,13 +552,12 @@ async function balanceSection(perLanding) {
 
 // ---------------------------------------------------------------- 4. TTLs
 
-const instanceKey = (id) =>
-  xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(id).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
-
 /** FAIL under TTL_FAIL_DAYS, WARN under TTL_WARN_DAYS, OK otherwise (days left, a number). */
 export function ttlLevel(days) {
   return days < TTL_FAIL_DAYS ? 'FAIL' : days < TTL_WARN_DAYS ? 'WARN' : 'OK';
 }
+/** The threshold in words, for a list of entries. */
+const thresholds = (entries) => (entries.some((e) => e.paths.has(SIGN_FIRST)) ? `${TTL_WARN_DAYS} days (${TTL_WARN_SIGN_FIRST_DAYS} for the sign-first contract)` : `${TTL_WARN_DAYS} days`);
 
 /** The pinned contracts by id, for readable names. */
 export function pinnedNames(d = D) {
@@ -517,16 +570,18 @@ export function pinnedNames(d = D) {
       [d.landing.xlm_sac, 'XLM SAC'],
       [d.landing.usdc_sac, "Circle's USDC SAC"],
       [d.landing.forwarder, "Circle's CctpForwarder"],
+      [d.sign_first?.circle?.contract, 'sign-first instance (Circle-bound)'],
+      [d.sign_first?.rehearsal?.contract, 'sign-first instance (rehearsal)'],
     ].filter(([id]) => id),
   );
 }
 
 /**
  * Every entry the TTL check covers: what scripts/extend-ttl.mjs selects (persistent data and code in
- * both landings of each path) plus the instances of the pinned contracts, each once:
- * [{ key, paths: Set, name }].
+ * both landings of each path, and the Wasm and instances of the sign-first contract when it is pinned)
+ * plus the instances of the pinned contracts, each once: [{ key, paths: Set, name }].
  */
-export function ttlEntries(d = D, selection = landingEntries()) {
+export function ttlEntries(d = D, selection = [...landingEntries(), ...signFirstEntries(d)]) {
   const names = pinnedNames(d);
   const all = new Map();
   for (const e of selection) all.set(e.key.toXDR('base64'), { key: e.key, paths: new Set(e.paths), name: null });
@@ -539,7 +594,8 @@ export function ttlEntries(d = D, selection = landingEntries()) {
     const cd = e.key.type === 'contractData' ? e.key.contractData : null;
     const id = cd ? Address.fromScAddress(cd.contract).toString() : null;
     const isInstance = cd?.key.type === 'scvLedgerKeyContractInstance';
-    e.name = `${id && isInstance && names.has(id) ? `${names.get(id)} ${id.slice(0, 6)}…` : describeKey(e.key)} [${[...e.paths].join(', ')}]`;
+    const code = e.key.type === 'contractCode' && e.paths.has(SIGN_FIRST) ? `sign-first ${describeKey(e.key)}` : describeKey(e.key);
+    e.name = `${id && isInstance && names.has(id) ? `${names.get(id)} ${id.slice(0, 6)}…` : code} [${[...e.paths].join(', ')}]`;
   }
   return [...all.values()];
 }
@@ -548,36 +604,42 @@ export function ttlEntries(d = D, selection = landingEntries()) {
  * The TTL checks, from what was read: `live` maps a key (base64 XDR) to its ledger entry
  * ({ liveUntilLedgerSeq, val }); `latest` is the ledger it was read at. Returns [{ level, item, detail,
  * data }]: one per entry (FAIL when it is not live), a FAIL when a landing instance does not run
- * `pinnedWasm`, and one WARN or FAIL line with the command that fixes the TTLs.
+ * `pinnedWasm` or a sign-first instance not `signFirst.wasm_sha256`, and one WARN or FAIL line with the command
+ * that fixes the TTLs. `data.signFirst`: the check is about the sign-first contract only.
  */
-export function ttlChecks({ entries, live, latest, secPerLedger = 5, pinnedWasm = D.wasm_sha256, landingContracts = [D.landing.contract, D.mock_rehearsal.contract], now = Date.now() }) {
+export function ttlChecks({ entries, live, latest, secPerLedger = 5, pinnedWasm = D.wasm_sha256, landingContracts = [D.landing.contract, D.mock_rehearsal.contract], signFirst = D.sign_first, now = Date.now() }) {
   const checks = [];
   const add = (level, item, detail, data = {}) => checks.push({ level, item, detail, data });
   const days = (until) => ((until - latest) * secPerLedger) / 86_400;
-  const landingInstances = new Map(landingContracts.map((id) => [instanceKey(id).toXDR('base64'), id]));
+  const runs = new Map(landingContracts.map((id) => [instanceKey(id).toXDR('base64'), pinnedWasm])); // instance -> the Wasm it must run
+  for (const id of [signFirst?.circle?.contract, signFirst?.rehearsal?.contract].filter(Boolean)) runs.set(instanceKey(id).toXDR('base64'), signFirst.wasm_sha256);
   for (const e of entries) {
     const b64 = e.key.toXDR('base64');
-    const found = live.get(b64);
+    const found = liveEntry(live.get(b64), latest); // an archived one may come back with a TTL in the past
+    const own = e.paths.has(SIGN_FIRST) ? { signFirst: true } : {};
     if (!found) {
-      add('FAIL', `TTL ${e.name}`, 'not live (archived or missing): a landing that reads it fails until it is restored');
+      add('FAIL', `TTL ${e.name}`, own.signFirst ? 'not live (archived or missing): no deposit signed in advance is delivered through it until it is restored' : 'not live (archived or missing): a landing that reads it fails until it is restored', own);
       continue;
     }
     const d = days(found.liveUntilLedgerSeq);
-    const level = ttlLevel(d);
-    add(level, `TTL ${e.name}`, `live until ledger ${found.liveUntilLedgerSeq}, ~${d.toFixed(1)} days (${utc(now + d * DAY)})`, {
+    const soon = own.signFirst && found.liveUntilLedgerSeq - latest < TTL_WARN_SIGN_FIRST_LEDGERS;
+    const level = soon && ttlLevel(d) === 'OK' ? 'WARN' : ttlLevel(d);
+    const why = soon ? `; under ${TTL_WARN_SIGN_FIRST_DAYS} days (${TTL_WARN_SIGN_FIRST_LEDGERS} ledgers) a delivery may have to pay rent for it that its signed fee does not cover, and is then refused (FeeTooLow)` : '';
+    add(level, `TTL ${e.name}`, `live until ledger ${found.liveUntilLedgerSeq}, ~${d.toFixed(1)} days (${utc(now + d * DAY)})${why}`, {
       liveUntil: found.liveUntilLedgerSeq,
       days: Number(d.toFixed(2)),
+      ...own,
     });
-    if (landingInstances.has(b64)) {
+    if (runs.has(b64)) {
       const exe = found.val.toXdrObject().contractData.val.instance.executable;
       const wasm = exe.wasmHash ? Buffer.from(exe.wasmHash).toString('hex') : null;
-      if (wasm !== pinnedWasm) add('FAIL', `Wasm of ${e.name}`, `${wasm} is not the pinned ${pinnedWasm}`);
+      if (wasm !== runs.get(b64)) add('FAIL', `Wasm of ${e.name}`, `${wasm} is not the pinned ${runs.get(b64)}`, own);
     }
   }
   const short = checks.filter((c) => c.item.startsWith('TTL ') && c.level !== 'OK');
   if (short.length) {
     const worst = short.some((c) => c.level === 'FAIL') ? 'FAIL' : 'WARN';
-    add(worst, 'TTL fix', `${short.length} of ${entries.length} entries under ${TTL_WARN_DAYS} days (or not live); extend them (a testnet transaction from any funded key): ${EXTEND_TTL_FIX}`);
+    add(worst, 'TTL fix', `${short.length} of ${entries.length} entries under ${thresholds(entries)} (or not live); extend them (a testnet transaction from any funded key): ${EXTEND_TTL_FIX}`, short.every((c) => c.data.signFirst) ? { signFirst: true } : {});
   }
   return checks;
 }
@@ -593,7 +655,10 @@ async function ttlSection(secPerLedger) {
   }
   for (const c of ttlChecks({ entries, live, latest, secPerLedger })) report(c.level, c.item, c.detail, c.data);
   const ok = out.checks.filter((c) => c.item.startsWith('TTL ') && c.level === 'OK').length;
-  report('INFO', 'TTL coverage', `${entries.length} entries (every persistent entry and Wasm in both landing paths' footprints, and the pinned instances): what a rehearsal landing and a Circle landing of a Base Sepolia (domain 6) message read; a message from another chain also reads that chain's two entries (TTL domain lines); ${ok} at ${TTL_WARN_DAYS} days or more`);
+  const own = signFirstPinned()
+    ? "; with the sign-first contract's Wasm and instances, also what delivering a deposit signed in advance reads"
+    : '; no sign-first contract is pinned (deployments/testnet.json sign_first)';
+  report('INFO', 'TTL coverage', `${entries.length} entries (every persistent entry and Wasm in both landing paths' footprints, and the pinned instances): what a rehearsal landing and a Circle landing of a Base Sepolia (domain 6) message read${own}; a message from another chain also reads that chain's two entries (TTL domain lines); ${ok} at ${thresholds(entries)} or more`);
 }
 
 // ---------------------------------------------------------------- 5. Circle's per-source-domain entries
@@ -606,10 +671,11 @@ export const DOMAIN_TTL_FIX =
  * One check per source domain, from what was read (as ttlChecks): the shorter TTL of its two entries;
  * WARN under TTL_WARN_DAYS or when either is archived or missing, OK otherwise; not FAIL, because no landing
  * stops (the landing that restores an entry pays for it, re-quoted; later visitors that its cost prices too
- * high are re-quoted lower on their own tab's measurement, one more signature each). The main
+ * high are re-quoted lower on their own tab's measurement, one more signature each). `signFirst`: a deposit signed
+ * in advance has its fee already, so its delivery may be refused instead; the line says so. The main
  * source chains (MAIN_SOURCE_DOMAINS) first, then the rest in domain order; one fix line when any WARNs.
  */
-export function domainTtlChecks({ entries = circleDomainEntries(), live, latest, secPerLedger = 5, now = Date.now(), main = MAIN_SOURCE_DOMAINS }) {
+export function domainTtlChecks({ entries = circleDomainEntries(), live, latest, secPerLedger = 5, now = Date.now(), main = MAIN_SOURCE_DOMAINS, signFirst = Boolean(D.sign_first?.circle?.contract) }) {
   const checks = [];
   const add = (level, item, detail, data = {}) => checks.push({ level, item, detail, data });
   const byDomain = new Map();
@@ -631,7 +697,7 @@ export function domainTtlChecks({ entries = circleDomainEntries(), live, latest,
     const shortest = days.length ? Math.min(...days) : null;
     const level = notLive.length || shortest < TTL_WARN_DAYS ? 'WARN' : 'OK';
     const detail = notLive.length
-      ? `${notLive.map((x) => `${x.which} ${x.state}`).join(', ')}: a Circle landing of a message from ${chain} restores ${notLive.length === 1 ? 'it' : 'them'} and pays for that (re-quoted); for up to 6 h after it, visitors it prices too high are re-quoted lower (one more signature each)`
+      ? `${notLive.map((x) => `${x.which} ${x.state}`).join(', ')}: a Circle landing of a message from ${chain} restores ${notLive.length === 1 ? 'it' : 'them'} and pays for that (re-quoted); for up to 6 h after it, visitors it prices too high are re-quoted lower (one more signature each)${signFirst ? '; a deposit signed in advance is refused there (FeeTooLow) when its fee does not cover that' : ''}`
       : `both live, the shorter ~${shortest.toFixed(1)} days (${utc(now + shortest * DAY)})`;
     add(level, `TTL domain ${d} ${chain}`, detail, { domain: d, entries: states.map((x) => ({ which: x.which, state: x.state, ...(x.state === 'live' ? { liveUntil: x.liveUntil, days: Number(x.days.toFixed(2)) } : {}) })) });
   }
@@ -739,7 +805,7 @@ export async function main(argv = process.argv.slice(2)) {
   } else {
     console.log(`testnet health ${r.at} (read-only: ${RUN.rpcUrl}, ${RUN.horizonUrl})`);
     for (const l of r.lines) console.log(l);
-    console.log(fails ? `${fails} FAIL: a landing would stop` : `no FAIL${warns ? `, ${warns} WARN` : ''}`);
+    console.log(fails ? `${fails} FAIL: ${stopped(r.checks)}` : `no FAIL${warns ? `, ${warns} WARN` : ''}`);
   }
   return exitCodeFor(r.checks);
 }

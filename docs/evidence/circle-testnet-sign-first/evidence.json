@@ -1,0 +1,482 @@
+{
+ "what": "One signature, made before any USDC was burned, and three real Circle CCTP V2 transfers from Base Sepolia (domain 6) to Stellar testnet (domain 27). A deposit of 0.01 USDC, another relayer and a second use were refused on the ledger; the relayer the signature names delivered 1 USDC to an address with no account; Circle's forwarder alone delivered the next one",
+ "sign_first_contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+ "wasm_sha256": "25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82",
+ "forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+ "offer_id": "6f71f0385d6d32a6d7a37ad9d9329f3c00ab52fdba420fd207a82c9742d30da6",
+ "offer": {
+  "v": 1,
+  "network": "testnet",
+  "instance": "circle",
+  "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+  "recipient": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+  "relayer": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+  "fee7": "2436155",
+  "xlm7": "16000000",
+  "minArrival7": "9990000",
+  "validUntilLedger": 6541847,
+  "entryXdr": "AAAAAgAAAAAAAAAABSdEt/79KExzNqknx/5rCk/Evgdy6pOUmGFPdnW4sFHxwDvDaacS0gBj0hcAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAIAAAAPAAAACnB1YmxpY19rZXkAAAAAAA0AAAAgBSdEt/79KExzNqknx/5rCk/Evgdy6pOUmGFPdnW4sFEAAAAPAAAACXNpZ25hdHVyZQAAAAAAAA0AAABACnD44nbwPWX9Ck6WioovCOU3HZMlAE1arja258oS9/jCi6zbjxFRXquS/2eAf7RLgaeqf1uXcFCaaiFh/n1+BgAAAAAAAAABlO4npbeVWuP0K5bOW0VDN4OFO6UilpBTk8hkUaqSE9UAAAAObGFuZF9wcmVzaWduZWQAAAAAAAQAAAASAAAAAAAAAADmgOXvO/jW/s1Af+nZsAT6WC++xy1KF0c0RFShtkWAoQAAAAoAAAAAAAAAAAAAAAAAJSw7AAAACgAAAAAAAAAAAAAAAAD0JAAAAAAKAAAAAAAAAAAAAAAAAJhvcAAAAAIAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAABXRydXN0AAAAAAAAAQAAABIAAAAAAAAAAAUnRLf+/ShMczapJ8f+awpPxL4HcuqTlJhhT3Z1uLBRAAAAAAAAAAAAAAABUEXNXsBymnaP1a0CUFhS308Cjc6DDlrFIgm6SEg7LwEAAAAIdHJhbnNmZXIAAAADAAAAEgAAAAAAAAAABSdEt/79KExzNqknx/5rCk/Evgdy6pOUmGFPdnW4sFEAAAASAAAAAAAAAADmgOXvO/jW/s1Af+nZsAT6WC++xy1KF0c0RFShtkWAoQAAAAoAAAAAAAAAAAAAAAAAJSw7AAAAAA=="
+ },
+ "signed": {
+  "at": "2026-12-24T16:01:40.928Z",
+  "at_ledger": 6420887,
+  "horizon_404": {
+   "address": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "url": "https://horizon-testnet.stellar.org/accounts/GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "httpStatus": 404,
+   "title": "Resource Missing",
+   "checkedAt": "2026-12-24T16:01:33.560Z",
+   "horizonLedger": 6420886,
+   "attempts": 1
+  },
+  "key": "made for this signature and gone with the process that made it"
+ },
+ "quote": {
+  "policy": {
+   "service_fee7": "500000",
+   "bps": "0"
+  },
+  "price": {
+   "xlmUsd": "0.1203195",
+   "source": "horizon-mainnet",
+   "fetchedAt": "2026-12-24T16:01:35.384Z",
+   "label": "midpoint of the best bid and ask on the Stellar mainnet order book, XLM against Circle USDC"
+  },
+  "xlmAdvance7": "16000000",
+  "advanceValue7": "1925112",
+  "networkFeeStroops": "91780",
+  "networkFeeBasis": "land",
+  "networkFee7": "11043",
+  "service7": "500000",
+  "fee7": "2436155",
+  "keep7": "7553845"
+ },
+ "wallet_checks": {
+  "network_fee_cap_stroops": "150000",
+  "market_price_read": true
+ },
+ "recipient": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+ "relayer": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+ "other_relayer": "GAHKCOQSRFSCXLSQL74BLWCOE4ATMRKUHEXPXOQQXBY3Z34LVJOIK65Y",
+ "last_sender": "GAVOSW6YLLULFNRXKTB7VUQUW42XK5T7BSGVHKYTLVFJSY3MABAZAAQY",
+ "accounts_note": "All three senders are throwaway testnet accounts made for this run (Friendbot), and the same person runs them. None is the public demo's relayer. One test account on Base Sepolia sent all three burns.",
+ "recipient_absent": {
+  "before_the_first_burn": {
+   "address": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "url": "https://horizon-testnet.stellar.org/accounts/GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "httpStatus": 404,
+   "title": "Resource Missing",
+   "checkedAt": "2026-12-24T16:03:40.091Z",
+   "horizonLedger": 6420911,
+   "attempts": 1
+  },
+  "before_the_delivery": {
+   "address": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "url": "https://horizon-testnet.stellar.org/accounts/GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+   "httpStatus": 404,
+   "title": "Resource Missing",
+   "checkedAt": "2026-12-24T16:04:52.774Z",
+   "horizonLedger": 6420926,
+   "attempts": 1
+  }
+ },
+ "burns": {
+  "dust": {
+   "chain": "Base Sepolia",
+   "tx": "0x2337806b08a7e5d1df773b02c25dd39eabb1b74720409bf658d682c1715fe204",
+   "explorer": "https://sepolia.basescan.org/tx/0x2337806b08a7e5d1df773b02c25dd39eabb1b74720409bf658d682c1715fe204",
+   "amount_usdc6": "10000",
+   "finality_asked_for": 1000,
+   "finality_attested_at": 1000,
+   "block": 76031806,
+   "time": "2026-12-24T16:03:50.000Z",
+   "sent_by": "0x0ccf80eda0d191de9bffc1b498e7bf1ae798ed42"
+  },
+  "first": {
+   "chain": "Base Sepolia",
+   "tx": "0x05d585c1138773f3acf6c0a6a5a1ee5cebddcc5f82445b5f29745ce6d82b0242",
+   "explorer": "https://sepolia.basescan.org/tx/0x05d585c1138773f3acf6c0a6a5a1ee5cebddcc5f82445b5f29745ce6d82b0242",
+   "amount_usdc6": "1000000",
+   "finality_asked_for": 1000,
+   "finality_attested_at": 1000,
+   "block": 76031991,
+   "time": "2026-12-24T16:04:27.000Z",
+   "sent_by": "0x0ccf80eda0d191de9bffc1b498e7bf1ae798ed42"
+  },
+  "second": {
+   "chain": "Base Sepolia",
+   "tx": "0x12ddc96488621da4b98c0c8c09209abb0aed7c75df54c09509ec49eadfb2435f",
+   "explorer": "https://sepolia.basescan.org/tx/0x12ddc96488621da4b98c0c8c09209abb0aed7c75df54c09509ec49eadfb2435f",
+   "amount_usdc6": "1000000",
+   "finality_asked_for": 1000,
+   "finality_attested_at": 1000,
+   "block": 76032266,
+   "time": "2026-12-24T16:05:22.000Z",
+   "sent_by": "0x0ccf80eda0d191de9bffc1b498e7bf1ae798ed42"
+  }
+ },
+ "deposits": {
+  "dust": {
+   "cctp_nonce": "0f63bc497ca4f5de84459f01afe329a44421a972312d9fd1066f8846704af66b",
+   "amount6": "10000",
+   "maxFee6": "3",
+   "feeExecuted6": "1",
+   "arrival7": "99990",
+   "attested_at": "2026-12-24T16:03:58.455Z",
+   "files": [
+    "message-dust.hex",
+    "attestation-dust.hex"
+   ]
+  },
+  "first": {
+   "cctp_nonce": "83331b4184d416815fd3a4ede786bf9f25da7fb7ae72cbfb4ace1a0bc780541e",
+   "amount6": "1000000",
+   "maxFee6": "156",
+   "feeExecuted6": "130",
+   "arrival7": "9998700",
+   "attested_at": "2026-12-24T16:04:35.531Z",
+   "files": [
+    "message-first.hex",
+    "attestation-first.hex"
+   ]
+  },
+  "second": {
+   "cctp_nonce": "39e31a3b060210be857b6fd32b2814ac65f0d68ee64ccc75fb3145c825f50fa9",
+   "amount6": "1000000",
+   "maxFee6": "156",
+   "feeExecuted6": "130",
+   "arrival7": "9998700",
+   "attested_at": "2026-12-24T16:05:31.240Z",
+   "files": [
+    "message-second.hex",
+    "attestation-second.hex"
+   ]
+  }
+ },
+ "steps": {
+  "commit": {
+   "hash": "1a003554f0ca372315a2390592d340394229bc77728acd974d6f8cfc39793d74",
+   "ledger": 6420889,
+   "status": "SUCCESS",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/1a003554f0ca372315a2390592d340394229bc77728acd974d6f8cfc39793d74",
+   "at": "2026-12-24T16:01:44.000Z",
+   "memo_hash": "6f71f0385d6d32a6d7a37ad9d9329f3c00ab52fdba420fd207a82c9742d30da6",
+   "sent_by": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+   "could_be_applied_until": "2026-12-24T16:03:13.000Z"
+  },
+  "dust": {
+   "hash": "c8cb5688fd61e079d37f48c6c0e4ea4c20f89ae802b8a1445eaab5b5b022f0dd",
+   "ledger": 6420917,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/c8cb5688fd61e079d37f48c6c0e4ea4c20f89ae802b8a1445eaab5b5b022f0dd",
+   "sent_by": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+   "arrival7": "99990",
+   "minArrival7": "9990000",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+    "error": {
+     "contract": 112
+    },
+    "name": "ArrivalBelowMinimum",
+    "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+   },
+   "errorChain": [
+    {
+     "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+     "error": {
+      "contract": 112
+     },
+     "name": "ArrivalBelowMinimum",
+     "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+    }
+   ],
+   "trace": [
+    "call CCKO4J….land_presigned",
+    "call CDLZFC….transfer",
+    "event CDLZFC… transfer",
+    "return CDLZFC….transfer",
+    "call CBIELT….trust",
+    "return CBIELT….trust",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CA66Q2….mint_and_forward",
+    "call CDNG7H….get_local_token",
+    "return CDNG7H….get_local_token",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBJ6MT….receive_message",
+    "call CDNG7H….handle_recv_unfinalized_message",
+    "call CBB543….approve",
+    "event CBB543… approve",
+    "return CBB543….approve",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "event CDNG7H… mint_and_withdraw",
+    "return CDNG7H….handle_recv_unfinalized_message",
+    "event CBJ6MT… message_received",
+    "return CBJ6MT….receive_message",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBIELT….transfer",
+    "event CBIELT… transfer",
+    "return CBIELT….transfer",
+    "event CA66Q2… mint_and_forward",
+    "return CA66Q2….mint_and_forward",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "error CCKO4J… {\"contract\":112}"
+   ],
+   "intended": "ArrivalBelowMinimum (#112) by the sign-first contract, after Circle minted: the deposit is below the signed minimum",
+   "asIntended": true,
+   "at": "2026-12-24T16:04:04.000Z"
+  },
+  "other": {
+   "hash": "63540381788e8d4662476645ee95084e1542cad97920c05afa64423cb4133797",
+   "ledger": 6420925,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/63540381788e8d4662476645ee95084e1542cad97920c05afa64423cb4133797",
+   "sent_by": "GAHKCOQSRFSCXLSQL74BLWCOE4ATMRKUHEXPXOQQXBY3Z34LVJOIK65Y",
+   "signed_for": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+    "error": {
+     "auth": "invalid_action"
+    },
+    "name": "auth:invalid_action",
+    "text": "Unauthorized function call for address"
+   },
+   "errorChain": [
+    {
+     "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "Unauthorized function call for address"
+    },
+    {
+     "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+     "error": {
+      "auth": "invalid_action"
+     },
+     "name": "auth:invalid_action",
+     "text": "escalating error to VM trap from failed host function call: require_auth_for_args"
+    }
+   ],
+   "trace": [
+    "call CCKO4J….land_presigned",
+    "call CDLZFC….transfer",
+    "event CDLZFC… transfer",
+    "return CDLZFC….transfer",
+    "error CCKO4J… {\"auth\":\"invalid_action\"}",
+    "error CCKO4J… {\"auth\":\"invalid_action\"}"
+   ],
+   "intended": "the recipient signed for another relayer (Auth InvalidAction in require_auth_for_args)",
+   "asIntended": true,
+   "at": "2026-12-24T16:04:44.000Z"
+  },
+  "ok": {
+   "hash": "de5c1e5aec4701a2407a5f441b162e56b5d3930ad64e4a519c01e9b7dbdd08b8",
+   "ledger": 6420928,
+   "status": "SUCCESS",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/de5c1e5aec4701a2407a5f441b162e56b5d3930ad64e4a519c01e9b7dbdd08b8",
+   "sent_by": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+   "opResult": "success",
+   "trace": [
+    "call CCKO4J….land_presigned",
+    "call CDLZFC….transfer",
+    "event CDLZFC… transfer",
+    "return CDLZFC….transfer",
+    "call CBIELT….trust",
+    "return CBIELT….trust",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CA66Q2….mint_and_forward",
+    "call CDNG7H….get_local_token",
+    "return CDNG7H….get_local_token",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBJ6MT….receive_message",
+    "call CDNG7H….handle_recv_unfinalized_message",
+    "call CBB543….approve",
+    "event CBB543… approve",
+    "return CBB543….approve",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "event CDNG7H… mint_and_withdraw",
+    "return CDNG7H….handle_recv_unfinalized_message",
+    "event CBJ6MT… message_received",
+    "return CBJ6MT….receive_message",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBIELT….transfer",
+    "event CBIELT… transfer",
+    "return CBIELT….transfer",
+    "event CA66Q2… mint_and_forward",
+    "return CA66Q2….mint_and_forward",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBIELT….transfer",
+    "event CBIELT… transfer",
+    "return CBIELT….transfer",
+    "event CCKO4J… landed",
+    "return CCKO4J….land_presigned"
+   ],
+   "at": "2026-12-24T16:04:59.000Z",
+   "landed": {
+    "account_created": true,
+    "fee": "2436155",
+    "minted": "9998700",
+    "recipient": "GACSORFX736SQTDTG2USPR76NMFE7RF6A5ZOVE4UTBQU65TVXCYFCF5V",
+    "xlm": "16000000"
+   },
+   "declared_stroops": "72465",
+   "charged_stroops": "62973"
+  },
+  "used": {
+   "hash": "823564f27b307ac005218c823f0df5f6f5eef1a1cf17e3dcb5ac0794b2553afb",
+   "ledger": 6420936,
+   "status": "FAILED",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/823564f27b307ac005218c823f0df5f6f5eef1a1cf17e3dcb5ac0794b2553afb",
+   "sent_by": "GDTIBZPPHP4NN7WNIB76TWNQAT5FQL56Y4WUUF2HGRCFJINWIWAKCKSP",
+   "used_by": "de5c1e5aec4701a2407a5f441b162e56b5d3930ad64e4a519c01e9b7dbdd08b8",
+   "opResult": "trapped",
+   "reason": {
+    "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+    "error": {
+     "contract": 114
+    },
+    "name": "AlreadySetUp",
+    "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+   },
+   "errorChain": [
+    {
+     "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ",
+     "error": {
+      "contract": 114
+     },
+     "name": "AlreadySetUp",
+     "text": "escalating Ok(ScErrorType::Contract) frame-exit to Err"
+    }
+   ],
+   "trace": [
+    "call CCKO4J….land_presigned",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "error CCKO4J… {\"contract\":114}"
+   ],
+   "intended": "AlreadySetUp (#114) by the sign-first contract: the delivery left the trustline",
+   "asIntended": true,
+   "at": "2026-12-24T16:05:39.000Z"
+  },
+  "direct": {
+   "hash": "952a55ae97618d0b8ab5d4f5c95a292ca070134da7d925fa6eff2a41e8f3e5d4",
+   "ledger": 6420938,
+   "status": "SUCCESS",
+   "explorer": "https://stellar.expert/explorer/testnet/tx/952a55ae97618d0b8ab5d4f5c95a292ca070134da7d925fa6eff2a41e8f3e5d4",
+   "sent_by": "GAVOSW6YLLULFNRXKTB7VUQUW42XK5T7BSGVHKYTLVFJSY3MABAZAAQY",
+   "opResult": "success",
+   "trace": [
+    "call CA66Q2….mint_and_forward",
+    "call CDNG7H….get_local_token",
+    "return CDNG7H….get_local_token",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBJ6MT….receive_message",
+    "call CDNG7H….handle_recv_unfinalized_message",
+    "call CBB543….approve",
+    "event CBB543… approve",
+    "return CBB543….approve",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "call CCELIK….swap_mint",
+    "call CBIELT….authorized",
+    "return CBIELT….authorized",
+    "call CBB543….burn_from",
+    "event CBB543… burn",
+    "return CBB543….burn_from",
+    "call CBIELT….mint",
+    "event CBIELT… mint",
+    "return CBIELT….mint",
+    "return CCELIK….swap_mint",
+    "event CDNG7H… mint_and_withdraw",
+    "return CDNG7H….handle_recv_unfinalized_message",
+    "event CBJ6MT… message_received",
+    "return CBJ6MT….receive_message",
+    "call CBIELT….balance",
+    "return CBIELT….balance",
+    "call CBIELT….transfer",
+    "event CBIELT… transfer",
+    "return CBIELT….transfer",
+    "event CA66Q2… mint_and_forward",
+    "return CA66Q2….mint_and_forward"
+   ],
+   "at": "2026-12-24T16:05:49.000Z",
+   "arrival7": "9998700"
+  }
+ },
+ "other_attempts": [],
+ "method": "Refusals are failed transactions sent on purpose, which no honest relayer would send: the simulation refuses them. Their footprint is that of a call that would go through (used: of the delivery itself), with margins (instructions x1.5, disk reads +2 KiB, writes +1 KiB). A failed transaction changes no contract state, so the signature stayed unused until the delivery. reason = the first error event; trace = the calls before it.",
+ "not_shown_offline": [
+  "That both networks have these transactions, with these results, in these ledgers and blocks and at these times. The envelopes and the burns carry valid signatures and the block headers hash to the names of their blocks. The results, the ledger numbers, the times on Stellar and the block each burn is in are what the public nodes answered when this was archived. `npm run proof -- --live` asks them again.",
+  "Why a refused transaction failed, beyond that its contract call did. The ledger keeps only that. The reason is in the diagnostic events the public node recorded, and no hash covers them. The rest of each transaction fits its reason: the amount is below the signed minimum, the sender is not the one the signature names, the address already had the trustline from the delivery in an earlier ledger.",
+  "That the network refuses a used signature. The contract turned the second deposit away because of the trustline, before it looked at the signature.",
+  "Which of the two burns of 1 USDC became which message. They asked for the same, and Circle numbers a message only afterwards. Both burns came after the memo, and `npm run proof -- --live` asks Circle's API.",
+  "The ledger entries the two deposits that arrived changed. The amounts in their events are covered by the hash in each result, and so is what the delivery returned. The entries themselves are the public node's record, and Horizon's effects agree with them.",
+  "Which code the contract ran. Every call of it loaded the published Wasm among others, but only `npm run proof -- --live` reads from the network that the contract runs it.",
+  "That the two keys behind every attestation are Circle's. They are the ones that signed the five earlier deposits, which Circle's contract accepted.",
+  "That the burns were final on Base when Circle attested them. They asked for Fast Transfers, which Circle attests before that.",
+  "When exactly the recipient signed, and that its key was dropped afterwards. The memo shows that the signature existed by then. The rest is what scripts/sign-first-run.mjs does and recorded.",
+  "The XLM price and the network fee in the quote. They come from the record of the script, which made the quote itself."
+ ],
+ "scripts": [
+  "scripts/sign-first-run.mjs",
+  "scripts/burn.sh"
+ ]
+}

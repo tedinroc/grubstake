@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Account, Address, Keypair, SorobanDataBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, SorobanDataBuilder, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import {
   BATCH,
   CIRCLE_TESTNET_DOMAINS,
@@ -16,6 +16,7 @@ import {
   MAIN_SOURCE_DOMAINS,
   PAIRS,
   ROOT,
+  SIGN_FIRST,
   circleDomainEntries,
   daysToLedgers,
   describe,
@@ -25,9 +26,13 @@ import {
   liveEntry,
   main,
   minLedgersFor,
+  signFirstEntries,
 } from '../extend-ttl.mjs';
 
 const D = JSON.parse(readFileSync(join(ROOT, 'deployments/testnet.json'), 'utf8'));
+/** The deployments without and with a contract for deposits signed in advance, whatever testnet.json pins now (made-up ids). */
+const OFF = { ...D, sign_first: { wasm_sha256: null, circle: { contract: null }, rehearsal: { contract: null } } };
+const ON = { ...D, sign_first: { wasm_sha256: 'cd'.repeat(32), circle: { contract: StrKey.encodeContract(Buffer.alloc(32, 0xc1)) }, rehearsal: { contract: StrKey.encodeContract(Buffer.alloc(32, 0xc2)) } } };
 /** Circle's testnet MessageTransmitter (docs/evidence/circle-testnet-2/evidence.json): its UsedNonce entries are per message. */
 const CIRCLE_MESSAGE_TRANSMITTER = JSON.parse(readFileSync(join(ROOT, 'docs/evidence/circle-testnet-2/evidence.json'), 'utf8')).circle_message_transmitter;
 const b64 = (k) => k.toXDR('base64');
@@ -104,6 +109,23 @@ test('landingEntries: what both paths read, by kind (the 2026-12-19 extension co
   assert.match(describe(ours.key), /^Wasm [0-9a-f]{8}…$/);
   assert.match(describe(instances[0].key), /^C[A-Z2-7]{5}…[A-Z2-7]{4} instance$/);
   assert.match(describe(data[0].key), /^C[A-Z2-7]{5}…[A-Z2-7]{4} data Vec/);
+});
+
+test('signFirstEntries: the Wasm and both instances of the sign-first contract, whichever is pinned; none of them is an entry of a landing', () => {
+  const on = signFirstEntries(ON);
+  assert.deepEqual(on.map((e) => [e.key.type, contractOf(e.key)]), [['contractCode', null], ['contractData', ON.sign_first.circle.contract], ['contractData', ON.sign_first.rehearsal.contract]]);
+  assert.equal(codeHex(on[0].key), ON.sign_first.wasm_sha256);
+  assert.ok(on.slice(1).every((e) => isInstance(e.key) && e.key.contractData.durability.name === 'persistent'));
+  assert.ok(on.every((e) => [...e.paths].join() === SIGN_FIRST));
+  const landing = new Set(landingEntries().map((e) => b64(e.key)));
+  assert.ok(on.every((e) => !landing.has(b64(e.key))));
+  // built as the network has them: the keys of the landing contract's Wasm and instance come out as in the archived footprints
+  const same = signFirstEntries({ sign_first: { wasm_sha256: D.wasm_sha256, circle: { contract: D.landing.contract }, rehearsal: { contract: D.mock_rehearsal.contract } } });
+  assert.ok(same.every((e) => landing.has(b64(e.key))));
+  for (const none of [OFF, {}, null]) assert.deepEqual(signFirstEntries(none), []);
+  assert.deepEqual(signFirstEntries({ sign_first: { ...ON.sign_first, circle: { contract: null } } }).map((e) => contractOf(e.key)), [null, ON.sign_first.rehearsal.contract]);
+  // by default, what deployments/testnet.json pins: nothing yet, or all three
+  assert.equal(signFirstEntries().length, D.sign_first?.wasm_sha256 ? 3 : 0);
 });
 
 test('minLedgersFor: code and data have their own threshold (Wasm rent is far dearer)', () => {
@@ -185,10 +207,10 @@ function fakeServer(ttls) {
 }
 
 /** Run the CLI's main on a fake server, capturing what it prints. */
-async function runCli(t, argv, server, secret) {
+async function runCli(t, argv, server, secret, deployments = OFF) {
   const lines = [];
   t.mock.method(console, 'log', (m) => lines.push(String(m)));
-  const failures = await main(argv, { server, sleep: async () => {}, readSecret: () => secret });
+  const failures = await main(argv, { server, sleep: async () => {}, readSecret: () => secret, deployments });
   t.mock.restoreAll();
   return { failures, lines };
 }
@@ -226,7 +248,35 @@ test('main (landing entries): at the threshold is OK, under it EXTEND (priced, n
   assert.ok(r.lines.some((l) => l.startsWith('DONE  ') && new RegExp(`SUCCESS; live until ledger ${LATEST + MAX_TTL - 2} \\(~180 days\\)`).test(l)), r.lines.join('\n'));
   assert.ok(!r.lines.join('\n').includes(payer.secret()));
   assert.equal(server.st.ttls.get(b(archived)), LATEST - 10); // archived entries are not touched here
+  assert.ok(r.lines.includes('sign first: no contract pinned in deployments/testnet.json; the entries of a landing only'));
   await assert.rejects(main(['--send'], { server: fakeServer(ttls), sleep: async () => {} }), /--send needs --secret-file/);
+});
+
+test("main with the sign-first contract pinned: its Wasm and instances too, at the same thresholds; what is under the health check's 37 days is always under them", async (t) => {
+  const b = (e) => e.key.toXDR('base64');
+  const own = signFirstEntries(ON);
+  const all = [...landingEntries(), ...own];
+  const ttls = new Map(all.map((e) => [b(e), LATEST + daysToLedgers(160)]));
+  let server = fakeServer(ttls);
+  let r = await runCli(t, [], server, undefined, ON);
+  assert.deepEqual([r.failures, r.lines.filter((l) => l.startsWith('OK ')).length, server.st.sims.length], [0, all.length, 0], r.lines.join('\n'));
+  assert.ok(r.lines.includes('OK    Wasm cdcdcdcd… [sign first]: 160.0 days left'));
+  assert.ok(!r.lines.some((l) => /no contract pinned/.test(l)));
+
+  // all three at 36.9 days: extended, each on its own; the landing entries are left alone
+  for (const e of own) ttls.set(b(e), LATEST + daysToLedgers(36.9));
+  const payer = Keypair.random();
+  server = fakeServer(ttls);
+  r = await runCli(t, ['--send', '--secret-file', 'x'], server, payer.secret(), ON);
+  assert.equal(r.failures, 0, r.lines.join('\n'));
+  assert.deepEqual(server.st.sent.map((s) => [s.type, s.keys]), own.map((e) => ['extendFootprintTtl', [b(e)]]));
+  assert.ok(own.every((e) => server.st.ttls.get(b(e)) === LATEST + MAX_TTL - 2));
+
+  // one of them gone: a failure, as for a landing entry
+  ttls.delete(b(own[1]));
+  r = await runCli(t, [], fakeServer(ttls), undefined, ON);
+  assert.equal(r.failures, 1);
+  assert.ok(r.lines.some((l) => /^SKIP {2}C[A-Z2-7]{5}….{4} instance \[sign first\]: not live \(archived or absent\)$/.test(l)), r.lines.join('\n'));
 });
 
 test('domainKeys: rebuilt for Base Sepolia (6), the two per-domain entries both archived Circle landings read, byte for byte', () => {

@@ -2,7 +2,7 @@
 import { Address, Keypair, Networks, TransactionBuilder, scValToNative, xdr, hash as sdkHash } from '@stellar/stellar-sdk';
 import { hex } from '../../packages/sdk/src/message.mjs';
 import { PINNED } from '../../apps/web/deployment.mjs';
-import { CIRCLE_ERRORS, LAND_ERRORS, SAC_ERRORS, checkRecipientInvocation, recipientSignatureValid } from '../../packages/sdk/src/land.mjs';
+import { CIRCLE_ERRORS, LAND_ERRORS, OFFER_ERRORS, SAC_ERRORS, checkRecipientInvocation, recipientSignatureValid } from '../../packages/sdk/src/land.mjs';
 import { quoteFee } from '../../packages/sdk/src/quote.mjs';
 import { decimal7, netReceipt, receiptAmount } from '../../packages/sdk/src/receipt.mjs';
 import { inspectBaseReceipt } from './inspect.mjs';
@@ -15,15 +15,19 @@ const hash = (x) => hex(sdkHash(x));
 const address = (v) => Address.fromScAddress(v).toString();
 const circle = PINNED.instances.circle;
 const network = Networks.TESTNET;
-const issuer = circle.asset.split(':')[1];
 const { rehearsal } = PINNED.instances;
+const { signFirst } = PINNED; // null until its contracts are pinned
 /** Circle's testnet MessageTransmitter, which its forwarder calls (docs/evidence/circle-testnet-2/evidence.json). */
 const transmitter = 'CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY';
+/** What the messages call the contract of contracts/sign-first. */
+export const SIGN_FIRST_NAME = 'Grubstake, sign first';
 const tokens = [circle.token, circle.xlmSac, rehearsal.token];
 const contractNames = {
   [circle.contract]: 'Grubstake', [circle.token]: "Circle's USDC", [circle.forwarder]: "Circle's forwarder",
   [transmitter]: "Circle's MessageTransmitter", [circle.xlmSac]: 'XLM contract',
   [rehearsal.contract]: 'Grubstake, rehearsal', [rehearsal.token]: 'test token', [rehearsal.forwarder]: 'mock forwarder',
+  ...(signFirst?.circle ? { [signFirst.circle]: SIGN_FIRST_NAME } : {}),
+  ...(signFirst?.rehearsal ? { [signFirst.rehearsal]: SIGN_FIRST_NAME + ', rehearsal' } : {}),
 };
 // Each refusal: the first error on the ledger, the contract that was running, and the host's words where it gives any.
 const controls = {
@@ -46,9 +50,10 @@ export const series = [
 /**
  * Why a transaction failed: its first error event, from the base64 diagnostic events, with the error's name. Null when
  * there is none. `text` is one line for people. Codes below 100 come from Stellar itself (an asset contract, or account
- * authentication), which also says in words what was wrong; the other contracts give only a code.
+ * authentication), which also says in words what was wrong; the other contracts give only a code. `names`: contracts by
+ * name, besides the pinned ones.
  */
-export function failureReason(diagnosticEventsXdr) {
+export function failureReason(diagnosticEventsXdr, names = {}) {
   for (const encoded of diagnosticEventsXdr) {
     const { contract_id: contract, body } = xdr.DiagnosticEvent.fromXDR(encoded, 'base64').toJson().event;
     const { topics, data } = body.v0;
@@ -59,8 +64,8 @@ export function failureReason(diagnosticEventsXdr) {
     const own = kind === 'contract' && code >= 100;
     const pascal = (v) => String(v).split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
     const name = kind !== 'contract' ? pascal(kind) + ' ' + pascal(code)
-      : (own ? LAND_ERRORS[code] ?? CIRCLE_ERRORS[code] : SAC_ERRORS[code]) ?? 'Contract error';
-    const by = own || tokens.includes(contract) ? contractNames[contract] ?? contract : 'Stellar';
+      : (own ? LAND_ERRORS[code] ?? OFFER_ERRORS[code] ?? CIRCLE_ERRORS[code] : SAC_ERRORS[code]) ?? 'Contract error';
+    const by = own || tokens.includes(contract) ? names[contract] ?? contractNames[contract] ?? contract : 'Stellar';
     const label = kind === 'contract' ? '#' + code : name;
     return { contract, error, name, said, text: (own ? name : said ?? name) + ' (' + by + ', ' + label + ')' };
   }
@@ -77,8 +82,10 @@ export function compareHorizon(t, h) {
   same(Date.parse(h.created_at), t.rpc.createdAt * 1000);
 }
 
-function settlement(effects, recipient, relayer, gross, fee, advance) {
-  const usdc = (e) => e.asset_code === 'USDC' && e.asset_issuer === issuer;
+/** The effects of a delivery on Horizon: the account, the trustline, the arrival, the fee and the advance, each once. Returns what is kept. */
+export function settlement(effects, recipient, relayer, gross, fee, advance, asset = circle.asset) {
+  const [code, issuer] = asset.split(':');
+  const usdc = (e) => e.asset_code === code && e.asset_issuer === issuer;
   const native = (e) => e.asset_type === 'native';
   const amount = (actor, type, asset) => {
     const matched = effects.filter((e) => e.type === type && e.account === actor && asset(e));
@@ -99,12 +106,15 @@ function settlement(effects, recipient, relayer, gross, fee, advance) {
   return decimal7(arrived - paid);
 }
 
-// In the five pinned transfers, the operation creates both recipient entries.
-// The source's sequence and network fee are outside the operation's XLM delta.
-function compareBalances(changes, recipient, relayer, net, fee, advance) {
+/**
+ * The same from the ledger entries the operation changed. `net`: what the recipient holds afterwards. In every archived
+ * deposit the operation creates both entries of the recipient. The source's sequence and network fee are outside its changes.
+ */
+export function compareBalances(changes, recipient, relayer, net, fee, advance, asset = circle.asset) {
+  const [code, issuer] = asset.split(':');
   const relevant = (item) => {
-    const asset = item?.asset?.credit_alphanum4;
-    return asset?.asset_code === 'USDC' && asset.issuer === issuer;
+    const held = item?.asset?.credit_alphanum4 ?? item?.asset?.credit_alphanum12;
+    return held?.asset_code === code && held.issuer === issuer;
   };
   const pick = (change, owner, kind) => {
     const rows = changes.map((e) => e[change]?.data?.[kind]).filter((x) =>
@@ -127,11 +137,12 @@ function compareBalances(changes, recipient, relayer, net, fee, advance) {
   same(delta('trustline'), fee, 'USDC reimbursement mismatch.');
 }
 
-/** Read the envelope, result, diagnostic reason and account effects independently of the summary files. */
-export function checkRecord(t, { step, message, attestation, recipient, expectedNonce }) {
-  const isControl = Object.hasOwn(controls, step);
-  const success = !isControl;
-  requireMatch(!!isControl || ['landing', 'ok', 'c6'].includes(step));
+/**
+ * One archived transaction that was meant to succeed (`success`) or to fail: the RPC's record and Horizon's agree, the
+ * envelope hashes to the transaction's hash and carries its source's signature, and the result and the ledger changes are of
+ * that kind. Returns { tx, result, meta (the ledger changes, as JSON) }.
+ */
+export function openRecord(t, success) {
   same(t.status, success ? 'SUCCESS' : 'FAILED');
   same(t.rpc.status, t.status);
   same(t.rpc.txHash, t.hash);
@@ -152,11 +163,21 @@ export function checkRecord(t, { step, message, attestation, recipient, expected
   same(String(result.feeCharged), t.horizon.transaction.fee_charged);
   const encodedMeta = xdr.TransactionMeta.fromXDR(t.rpc.resultMetaXdr, 'base64');
   const diagnostics = encodedMeta.v4.diagnosticEvents;
-  same(diagnostics.length, t.rpc.diagnosticEventsXdr.length);
-  for (const [i, e] of diagnostics.entries()) same(e.toXdr('base64'), t.rpc.diagnosticEventsXdr[i]);
+  const told = t.rpc.diagnosticEventsXdr ?? []; // the RPC leaves the field out when there are none (no contract was called)
+  same(diagnostics.length, told.length);
+  for (const [i, e] of diagnostics.entries()) same(e.toXdr('base64'), told[i]);
   const meta = encodedMeta.toJson().v4;
   same(meta.operations.length, success ? 1 : 0, 'Unexpected number of committed operation records.');
   same(meta.tx_changes_after.length, 0);
+  return { tx, result, meta };
+}
+
+/** Read the envelope, result, diagnostic reason and account effects independently of the summary files. */
+export function checkRecord(t, { step, message, attestation, recipient, expectedNonce }) {
+  const isControl = Object.hasOwn(controls, step);
+  const success = !isControl;
+  requireMatch(!!isControl || ['landing', 'ok', 'c6'].includes(step));
+  const { tx, result, meta } = openRecord(t, success);
   const { arrival7 } = inspectBaseReceipt({ message, recipient, expectedNonce, ledger: t.ledger });
   const op = tx.operations[0];
   const invoke = op.func.invokeContract;
