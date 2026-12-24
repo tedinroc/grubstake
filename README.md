@@ -10,23 +10,20 @@ from Circle, and pays the relayer back out of the deposit. The relayer is the se
 XLM a new account needs. If the delivery fails, the account is not opened either.
 
 **[Try it on testnet](https://grubstake-demo.pages.dev).** The page makes a new address in your browser tab and sends it 1 test USDC
-from Base Sepolia. You read the quote and sign, and the deposit arrives. Before you accept the quote, you can change the fee
-yourself and see a testnet simulation refuse it. You don't need a wallet or test tokens. If you work on a wallet, start with the
-[wallet example](examples/wallet-first-receipt/README.md).
-
-[The film](https://youtu.be/QwVWbTRhWEU) shows it in 2 minutes 27 seconds:
+from Base Sepolia. You read the quote and sign, and the deposit arrives. Before you accept the quote, you can change the fee yourself
+and see a testnet simulation refuse it. In the tab "Sign first" you sign [before the USDC is sent](#sign-first-send-later). You don't
+need a wallet or test tokens. If you work on a wallet, start with the [wallet example](examples/wallet-first-receipt/README.md).
+[The film](https://youtu.be/QwVWbTRhWEU), 2 minutes 27 seconds, shows a deposit that is signed after the burn:
 
 <a href="https://youtu.be/QwVWbTRhWEU"><img src="docs/film.png" width="560" alt="Watch the film. USDC to a new Stellar address: without Grubstake it failed, with Grubstake it arrived."></a>
 
 It runs on Stellar testnet only and has not been audited. The contract is
 [`CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG`](https://stellar.expert/explorer/testnet/contract/CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG).
-
-A grubstake was the supplies a backer gave a prospector, paid back out of whatever was found.
+Signing first has a second one. A grubstake was the supplies a backer gave a prospector, paid back out of whatever was found.
 
 ## One deposit, sent three times
 
-I burned 5 USDC on Base Sepolia for a new address. On 22 December 2026 I sent Circle's message for that burn to Stellar three times
-within 30 seconds.
+I burned 5 USDC on Base Sepolia for a new address. On 22 December 2026 I sent Circle's message to Stellar three times in 30 seconds.
 
 | UTC | What I sent | Result |
 |---|---|---|
@@ -37,30 +34,27 @@ within 30 seconds.
 I sent the first two from a separate test account, and the recipient signed the 0.32 for that test only. After both, the address still
 had no account. The relayer sent the third and was paid 0.3190285 USDC. Of that, 0.1776719 bought the 1.6 XLM, which the recipient
 keeps, 0.0913566 was the network fee as quoted (0.8226988 XLM) and 0.05 the service fee. The ledger charged 0.5872860 XLM in the end,
-and the relayer kept the difference.
-
-`npm run proof` rechecks this offline from archived ledger data, with four earlier Circle deposits and the 13 Circle deliveries I sent
-to be refused. The XLM price and the quoted network fee come from my own record of the run, because the ledger does not hold them. The
-[evidence page](docs/evidence/README.md) lists every transaction.
+and the relayer kept the difference. `npm run proof` rechecks this offline from archived ledger data, with four earlier Circle deposits,
+the 13 Circle deliveries I sent to be refused and the deposit signed first. The XLM price and the quoted network fee come from my record
+of the run, because the ledger does not hold them. The [evidence page](docs/evidence/README.md) lists every transaction.
 
 ## How to run
 
 ```sh
 git clone https://github.com/tedinroc/grubstake.git && cd grubstake
 npm ci              # needs Node 22.12 or later
-npm run demo        # then open http://127.0.0.1:8787/
+npm run demo        # then open http://127.0.0.1:8787/ (for another port: PORT=8900 npm run demo)
 ```
 
-This starts the page and a relayer on Stellar testnet. The first start took me 39 seconds, because it makes and funds two accounts.
-Later ones take a few. For another port, run `PORT=8900 npm run demo`. Or use the [hosted page](https://grubstake-demo.pages.dev).
+This runs the page and a relayer on testnet. The first start took me 39 seconds, as it funds two new accounts. Later ones take a few.
 
 | Command | What it does | What it needs |
 |---|---|---|
 | `npm run wallet` | shows which recipients need Grubstake | Node |
 | `npm run proof` | checks the archived Circle deposits, offline | Node, `npm ci` |
 | `npm test` | runs the JavaScript tests | Node, `npm ci` |
-| `cargo test` | runs the 70 contract tests, with the Wasm files committed in `wasm/` | Rust, through [rustup](https://rustup.rs) |
-| `npm run verify` | runs every check, rebuilds the Wasm to the same hash, and breaks the contract in 26 ways the tests must catch | Node, `npm ci`, Rust, Python 3, and stellar-cli 30.1.0 for the rebuild |
+| `cargo test` | runs the tests of the two contracts (70 and 66), with the Wasm files committed in `wasm/` | Rust, through [rustup](https://rustup.rs) |
+| `npm run verify` | runs every check, rebuilds the Wasm to the same hashes, and breaks the two contracts in 26 and 54 ways the tests must catch | Node, `npm ci`, Rust, Python 3, and stellar-cli 30.1.0 for the rebuild |
 
 Install that CLI with `cargo install --locked stellar-cli@30.1.0`. The version is written into the Wasm, so 30.0.1 builds a different
 hash. Without it `verify` skips the rebuild, and its summary names every step it skipped. More in [checking the code](docs/testing.md) and [running and hosting](docs/hosting.md).
@@ -71,9 +65,9 @@ hash. Without it `verify` skips the rebuild, and its summary names every step it
 |---|---|
 | A Circle deposit | Circle's own CCTP V2 on Base Sepolia and Stellar testnet: the burn, the attestation, the forwarder and test USDC |
 | The one-click deposit | The same, with 1 test USDC from the demo's wallet. The demo also pays the network fee. The limit is 2 an hour and 4 a day for you, 10 an hour and 40 a day for everyone together. Your own copy needs [a Base Sepolia wallet](docs/hosting.md#the-practice-wallet) for this |
-| The rehearsal | A test token, TESTUSD, and this repository's mock forwarder, on Stellar testnet. The page labels it "Test token and mock forwarder, not Circle." |
+| The rehearsal | A test token, TESTUSD, and this repository's mock forwarder, on Stellar testnet. "Sign first" uses it while the demo has no test USDC to send. The page labels it "Test token and mock forwarder, not Circle." |
 | "Try it the wrong way first" on the page | Your own deposit, simulated on the public testnet RPC with Circle's forwarder alone, another fee or another relayer. No transaction is sent to the network |
-| Signing on the page | A key made in your tab. The option to sign with a Varial wallet has only been tested with a simulated extension |
+| Signing on the page | A key made in your browser. The option to sign with a Varial wallet, which "Sign first" does not have, has only been tested with a simulated extension |
 | `npm run wallet:signer` | A simulated ledger and a simulated wallet |
 
 ## How it works
@@ -94,14 +88,28 @@ recipient.require_auth_for_args((relayer.clone(), bind.clone(), fee, xlm).into_v
 The signature is good for one relayer, one Circle message, one fee and one XLM amount. The contract measures what arrived and refuses
 a fee above it. It has no admin and no upgrade path, and the money never sits in it. The sender's burn is Circle's
 `depositForBurnWithHook`, made out to Circle's Stellar forwarder with the user's address in the hook. It does not mention Grubstake.
-[How it works](docs/how-it-works.md) goes through each check.
-
-This became possible on Stellar mainnet with Protocol 26, on
-[6 May 2026](https://developers.stellar.org/docs/networks/software-versions).
-[CAP-73](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0073.md) lets a contract create a `G...` account and open
-its trustline. Before that, creating the account took a transaction of its own.
+[How it works](docs/how-it-works.md) goes through each check. Since Protocol 26, on Stellar mainnet from
+[6 May 2026](https://developers.stellar.org/docs/networks/software-versions), a contract can create a `G...` account and open its trustline
+([CAP-73](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0073.md)). Before that, the account took its own transaction.
 
 > Never send funds to a Grubstake contract's own address. They cannot be recovered.
+
+## Sign first, send later
+
+In the tab "Sign first" the recipient signs before the USDC is sent. Once the relayer has the signature and the transfer, they can
+close the page. The relayer waits until Circle has attested the burn, and delivers with that signature through a second contract
+([how it works](docs/how-it-works.md#signing-first)).
+
+| | Signed after the burn | Signed first |
+|---|---|---|
+| The recipient signs for | one Circle message, a relayer, a fee, an XLM amount | the least that must arrive, a relayer, a fee, an XLM amount |
+| The signature is good for | that message, for about 15 minutes | one deposit of at least that much, for about 7 days |
+| Real Circle deposits, all on testnet | [five](docs/evidence/README.md#deposits) archived | [one](docs/evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](docs/evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service |
+
+- Only the relayer the signature names can use it, and that relayer has to be running. If it restarts before it delivers, open the page again in the same browser, and the page hands the signature over again.
+- A signature cannot be withdrawn, and signing again does not cancel an earlier one. It pays for one deposit: the network takes it once, and the contract refuses an address that already has a USDC trustline, which every delivery leaves behind.
+- A deposit below the minimum is refused, and the signature stays good. A larger one from a stranger can use it up. The fee then comes out of that deposit, and the recipient keeps the rest.
+- If the signed fee no longer covers the costs, nothing is sent. The recipient can sign a new quote for the same transfer.
 
 ## What it costs
 
@@ -127,25 +135,22 @@ messages from any source chain, but I have only shown it with Base.
 |---|---|---:|---|---|---|
 | In advance | wallet, for every account | 1 + 1 | the account | recipient can be offline, any first payment works | reserves tied up in accounts nobody uses yet |
 | Sponsor when a deposit arrives | wallet | 2 | an empty account and trustline | lowest network fees | the wallet's XLM stays locked, and a failed delivery leaves an account to clean up |
-| Grubstake | the deposit | 1 | nothing | wallet is repaid in the same transaction | higher network fees |
+| Grubstake | the deposit | 1 | nothing | wallet is repaid in the same transaction. Recipient can be offline if they sign first | higher network fees |
 
-**Why not sponsor the account?** Sponsoring is cheaper: 0.0024 XLM in network fees against 0.0043 in
-[my local comparison](examples/deferred-setup/README.md). Done in advance, it also works for a recipient who is offline when the money
-arrives. It is the better choice if the wallet is happy to lock 1.5 XLM for each user until the reserve is released. One sponsor on mainnet
-had about 82,000 XLM locked on 24 December 2026, and 83% of 1,200 accounts I sampled from those it sponsors had never been used
-([other sponsors: 0% to 93%](docs/market/README.md#what-the-studies-found)).
-
-**Why not a contract account?** Circle's forwarder pays a `C...` address directly, without a trustline. Then you don't need Grubstake.
-
-**What if Circle adds this?** Then use Circle's. Its Forwarding Service can already open a recipient's token account
-[on Solana, for a fee](https://developers.circle.com/cctp/concepts/forwarding-service), and does
-[not deliver to Stellar](https://developers.circle.com/crosschain-transfers/supported-blockchains) as of 24 December 2026. Grubstake
-works with the forwarder contract that Circle runs now.
+- **Why not sponsor the account?** Sponsoring is cheaper: 0.0024 XLM in network fees against 0.0043 in
+  [my local comparison](examples/deferred-setup/README.md). Done in advance, it takes any first payment while the recipient is offline.
+  It is the better choice if the wallet is happy to lock 1.5 XLM per user until the reserve is released. A sponsor on mainnet had about
+  82,000 XLM locked on 24 December 2026, and 83% of 1,200 accounts I sampled from those it sponsors had never been used ([other sponsors:
+  0% to 93%](docs/market/README.md#what-the-studies-found)).
+- **Why not a contract account?** Circle's forwarder pays a `C...` address directly, without a trustline. Then you don't need Grubstake.
+- **What if Circle adds this?** Then use Circle's. Its Forwarding Service can already open a recipient's token account
+  [on Solana, for a fee](https://developers.circle.com/cctp/concepts/forwarding-service). As of 24 December 2026 it does
+  [not deliver to Stellar](https://developers.circle.com/crosschain-transfers/supported-blockchains). Grubstake works with today's forwarder.
 
 ## Limits
 
 - Nothing is deployed on mainnet, and Circle's mainnet forwarder is a different build from the one tested here.
-- The recipient has to be online to sign, usually once, after Circle attests the burn.
+- The recipient has to sign: after Circle attests the burn, usually once, or [before the burn](#sign-first-send-later).
 - Someone still has to hold XLM, because the relayer is repaid in USDC.
 - A small deposit can be refused. It must cover the XLM, the network fee and 0.05.
 - If the delivery fails, the burn on the source chain still stands. Send the same message again, and never burn twice.
@@ -156,7 +161,7 @@ works with the forwarder contract that Circle runs now.
 
 The wallet needs three [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods, `getAddress`,
 `getNetwork` and `signAuthEntry`, and its key never leaves it. The code is in [`packages/sdk`](packages/sdk/README.md), with a helper
-for the burn. It is not on npm.
+for the burn and one for [signing first](packages/sdk/README.md#sign-first-send-later). It is not on npm.
 
 ```js
 const { route, landed } = await receiveWithWallet({
@@ -173,24 +178,18 @@ if (route.route === 'direct') useCircleForwarder(); // the account is ready, no 
 
 ## How often an account is missing
 
-MetaMask made Stellar a default network
-[on 29 October 2026](https://metamask.com/news/metamask-makes-stellar-a-default-network-bringing-global-payments-into-the-open-money-platform),
-so every MetaMask account now has a Stellar address. [Its help page](https://support.metamask.com/configure/networks/stellar/) says
-that address needs at least 1 XLM first, and that a swap from another chain cannot open the trustline. I have not checked whether
-MetaMask's own swaps use CCTP.
+MetaMask made Stellar a default network [on 29 October 2026](https://metamask.com/news/metamask-makes-stellar-a-default-network-bringing-global-payments-into-the-open-money-platform),
+so every MetaMask account now has a Stellar address. [Its help page](https://support.metamask.com/configure/networks/stellar/) says the
+address needs at least 1 XLM first, and a swap from another chain cannot open the trustline. I have not checked if MetaMask's swaps use CCTP.
 
 I counted CCTP deposits on Stellar mainnet. In the week of 12 to 19 December 2026, 46 of 139 first-time addresses had an account less
 than a day old. Someone had opened each one in an earlier transaction. Of the 46, 25 came from Base and 16 from Solana. 46 in
-a week is a small number. CCTP on Stellar began in April, and one address took 3,219 of the 4,006 deliveries that week.
-
-First-time addresses fell from 4,017 in July to 567 in November. One relayer, which has since all but stopped, delivered to 3,750 of
-the July ones. Without it the count rose from 267 to 567.
-
-Since 27 April, 2,264 of 12,469 addresses (18.2%) had no account 24 hours before their first known deposit. One funding address opened
-1,527 of them. Leaving out everything it opened, the share is 737 of 7,927 (9.3%).
-
-These are other teams' transfers, so they say nothing about demand for Grubstake. The [market data](docs/market/README.md) has the
-methods and the caveats.
+a week is a small number. CCTP on Stellar began in April, and one address took 3,219 of the 4,006 deliveries that week. First-time
+addresses fell from 4,017 in July to 567 in November. One relayer, which has since all but stopped, delivered to 3,750 of the July
+ones. Without it the count rose from 267 to 567. Since 27 April, 2,264 of 12,469 addresses (18.2%) had no account 24 hours before
+their first known deposit. One funding address opened 1,527 of them. Leaving out everything it opened, the share is 737 of 7,927
+(9.3%). These are other teams' transfers, so they say nothing about demand for Grubstake. The [market data](docs/market/README.md) has
+the methods and the caveats.
 
 ## Earlier ideas and similar projects
 

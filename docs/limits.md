@@ -17,11 +17,36 @@ many deposits the public demo's relayer accepts, and how it paces them, is in [r
 - Wallet support is not proven. The page can sign with a Varial wallet, and the SDK takes any SEP-43 wallet, but both have been tested
   with simulated signers only. A wallet must be able to sign an authorization entry for an address that has no account yet, and I
   have not confirmed that with any wallet.
-- The recipient has to be online to sign after Circle attests the burn. If they will be offline, or need the account before a
-  deposit arrives, open it in advance.
+- The recipient has to be online once, to sign. In the page's first two tabs and with `receiveWithWallet` that is after Circle has
+  attested the burn. With [signing first](#signing-first) it is before the USDC is sent, and they can be offline when it arrives. If
+  they need the account before a deposit arrives, open it in advance.
 - A wallet must pin the Grubstake contract's address, because the Wasm hash alone proves too little. Anyone can deploy the same Wasm
   bound to another token or forwarder, and such a look-alike could take a signed fee out of a USDC balance the recipient already
-  had. The page pins both contracts (`apps/web/deployment.mjs`, generated from `deployments/testnet.json`).
+  had. The page pins every contract it uses (`apps/web/deployment.mjs`, generated from `deployments/testnet.json`).
+
+## Signing first
+
+These hold for a signature made before the USDC is sent ([how it works](how-it-works.md#signing-first)).
+
+- Only the relayer named in the signature can use it, and nothing obliges that relayer to deliver. If it is not running when the USDC
+  is there, nothing is delivered. The burn stands, and the USDC can still be received another way: with a signature for the first
+  contract, with a new one for another relayer, or through Circle's forwarder once the address has an account and a trustline.
+- A signature cannot be withdrawn. Signing again does not cancel an earlier one. It ends when it has been used, or after about 7 days.
+  While the address has a USDC trustline it cannot be used, but it can be again if the trustline is removed before then.
+- A stranger's deposit of at least the minimum can use the signature up. The fee is then paid out of that deposit, and the recipient
+  keeps the rest. The deposit they were waiting for can afterwards be delivered through Circle's forwarder, without Grubstake.
+- A recipient who removes the trustline after a delivery can be charged again by another signature that is still unused and not expired.
+  The page says until when an earlier signature stays good, as long as this browser knows of it.
+- The fee and the XLM are fixed when the recipient signs, and the network's costs can rise for days after that. A delivery is sent only
+  while the signed fee covers them. Otherwise it ends as `FeeTooLow`, nothing is sent, and the recipient has to sign a new quote. They
+  have to be online for that.
+- The relayer keeps signatures in memory. After a restart it goes on only when the page is opened again in the browser that signed. If
+  that browser no longer has the key and the signature, the recipient cannot sign again for that address either.
+- The key is kept in the browser's `localStorage`, where every script of the page's origin can read it. It is a test key for test money.
+  A private window forgets it when it is closed.
+- The minimum counts what arrives after Circle's own fee. A burn of exactly the minimum with a Fast Transfer fee is below it and is refused.
+- The page's tab signs only with the key it makes. The SDK can also sign an offer with a SEP-43 wallet, tested with a simulated
+  wallet only.
 
 ## Circle messages
 
@@ -88,7 +113,7 @@ one more signature and a question). Beyond that the page refuses it without send
 
 - You must hold XLM. The relayer fronts 1.6 XLM per new account and is repaid in USDC, so it has to buy XLM again.
 - Give each relayer account to one process. Two processes would compete for its sequence numbers. The limits, sessions and queue are in
-  memory, and a restart forgets them along with the issued rehearsal messages.
+  memory, and a restart forgets them along with the issued rehearsal messages and the [offers signed first](hosting.md#signing-first).
 - The practice wallet's key also belongs to one relayer process. Two processes, or someone sending from the same account by hand while
   a burn is under way, would compete for its nonces, and one of the two is refused.
 - Each rehearsal costs the relayer XLM and costs nothing to whoever asks for it. It sends 1.6 XLM to a new account and pays the network

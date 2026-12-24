@@ -9,6 +9,7 @@
     "test": "node --test packages/sdk/test/*.test.mjs apps/relayer/test/*.test.mjs scripts/test/*.test.mjs",
     "test:ui": "node scripts/ui/ui.browser.mjs",
     "test:receipt": "node scripts/ui/receipt.browser.mjs",
+    "test:sign": "node scripts/ui/sign-first.browser.mjs",
     "test:stress": "node --test --test-concurrency=1 apps/relayer/test/stress/*.stress.mjs",
     "wallet": "node examples/wallet-first-receipt/index.mjs",
     "wallet:signer": "node examples/wallet-first-receipt/wallet-demo.mjs",

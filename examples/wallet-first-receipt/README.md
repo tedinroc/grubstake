@@ -76,4 +76,5 @@ about each module.
 ## 3. Compare with sponsoring first
 
 If the account should exist even when delivery fails, or the recipient will be offline, sponsor the account and trustline
-instead. [The same deposit through both routes](../deferred-setup/README.md) shows the costs and what each leaves behind.
+instead. A recipient who will be offline can also [sign before the transfer](../../docs/how-it-works.md#signing-first).
+[The same deposit through both routes](../deferred-setup/README.md) shows the costs and what each leaves behind.

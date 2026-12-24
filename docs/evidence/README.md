@@ -10,13 +10,14 @@ The first Circle message was delivered at 17:00:00 UTC that day.
 You can check the archive offline, after `npm ci`:
 
 ```sh
-npm run proof             # the five Circle deposits and the thirteen refusals, with the reason for each
+npm run proof             # the five Circle deposits, the thirteen refusals and the deposit signed first, with every reason
 npm run proof -- --live   # also compares them with Horizon and reads the deployed contracts
 ```
 
 [`receipt-check.mjs`](../../scripts/probe/receipt-check.mjs) decodes the archived envelopes and results,
 verifies hashes and signatures, checks what the recipient authorized, and reconciles the ledger balances with
 Horizon's effects. It does not verify Circle's attestation or finality on the source chain.
+[`sign-first-check.mjs`](../../scripts/probe/sign-first-check.mjs) does the same for the deposit that was signed first, with its burns.
 
 ## Contracts
 
@@ -24,15 +25,19 @@ Horizon's effects. It does not verify Circle's attestation or finality on the so
 |---|---|---|
 | Circle | [`CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG`](https://stellar.expert/explorer/testnet/contract/CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG) | Circle's testnet USDC (`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`) and Circle's testnet `CctpForwarder` (`CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ`) |
 | Rehearsal | [`CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62`](https://stellar.expert/explorer/testnet/contract/CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62) | a test token, TESTUSD (`CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB`), and this repository's mock forwarder (`CB6HFE77QQ36IMNQHW4QVXTX4FPRG3KQJJA7Z32NTRQY5VFAI2SZMYKV`, attestation = sha256(message)), so the flow can be tried without a burn |
+| Sign first, Circle | [`CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ`](https://stellar.expert/explorer/testnet/contract/CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ) | the same as the Circle contract |
+| Sign first, rehearsal | [`CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX`](https://stellar.expert/explorer/testnet/contract/CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX) | the same as the rehearsal contract |
 
 - The page pins two relayers. The Circle contract's is
   [`GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV`](https://stellar.expert/explorer/testnet/account/GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV).
   A second account,
   [`GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY`](https://stellar.expert/explorer/testnet/account/GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY),
   sent one of the deposits below and paid the TTL extensions. Since 2026-12-20 it is also the rehearsal contract's relayer.
-- Both contracts run the same Wasm, sha256
-  `1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33`.
-- The Wasm is live until about ledger 8,407,139 (about 2027-04-18) and both contracts until about ledger 9,449,839 (about
+- The first two run the same Wasm, sha256
+  `1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33`. The two of [`contracts/sign-first`](../../contracts/sign-first)
+  run `25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82`, with the same relayers. That Wasm and both contracts are
+  live until ledger 9,011,821 (about 2027-05-23).
+- The first Wasm is live until about ledger 8,407,139 (about 2027-04-18) and its two contracts until about ledger 9,449,839 (about
   2027-06-17). Each deposit keeps them alive for at least 30 more days.
 - [`deployments/testnet.json`](../../deployments/testnet.json) has every id.
 
@@ -65,6 +70,46 @@ Both are far above the deposits of 19 December, because [testnet's storage rent 
 The network-fee part of `8e372552` was about 0.011 USDC too high. It was priced on the network-fee quote then in use, since replaced, and
 sent with a raised network-fee ceiling. The ledger charged 0.0140686 XLM. Each `evidence.json` records the fee actually used, and the
 [fee policy](../fee-policy.md) has today's formula.
+
+## Signed first, burned afterwards
+
+On 24 December 2026 a recipient signed before any USDC was sent. The hash of that signature went on the ledger as a memo, and three
+burns for the address followed. The [folder](circle-testnet-sign-first/) has the files, the times to the second, and what they cannot show.
+
+| What was sent | Transaction | Ledger | Result |
+|---|---|---|---|
+| The hash of the signature, as a memo | [`1a003554…3d74`](https://stellar.expert/explorer/testnet/tx/1a003554f0ca372315a2390592d340394229bc77728acd974d6f8cfc39793d74) | 6,420,889 | on the ledger 126 s before the first burn |
+| A deposit of 0.01 USDC ([burn](https://sepolia.basescan.org/tx/0x2337806b08a7e5d1df773b02c25dd39eabb1b74720409bf658d682c1715fe204)), under the signature | [`c8cb5688…f0dd`](https://stellar.expert/explorer/testnet/tx/c8cb5688fd61e079d37f48c6c0e4ea4c20f89ae802b8a1445eaab5b5b022f0dd) | 6,420,917 | refused by the contract, `ArrivalBelowMinimum` (#112): the signature asks for at least 0.999 |
+| 1 USDC ([burn](https://sepolia.basescan.org/tx/0x05d585c1138773f3acf6c0a6a5a1ee5cebddcc5f82445b5f29745ce6d82b0242)), sent by a relayer the signature does not name | [`63540381…3797`](https://stellar.expert/explorer/testnet/tx/63540381788e8d4662476645ee95084e1542cad97920c05afa64423cb4133797) | 6,420,925 | refused by Stellar: Auth InvalidAction |
+| The same 1 USDC, sent by the relayer it names | [`de5c1e5a…08b8`](https://stellar.expert/explorer/testnet/tx/de5c1e5aec4701a2407a5f441b162e56b5d3930ad64e4a519c01e9b7dbdd08b8) | 6,420,928 | arrived: account with 1.6 XLM, USDC trustline, 0.9998700 USDC in, 0.2436155 to the relayer; the recipient keeps 0.7562545 USDC and 1.6 XLM |
+| Another 1 USDC ([burn](https://sepolia.basescan.org/tx/0x12ddc96488621da4b98c0c8c09209abb0aed7c75df54c09509ec49eadfb2435f)), under the same signature | [`823564f2…3afb`](https://stellar.expert/explorer/testnet/tx/823564f27b307ac005218c823f0df5f6f5eef1a1cf17e3dcb5ac0794b2553afb) | 6,420,936 | refused by the contract, `AlreadySetUp` (#114): the address has its trustline now |
+| That last deposit, by Circle's forwarder without Grubstake | [`952a55ae…e5d4`](https://stellar.expert/explorer/testnet/tx/952a55ae97618d0b8ab5d4f5c95a292ca070134da7d925fa6eff2a41e8f3e5d4) | 6,420,938 | arrived in full, 0.9998700 USDC |
+
+A script did the relayer's part in this run, with the relayer service's formula for the fee. The three refusals here come on top of the 13
+below. The last one is about the address and comes before the contract looks at the signature. That the network takes a signature only once
+is shown by R4 below, on the other contract.
+
+## Ten in a row, signed first
+
+On 24 December 2026, between 20:49 and 20:57 UTC, I made ten one-click deposits in a row in the tab "Sign first". They went through the page
+in Chrome, the relayer service and Circle's testnet. A script pressed the buttons. The relayer ran on my machine, with its own test accounts
+and test USDC. In five of them the tab was closed as soon as the page said it could be. All ten arrived. Each new account has 1.6 XLM and the
+USDC in the last column.
+
+| | Page | Tab after signing | Burn | Delivery | Ledger | USDC kept |
+|---|---|---|---|---|---|---|
+| 1 | English, 1440 px | open | [`0xeed89148`](https://sepolia.basescan.org/tx/0xeed89148fc3ce0e9ef6ee437dc7f115da6e6b9beebd7892300b9ef79dd323cf4) | [`40fcdade`](https://stellar.expert/explorer/testnet/tx/40fcdadeaabf4ba265ed94de88d7f4f3c9dc031daa4d4717a4e29c083d16a06f) | 6,424,349 | 0.7618808 |
+| 2 | Chinese (Taiwan), 1440 px | closed, opened again after 45 s | [`0x8d9ba07b`](https://sepolia.basescan.org/tx/0x8d9ba07b2fb9bb3cf15e66f712d8f13e6f151e357aff19cc84a51da4e8057148) | [`a6484bc8`](https://stellar.expert/explorer/testnet/tx/a6484bc89c379884b3d5765b624dc24cb089d5ec5e27c337c52da604306ae561) | 6,424,355 | 0.7618808 |
+| 3 | Spanish, 1440 px | open | [`0x7575e230`](https://sepolia.basescan.org/tx/0x7575e230c12f8a0a815ed1967013555135057e4ae78cf6f105ee6311b374a471) | [`276321b0`](https://stellar.expert/explorer/testnet/tx/276321b0ade5a540748241ea51be9ec6b691c293903a07f1cd0311ecec82efbb) | 6,424,368 | 0.7618808 |
+| 4 | Chinese (simplified), 1440 px | closed, opened again after 45 s | [`0x53715561`](https://sepolia.basescan.org/tx/0x53715561169fd1af7e76b0f06a9ae6338d58f7985bdb0fb6aab7df13618ca02e) | [`f4fb83c1`](https://stellar.expert/explorer/testnet/tx/f4fb83c1e5a4c9811fbbdccebaff98845d539c143b3402c31ef4d7b5fcaacaf6) | 6,424,374 | 0.7618808 |
+| 5 | Portuguese, 1440 px | open | [`0x1d02d573`](https://sepolia.basescan.org/tx/0x1d02d573e68e42d81d47d7b52ccdd06767f013856817b5aeeaf54982d615cd00) | [`1fff1106`](https://stellar.expert/explorer/testnet/tx/1fff1106166afe3a6319c628a7e350d61d08e4c204aa06d7a9551432c2eaad49) | 6,424,386 | 0.7618808 |
+| 6 | English, 390 px | closed, opened again after 45 s | [`0x64ea1a87`](https://sepolia.basescan.org/tx/0x64ea1a87c752a8e19bd0eca69527646d8241bbb260200878fdb0499864cabca9) | [`318bd253`](https://stellar.expert/explorer/testnet/tx/318bd2537e92ccc53cd9adb5c50472c0531c3d6648399685e55b323b9c883b85) | 6,424,392 | 0.7618808 |
+| 7 | Chinese (Taiwan), 390 px | open | [`0x1cc8b06e`](https://sepolia.basescan.org/tx/0x1cc8b06ebd2d95a6f1d826d12c5de64d47c63e8f63c71a522f88e4297563023d) | [`ef192595`](https://stellar.expert/explorer/testnet/tx/ef192595aca22f82aef5f884b8989a2df376d49f60e6ecbd5e8ecb49b8259f93) | 6,424,404 | 0.7618808 |
+| 8 | Spanish, 390 px | closed, opened again after 45 s | [`0x0923d1c0`](https://sepolia.basescan.org/tx/0x0923d1c0f74c8330771f7b2ed26832bec823697236e77cbf9e1189e9c8ade6e3) | [`5f63c3e9`](https://stellar.expert/explorer/testnet/tx/5f63c3e9bdd6f94f77857cddc473b2a50dfabc24635d1a70430f96d549081cb9) | 6,424,410 | 0.7613226 |
+| 9 | Chinese (simplified), 390 px | open | [`0x68b9a7e8`](https://sepolia.basescan.org/tx/0x68b9a7e86130429349d5cdab6d31cee63c23111e9902dcbfb1e960af7042eeaf) | [`11048c84`](https://stellar.expert/explorer/testnet/tx/11048c840b97d7342aeb01af5ff8f721a30dc7085341905def886ce5a6f0bf5c) | 6,424,423 | 0.7613226 |
+| 10 | Portuguese, 390 px | closed, opened again after 45 s | [`0xe2e4b2a3`](https://sepolia.basescan.org/tx/0xe2e4b2a3519caeec4b6ffa83904631a0eca837c76852875645dc1f5ec03ab1b1) | [`af2e0245`](https://stellar.expert/explorer/testnet/tx/af2e024512327e2dd833b564d71661fd82f28a61b7cd0144a6cbecd484e6b839) | 6,424,429 | 0.7613226 |
+
+These ten are not in the archive, so `npm run proof` does not check them. The links lead to the public record.
 
 ## Refusals
 

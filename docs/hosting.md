@@ -60,6 +60,7 @@ RELAYER_SECRET_FILE=.testnet/my-relayer.secret REHEARSAL_RELAYER_SECRET_FILE=.te
 | `RELAYER_SECRET`, `REHEARSAL_RELAYER_SECRET` | unset | the same keys as values (a container's secrets) instead of files: dropped from `process.env` once read and never logged (the process's start environment still holds them, readable only from inside the container); setting both a key and its `*_FILE` is refused; `npm run demo` ignores them (it runs on its own keys) |
 | `PRACTICE_EVM_SECRET_FILE`, or `PRACTICE_EVM_SECRET` as a value | unset (off) | the practice wallet's Base Sepolia key ([below](#the-practice-wallet)): read once, the value dropped from `process.env`, never logged or returned; setting both is refused. `npm run demo` takes it too |
 | `PRACTICE_EVM_RPC` | three public Base Sepolia nodes | other nodes for the practice wallet, separated by commas |
+| `SIGN_FIRST` | unset (on) | `0` turns off [signing first](#signing-first); it also needs its contracts in `deployments/testnet.json` (`sign_first`) |
 | `AUTO_TOPUP` | unset (on) | `0` turns off the automatic testnet top-up |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | where to listen |
 | `RPC_URL`, `HORIZON_URL` | the public testnet endpoints | other providers |
@@ -87,8 +88,28 @@ PRACTICE_EVM_SECRET_FILE=.testnet/practice-evm.secret npm run demo      # or npm
 Use a key made for this and nothing else, on testnet only, and give it to one running relayer. When the wallet runs low, the
 relayer account that would deliver the transfer is low on XLM, the limits for the hour or the day are used up, or a burn has not
 been mined for over a minute, the button is off and says why.
-The relayer needs to reach the Base Sepolia nodes and `iris-api-sandbox.circle.com`. `GET /api/config` shows the state as
+The relayer needs to reach the Base Sepolia nodes and `iris-api-sandbox.circle.com` (the second also without a practice wallet, for
+[signing first](#signing-first) with a burn of the visitor's own). `GET /api/config` shows the state as
 `practice` (`null` without a wallet).
+
+### Signing first
+
+When `deployments/testnet.json` names the `sign_first` contracts, the page has a third tab, **Sign first**. The recipient signs
+before the USDC is sent, and the relayer makes the deposit when the USDC is there, up to 7 days later. With `SIGN_FIRST=0` the tab
+is gone and `/api/offer/...` answers 404.
+
+- Deposits that wait are kept in memory only. When the relayer stops, it finishes the one it is sending. The others go on when their
+  page asks again with the same signature. The page does that by itself while it is open and waiting, and when it is opened again in the
+  same browser. If nobody opens it, the deposit is not made.
+- So look before you restart, deploy or turn it off. On the relayer's own machine `curl -s http://127.0.0.1:8787/healthz` shows
+  `offers.waiting`. On the hosted demo it is in `GET /__ops/status`, under `health`.
+- A signature names the contract and the relayer account. If you replace either, earlier signatures cannot be used and their
+  recipients sign again.
+- The signed fee stays the same for those 7 days, and the network's costs do not. When the fee no longer covers them, the relayer
+  makes no deposit and the recipient signs again. `node scripts/testnet-health.mjs` says when rent is rising that fast.
+- It also warns when the Wasm or an instance of these contracts has less than 37 days to live. Each deposit extends what has less
+  than 30 days left, and the relayer pays for that. The other 7 days are the life of a signature.
+  `node scripts/extend-ttl.mjs` lists what to extend and the cost, and `--send --secret-file <key file>` does it.
 
 ## Hosting it
 
@@ -102,6 +123,13 @@ links. Without `--repo` the page keeps its no-link wording:
 
 ```sh
 node deploy/cloudflare/stage.mjs --live <demo URL> [--repo <repository URL>]
+```
+
+After a deploy, `check.mjs` looks at the site from the outside. It asks for quotes and hands over wrong offers, and sends nothing.
+With `--sign-first` it also makes one whole deposit that was signed first, with 1 test USDC from the practice wallet:
+
+```sh
+node deploy/cloudflare/check.mjs <demo URL> [--sign-first]
 ```
 
 The repository's `apps/web/index.html` keeps its placeholders, and the i18n build refuses a page whose links were set in place.

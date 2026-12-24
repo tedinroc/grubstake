@@ -17,7 +17,7 @@ npm run study                # what two mainnet sponsors funded before a first d
 ```sh
 npm run wallet:signer        # a SEP-43 wallet reviews and signs a first deposit on a simulated network
 npm run study:setup          # sponsor-then-forward against one transaction, replayed from a local ledger archive
-npm run proof                # the five Circle deposits and the thirteen refusals, with reasons, offline (-- --live also reads testnet)
+npm run proof                # the five Circle deposits, the thirteen refusals and the deposit signed first, offline (-- --live also reads testnet)
 npm test                     # SDK, page logic and its five catalogs, relayer, scripts, hosting files, market data
 ```
 
@@ -27,7 +27,7 @@ one.
 ## The contract tests, with Rust alone
 
 ```sh
-cargo test                   # 70 contract tests, on a fresh clone too
+cargo test                   # the tests of the two contracts, 70 and 66, on a fresh clone too
 ```
 
 This needs Rust through [`rustup`](https://rustup.rs), which installs the toolchain pinned in `rust-toolchain.toml`. You don't need
@@ -48,7 +48,7 @@ hash and the hash pin fails.
 
 ```sh
 npm ci
-npm run verify              # everything CI checks except the secret scan, including the 26 mutants (8 minutes or more)
+npm run verify              # everything CI checks except the secret scan, including the 80 mutants (about 20 to 30 minutes)
 npm run verify -- --quick   # the same without the mutation check
 ```
 
@@ -67,41 +67,62 @@ transactions. The secret scan (gitleaks) runs in CI only.
 
 ```sh
 stellar contract build                       # Wasm into target/wasm32v1-none/release/
-GANGWAY_TEST_MODE=wasm cargo test -p gangway # the contract tests with the contract itself run as Wasm
+cargo test -p sign-first                     # the tests of one contract (-p gangway for the first one)
+GANGWAY_TEST_MODE=wasm cargo test -p gangway -p sign-first  # the contract tests with the contracts themselves run as Wasm
 npm run test:stress                          # heavy socket floods, run alone (not part of npm test)
-python3 -I scripts/mutants.py                # 26 breakages of the contract, each must be caught
+python3 -I scripts/mutants.py                # 26 breakages of the first contract and 54 of the second, each must be caught
+python3 -I scripts/mutants.py sign-first     # those of one contract only
 node scripts/testnet-health.mjs              # read-only check of everything a testnet deposit needs
 ```
 
-`gangway` was the project's working name. The crate, the file paths and the test switch keep it so the deployed Wasm and its pinned
-hash stay exactly as built.
+`gangway` was the project's working name, and is still the name of the first contract's crate. The crate, the file paths and the test
+switch keep it so the deployed Wasm and its pinned hash stay exactly as built.
 
 ## What the contract tests cover
 
-- 70 contract tests run natively and again against the Wasm. Every deposit delivered in them is authorized with real
-  ed25519 signatures. `mock_all_auths` is never used on a `land` call.
+- 70 contract tests of the first contract run natively and again against the Wasm. Every deposit delivered in them is authorized with
+  real ed25519 signatures. `mock_all_auths` is never used on a `land` call.
 - A 500-case seeded randomized check has a model that predicts every outcome, including the reason for a refusal.
 - 1,984 cases compare the Rust and JavaScript message parsers.
 - Every CCTP message received on Stellar mainnet in the 7-day window of the [arrivals study](market/arrivals.md) goes through the
   contract's parser and the Wasm. That is 4,012 messages from eleven source chains. Each `G...` message parses to exactly the address
   Circle's forwarder paid.
-- `scripts/mutants.py` breaks the contract in 26 ways, and the tests catch each one.
+- `scripts/mutants.py` breaks the first contract in 26 ways, and the tests catch each one.
+
+The second contract, for [signing first](how-it-works.md#signing-first), has 66 tests of its own. They run natively and against the
+Wasm too. The recipient's signatures in them are real ed25519 ones, and `mock_all_auths` is never used on a `land_presigned` call. They
+cover:
+
+- the deposit itself, to an address with no account and to an account without a trustline;
+- a signature used twice, given to two relayers, made twice for one, shared by two entries with the same nonce, and used after the
+  trustline was removed;
+- deposits below the minimum, and a stranger's deposit above it;
+- changed fees, minimums, recipients and relayers, and a token or a forwarder that misbehaves;
+- that the contract is left with no money after a delivery, stores only its three addresses, and has no functions besides
+  `land_presigned`, `config` and its constructor.
+
+One of the 66 runs 600 random cases against a model that predicts each outcome. `scripts/mutants.py` breaks this contract in 54 ways, and
+the tests catch each one.
 
 [Relayer limits](relayer-limits.md#how-the-limits-are-tested) says how those limits are tested.
 
 ## The page in a browser
 
 ```sh
-npm i --no-save playwright-core     # both tests drive an installed Chrome with it; without it they say so and skip
+npm i --no-save playwright-core     # all three drive an installed Chrome with it; without it they say so and skip
 npm run test:receipt                # isolated browser checks with a simulated ledger and local test keys
+npm run test:sign                   # the "Sign first" tab in headless Chrome, 30 checks, about 5 minutes
 npm run test:ui                     # the page in headless Chrome, every language, phone to desktop widths
 UI_LAND=1 npm run test:ui           # also sends one rehearsal through the page (testnet)
 node scripts/ui/i18n/build.mjs      # after editing apps/web/i18n-*.mjs: rewrites them and index.html
 ```
 
-`npm run test:receipt` starts its own loopback server on a simulated ledger and intercepts external calls. `npm run test:ui` needs a
-running page (`npm run demo` in another terminal, or `UI_URL`). `PLAYWRIGHT_CORE` and `CHROME_PATH` point both
-at another copy of `playwright-core` or Chrome.
+`npm run test:receipt` starts its own loopback server on a simulated ledger and intercepts external calls. `npm run test:sign` starts
+the relayer on the test suite's fake networks, so nothing leaves the machine. It goes through closing and reopening the page, a relayer
+that restarts, stops answering or answers wrongly, two tabs at once, a visitor's own burn, a fee that has become too low and a browser
+that stores nothing. `npm run test:sign -- <word>` runs only the checks whose name has that word, and `SHOTS=<folder>` keeps pictures.
+`npm run test:ui` needs a running page (`npm run demo` in another terminal, or `UI_URL`). `PLAYWRIGHT_CORE` and `CHROME_PATH` point all
+three at another copy of `playwright-core` or Chrome.
 One `test:ui` run looks up about 17 accounts and the relayer allows 60 lookups an hour per visitor, so run it at most three times an hour
 against the same relayer, or restart the relayer. The limits hold on your own machine too. After many page loads in a row the relayer
 answers 429 or closes connections until its window has passed ([relayer limits](relayer-limits.md)).
@@ -117,6 +138,7 @@ answers 429 or closes connections until its window has passed ([relayer limits](
 | `scripts/relayer-land.mjs` | deliver an attested Circle message exactly as the relayer service prices and submits it |
 | `apps/relayer/e2e-circle.mjs` | deliver an attested Circle message through a running relayer with the page's own flow and the recipient's limits |
 | `scripts/evidence.mjs` | send the attempts that must be refused, for one attested message (resumable) |
+| `scripts/sign-first-run.mjs` | one whole run of signing first: one signature made before any burn, then three deposits, of which one uses it. Resumable |
 | `scripts/archive-evidence.mjs` | archive raw transactions before the RPC drops them |
 | `scripts/horizon-absent.mjs` | strict check that an address has no account (only HTTP 404 counts) |
 | `scripts/testnet-health.mjs` | daily read-only health: rent forecast, cost of a deposit, balances, TTLs |

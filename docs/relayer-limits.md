@@ -4,8 +4,9 @@ The demo is public, so anyone can script against its relayer. This page says wha
 what it accepted, and how it paces its own requests. You need it if you run a relayer.
 
 A visitor is an IPv4 address or an IPv6 /64 (one host commonly holds a whole /64). Its group is its IPv6 /48, and an IPv4 address is
-its own group. The Circle contract and the rehearsal contract each have their own relayer account, send queue, session table and
-limits.
+its own group. Circle deposits and the rehearsal each have their own relayer account, send queue, session table and limits. A deposit
+[signed first](how-it-works.md#signing-first) goes through a contract of its own, and uses the relayer account, the queue and the limits
+of its kind, Circle or rehearsal.
 
 ## The limits per hour
 
@@ -17,6 +18,9 @@ limits.
 | prepares | 30 per visitor, 60 per /48 | sessions asked for |
 | rehearsal messages | 30 per visitor, 60 per /48 | test messages issued |
 | practice transfers (with a practice wallet) | 2 per visitor, 4 per /48, 10 for everyone together; a day: 4, 8 and 40 | burns made. Asking again for an address that has its burn takes none, and neither does a refusal, because every refusal means that nothing was burned |
+| sign-first quotes | 30 per visitor, 60 per /48 | quotes asked for |
+| offers taken in | 20 per visitor, 40 per /48, 240 for everyone together | signed offers handed to the relayer. A refused one counts for its visitor and /48 only. One that ends with nothing burned or sent gives its place among the 240, and its deposit, back. The exception is an offer whose burn Circle never knew: its visitor's deposit stays counted, so a visitor can end 5 that way in an hour. Correcting the hash while the offer waits takes no further deposit. The delivery also takes one of the deposits above, and the demo's burn one of the practice transfers. Asking again for an offer that is being worked on takes none. An offer told that there is no place for it counts for nobody, unless the relayer had to read Base Sepolia to say so. Past the limit a quote is refused too, so that nobody signs for nothing |
+| offers being worked on | 2 per visitor, 4 per /48, 40 for everyone together | offers waiting for a burn, for Circle or for their turn; past it, 503 `Busy`, for a quote as well. Offers with a burn hash that a visitor gave take at most 25 of the 40. While all of those are taken, a new one gets the place of the offer that has waited longest for a hash Circle does not know, if that has had 2 minutes and Circle, asked again, still does not know it. An offer whose burn Circle knows does not give way like that. At most 2 offers wait for the same burn, and a third is answered 503 `Busy` with `limit: 'burn'`. If the burn pays the third one's address and not that of one of the two, that one gives way. For a burn on Base Sepolia, a relayer with a practice wallet reads in the burn's receipt whom it pays. Otherwise the relayer asks Circle, which says it once it has attested the burn. The demo's own burn, named by the page after a restart, is not among the 25, because the relayer finds it on Base Sepolia. One waits up to 30 minutes for Circle, or 10 when Circle knows no transaction with that hash, and can then be handed over again |
 | reads | 60 per visitor, 120 per /48 | account and transaction lookups. The relayer reuses an account it read in the last 5 s, and a transaction Horizon already had, without asking Horizon again. Each page load reads its own account once, so about 60 loads an hour from one address (120 from one /48) use them up; the badge then says when to try again |
 | upstream requests | testnet Horizon: 3,000 in all, 2,400 for visitors' work, 60 per group; 0.83 a second with bursts of 20, 8 in flight. Testnet RPC: 7,200 in all, 6,000 for visitors' work, 150 per group; 4 a second with bursts of 20, 16 in flight. A group: 2 in flight, 4 waiting | every request the relayer makes to them, its own included ([below](#upstream-requests)). Past a group's share or the visitors' total, or after 20 s waiting for its turn, prepare and reads answer 503 `Busy` with a wait, before anything is signed or read |
 | prepares in progress | 2 per group (both contracts together) | prepares and lower quotes being worked on; past it, 503 `Busy` |
@@ -53,6 +57,8 @@ says the signature was released but nothing was sent.
   nothing signed and no limit taken. The page waits once (up to 30 s) and asks again. So an admitted deposit is sent within its
   signature's window while the network keeps the pace the relayer measured. If it slows down more than that later, a deposit still in
   the queue two ledgers before its signature expires is dropped unsent with 503 `ExpiredInQueue`, and its limits are given back.
+- Deposits signed first share this queue. All of them together count as one group, so they get one turn a round however many wait, and one
+  of the 57 places above is theirs. Their signatures last for days, so they can wait longer than the others.
 - Each transaction is valid only within the signature's window. Its ledger bounds end when the recipient's signature expires. If the
   network has not included it by then it is dropped, never applied and never charged. Once the network is past that ledger, the relayer
   answers 503 `NotApplied` (nothing delivered, no fee) and gives back the limits, and the visitor can prepare it again.
@@ -74,16 +80,56 @@ says the signature was released but nothing was sent.
   any key. Under 200 XLM the relayer answers 503 `RelayerLow` for that contract before anything is signed, and the other contract goes
   on. When deposits are expensive both thresholds rise, to 20 deposits and 2 deposits at their current cost, whichever is more.
   `node scripts/testnet-health.mjs` warns and fails at the same two thresholds.
+- A deposit signed first is valid on the network for at most 60 ledgers, about 5 minutes. If an attempt does not go through, the relayer
+  tries again, up to 8 times. One that failed on the ledger is tried once more, because it cost the network fee.
 - A restart lets deposits already taken in finish, for up to 90 s. On SIGTERM (or Ctrl-C) the relayer stops taking new work. Prepares,
   rehearsal messages, submissions, new quotes and practice transfers are answered 503 `Busy` (`restarting`: the relayer did not sign or
   submit a transaction). Deposits already in verification or the send queue go on, and so does a practice burn already being sent, for
   at most 90 s. Then it closes its connections and exits. A deposit still waiting when the 90 s run out (for example behind a long pause
   Horizon asked for), or one in progress when the process is killed or crashes, loses its answer. Its transaction may or may not have
-  been sent, so look the recipient up on an explorer before trying again.
+  been sent, so look the recipient up on an explorer before trying again. Of the deposits signed first, the one being sent is finished.
+  The ones still waiting are dropped, and go on when their page hands the offer over again ([below](#the-api-for-signing-first)).
 - `GET /healthz` answers from memory (`{ ok, draining, uptimeSec }`, 503 while draining) without asking testnet anything, for a host's
   readiness check. Asked from the relayer's own machine (or, behind a trusted proxy, without `X-Forwarded-For`, as the hosting's own
   status request is), it also carries the rehearsal keeper's status when `KEEPER_IDLE_MIN` is set and, with a practice wallet, what that
-  wallet holds, how many burns it made and how long the oldest one not mined yet has waited. A visitor's never does.
+  wallet holds, how many burns it made and how long the oldest one not mined yet has waited. With the sign-first contracts it carries
+  `offers`: how many are waiting, kept, arrived and failed, and the last reason. A visitor's never does.
+
+## The API for signing first
+
+The four requests exist when `deployments/testnet.json` names the `sign_first` contracts and `SIGN_FIRST` is not `0`
+([hosting](hosting.md#signing-first)). `GET /api/config` then has a `signFirst` part: for each kind the contract, whether offers are taken
+now and whether the demo can send the deposit itself.
+
+| Request | What it does |
+|---|---|
+| `POST /api/offer/quote` with `instance`, `recipient`, `minArrival7` | the terms to sign, with every line of the fee. Without `minArrival7` it quotes the one-click deposit: 0.999 USDC, with the network fee paid by the demo, or 100 TESTUSD for the rehearsal |
+| `POST /api/offer/send` with `instance`, `offer`, `burnTx` | takes a signed offer in, and the demo sends the deposit: one practice transfer, or a rehearsal message. `burnTx` is only for asking again after a restart, and names the burn an earlier answer gave. If Base Sepolia does not show it as the demo's burn for this address, the relayer waits for it as for a burn the visitor made |
+| `POST /api/offer/deliver` with `offer`, `sourceDomain`, `txHash` | takes a signed offer in for a burn the visitor made. The relayer looks it up at Circle for up to 30 minutes, and gives up after 10 if Circle does not know the hash, or after 2 when another offer needs the place |
+| `GET /api/offer/<id>` | where it is: `sending`, `attesting`, `delivering`, `arrived` with the transaction and the amounts, or `failed` with a `reason` and with `again`, which says whether the same offer can still be delivered |
+
+The id is the SHA-256 of the signed entry. The answers to `send` and `deliver` come at once and have it. The relayer then works alone.
+Amounts are strings that count units of 0.0000001, so `250000000` is 25 USDC.
+
+| Code | Meaning |
+|---|---|
+| 409 `AlreadySetUp` | the address has a USDC trustline. Circle's forwarder can pay it directly |
+| 422 `ArrivalTooSmall` | the least that must arrive would not cover the fee |
+| 409 `FeeTooLow` | the signed fee no longer covers the XLM and the network fee. Sign a new quote |
+| 409 `ArrivalBelowMinimum` | the demo's 1 USDC is less than this offer asks for |
+| 409 `AdvanceTooSmall` | the signed XLM no longer opens an account. Nothing was burned or sent. Sign a new quote |
+| 409 `OfferBusy` | the offer is already waiting for another transfer: the demo's own, or one Circle knows, when somebody else names a second. The visitor who gave a hash can replace it |
+| 409 `SendUnsure` | the relayer cannot tell, after a restart, whether it has burned for this offer. It burns nothing |
+| 410 `Expired` | the last ledger of the signature has passed, and the recipient's public transactions have no delivery with it. If they have one, the answer is `arrived` |
+| 503 `Busy` with `limit: 'burn'` | two waiting offers name this transfer already, and the relayer does not know yet that it pays another address. Ask again in 3 minutes |
+| 503 `Busy` with `limit: 'price'` | no market price of XLM is known, so the relayer cannot tell what the signed fee covers. It burns and sends nothing |
+| 404 `UnknownOffer` | the relayer does not have it. It keeps at most 500, for a day, and a restart forgets them. Hand the offer over again |
+
+`FeeTooLow`, `ArrivalBelowMinimum` and `Expired` can also come later, as the `reason` of an offer that failed. So can `NotAttested`
+(Circle has not attested the burn within 30 minutes), `BurnUnknown` (Circle knows no transaction with that hash after 10, or after 2 when
+another offer needs the place), `BadDomain` (Circle has no chain with that `sourceDomain`), `AnotherTransfer` (the burn does not pay this
+address through Circle's forwarder) and `BurnFailed` (the demo's burn did not go through). After any of these eight nothing was delivered
+and the signature was not used.
 
 ## Upstream requests
 
@@ -93,13 +139,15 @@ Every request the relayer makes to these services is counted over a sliding hour
   3,600 per address, and at most 0.83 a second with bursts of 20 and 8 in flight. Public Horizon allows one a second with bursts of 100;
 - the testnet RPC (simulations, sends, polls): at most 7,200 an hour, 4 a second with bursts of 20 and 16 in flight;
 - mainnet Horizon (the XLM price only): at most 240 an hour;
-- Circle's sandbox attestation API (only with a practice wallet): at most 3,600 an hour and 4 a second, with bursts of 20 and 8 in
-  flight. Circle allows 35 a second. A burn this relayer made is looked up at most every 2 s, however many pages wait for it.
+- Circle's sandbox attestation API (for the practice wallet's burns and for deposits signed first): at most 3,600 an hour and 4 a
+  second, with bursts of 20 and 8 in flight. Circle allows 35 a second. A burn this relayer made is looked up at most every 2 s, however
+  many pages wait for it.
 
 The practice wallet's requests to the Base Sepolia nodes are in none of these budgets, because there are few of them. Burns are
 prepared one at a time, with at most three waiting. A burn without a receipt is sent again and looked up every 2 s for a minute, then
 at most every 2 s while a page follows it and every 10 s while pages read the settings. The balances are read again around a burn, and
-otherwise at most once a minute. A node that answers 429 or not at all is asked after the others for 30 s.
+otherwise at most once a minute. A third offer for one burn costs one read of the burn's receipt, and counts as an offer taken in for
+whoever sent it. A node that answers 429 or not at all is asked after the others for 30 s.
 
 Of the 3,000 and 7,200, 600 and 1,200 are kept for the relayer's own requests. Each group (an IPv4 address or an IPv6 /48) may use 1/40
 of the rest, so 16 IPv4 addresses and four /48s can take at most half. A prepare also counts the 8 RPC requests its deposit may make
@@ -137,6 +185,17 @@ deposit can take longer than 3 minutes. With about 57, a new group is told to wa
 - Holding the Circle contract's places this way takes a message for each place, but a message need not be delivered. One burn and
   attestation can be prepared again and again without ever being submitted. So the Circle contract can be held with about 57 groups and
   about 57 attestations, more than [the tests](#how-the-limits-are-tested) assume.
+- Invented burn hashes can still fill the 25 places of offers signed first for minutes at a time. In an hour I simulated with a party of
+  this size, a visitor asking for a quote for their own transfer was told to wait during about 10 minutes of it.
+- An offer whose burn Circle knows keeps its place until Circle has attested the burn. Circle does not say whom a burn pays before
+  that. Because at most 2 offers wait for one burn, holding all 25 places takes 13 burns that wait for finality at the same time, and 13
+  addresses. The burns can be strangers' or the party's own, and small ones cost it little. It then holds the places for as long as the
+  burns take, up to 30 minutes, and can go on with new ones. The demo's own transfers and the rehearsals go on beside them.
+- Two strangers can name a visitor's burn before the visitor does. The visitor gets in all the same when the relayer can read the burn's
+  receipt, which says whom it pays. That takes a burn on Base Sepolia, a practice wallet and a Base node that answers. Otherwise the
+  visitor is told to wait until Circle has attested the burn, about 20 minutes with normal finality, and gets in by asking again after
+  that. The burn and the signature stay good meanwhile.
+- A transaction can pay more than two addresses. The offers past the first two have to be handed over again once one of those is over.
 - Visitors behind one shared address (a carrier NAT, an office) share one visitor's limits, its request and connection limits and its 2
   waiting deposits. A busy one gets them blocked for all. They are also one visitor to the relayer's replay of open sessions. If one of
   them prepares the same message and attestation as another, it is given the other's open session back, session id included. A session is

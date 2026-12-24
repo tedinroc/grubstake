@@ -117,6 +117,28 @@ published at `GET /api/config`.
 
 If the network asks more than a Stellar transaction can declare at all (429.4967295 XLM), the deposit is refused (`NetworkFeeTooHigh`).
 
+## Signing first
+
+When the recipient [signs before the USDC is sent](how-it-works.md#signing-first), the formula is the same: the XLM at its market price, the
+network fee and 0.05. The one-click deposit leaves the network fee out in the same way, because the demo pays it. What differs is that
+there is no Circle message yet, so nobody can simulate the deposit, and that the delivery can come days after the quote.
+
+1. The relayer quotes 1.25 x the upper median of what its recent deliveries on the sign-first contract declared. Until there are any, it
+   takes its recent deposits on the first contract and adds 10%, because the second contract does a little more. The quote is never under
+   77,399 stroops, which is 1.25 x what a delivery on testnet needed when it was measured.
+2. The page recomputes every line and compares the XLM price with the mainnet order book, as for any deposit. For the network fee it reads
+   the relayer's public transactions from Horizon. It accepts at most 1.5 x the highest fee that recent deliveries paid for, or recent
+   deposits on the first contract plus 10% if that is more. Declaring a high fee costs nothing, so a declared fee counts up to 1.25 x what
+   the ledger charged. The cap is at least 150,000 stroops and at most ten times that. If there are none of either, or Horizon cannot be
+   read, it is 300,000. If the order book cannot be read, the page says before the signature that the price was not checked.
+3. The recipient signs that fee, that XLM and the least that must arrive. The least must be above the fee, or the relayer refuses to quote
+   (`ArrivalTooSmall`).
+4. When the USDC is there, the relayer simulates the delivery and compares it with the signed fee at the XLM price of that moment. It
+   sends while the fee, less the price of the XLM, covers the network fee. A small rise therefore comes out of its 0.05. For the one-click
+   deposit the fee has to cover the XLM, and the demo pays a network fee of up to 1 XLM.
+5. If the fee no longer covers the costs, nothing is sent (`FeeTooLow`). The signature stays unused and the USDC stays where it is. The page
+   offers a new quote for the same transfer. The relayer never raises a signed fee and never takes less than it.
+
 ## What the page checks before it releases a signature
 
 In [`packages/sdk/src/page.mjs`](../packages/sdk/src/page.mjs) and [`packages/sdk/src/wallet.mjs`](../packages/sdk/src/wallet.mjs):
