@@ -104,7 +104,7 @@ try {
         const r = await page.evaluate(() => ({ lang: document.documentElement.lang, text: document.body.innerText }));
         assert.equal(r.lang, locale);
         assert.doesNotMatch(r.text, /\{[a-zA-Z.]+\}/, 'a placeholder is showing');
-        assert.doesNotMatch(r.text, /\b(?:hero|step[1-4]?|try|how|ev|gl|err|tl|dep|circle|result|receipt|checks)\.[a-zA-Z0-9.]+[a-z]\b(?!\.)/, 'a catalog key is showing');
+        assert.doesNotMatch(r.text, /\b(?:hero|step[1-4]?|try|how|ev|gl|err|tl|dep|circle|result|receipt|checks|trial|why|rec|run|foot)\.[a-zA-Z0-9.]+[a-z]\b(?!\.)/, 'a catalog key is showing');
         assert.deepEqual(errors, []);
         assert.deepEqual(failedLoads, [], 'a page file failed to load, or the API answered 429 or 5xx or dropped the connection');
       });
@@ -309,6 +309,65 @@ try {
       assert.equal(r.error, true);
       await page.selectOption('#lang-select', 'en');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
+    });
+    await check('step 3, before the deposit: public testnet refuses the forwarder alone and a fee that was not signed, and would accept the signed one; every control has its name', async () => {
+      const outcomes = () => page.evaluate(() => [...document.querySelectorAll('#trial .tries > li')].map((li) => [li.querySelector('.outcome')?.textContent, li.querySelector('.trial-raw code')?.textContent ?? null]));
+      await page.waitForFunction(() => document.querySelector('#trial-alone > li:not(.asking)'), null, { timeout: 20000 });
+      assert.deepEqual(await outcomes(), [['Refused', 'Error(Contract, #13)']], 'asked by the page itself');
+      await page.focus('#trial-twice');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => !document.getElementById('trial-more').hidden && !document.getElementById('trial-try').disabled, null, { timeout: 60000 });
+      assert.deepEqual(await outcomes(), [['Refused', 'Error(Contract, #13)'], ['Would arrive', null], ['Refused', 'Error(Auth, InvalidAction)']]);
+      const cdp = await ctx.newCDPSession(page);
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree', {});
+      const named = (role, name) => nodes.some((n) => !n.ignored && n.role?.value === role && n.name?.value === name);
+      for (const [role, name] of [['region', 'Try it the wrong way first'], ['heading', 'Now be the relayer'], ['textbox', 'Another fee to try'], ['button', 'Try this fee'], ['button', 'Send it from another address'], ['list', 'Now be the relayer']]) assert.ok(named(role, name), `${role} "${name}"`);
+      // on with the keyboard: from the answers back to the field and its buttons
+      for (const id of ['trial-elsewhere', 'trial-try', 'trial-fee']) {
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.id), id);
+      }
+      await fitsPhones('the tries');
+      assert.deepEqual(errors, []);
+    });
+    await check('step 3, before the deposit: when the public RPC does not answer, the tries say so and can be asked again, and the deposit can be made meanwhile', async () => {
+      const rpc = 'https://soroban-testnet.stellar.org/**';
+      const held = [];
+      await page.route(rpc, (route) => void held.push(route));
+      await page.click('#send-rehearsal');
+      await page.waitForSelector('#trial-alone > li.asking', { timeout: 60000 });
+      assert.equal(await page.evaluate(() => document.getElementById('land').disabled), false, 'the main button waits for nothing');
+      await page.waitForFunction(() => document.querySelector('#trial-alone > li.unknown'), null, { timeout: 20000 }); // 12 s without an answer
+      assert.match(await page.evaluate(() => document.getElementById('trial-alone').innerText), /Not checked[\s\S]*gave no usable answer[\s\S]*Check again/i);
+      assert.ok(held.length > 0);
+      await page.unroute(rpc);
+      await page.click('#trial-alone .btn');
+      await page.waitForFunction(() => document.querySelector('#trial-alone > li.refused'), null, { timeout: 20000 });
+      errors.length = 0; // the requests held above were given up by the page
+    });
+    await check('step 3, before the deposit: a relayer that does not answer a try is said to be out of reach, with no word of a transfer; a late answer leaves the page where the visitor is', async () => {
+      const prepare = '**/api/land/prepare';
+      await page.route(prepare, (route) => {
+        ownAborts.add(route.request());
+        return route.abort();
+      });
+      const pressed = await page.evaluate(() => (document.getElementById('trial-more').hidden ? '#trial-twice' : '#trial-elsewhere'));
+      assert.equal(pressed, '#trial-twice', 'a new message has no signature yet');
+      await page.click(pressed);
+      await page.waitForFunction(() => !document.getElementById('trial-say').hidden && !document.getElementById('trial-twice').disabled, null, { timeout: 20000 });
+      assert.equal(await page.evaluate(() => document.getElementById('trial-say').textContent), 'Cannot reach the relayer. Check your connection and try again.');
+      await page.unroute(prepare);
+      await page.route(prepare, async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await page.click(pressed);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForFunction(() => document.querySelectorAll('#trial-tries > li:not(.asking)').length === 2 && !document.getElementById('trial-try').disabled, null, { timeout: 60000 });
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      await page.unroute(prepare);
+      errors.length = 0; // the request this check dropped
     });
     await check('the Circle tab has its own steps (no test token in them); the rehearsal is back on return', async () => {
       await page.click('#tab-circle');
@@ -948,6 +1007,54 @@ try {
         await fitsPhones('the result');
       });
     }
+    await check('after a reload: the receipt of the last deposit is not drawn for an address taken while the page was still looking', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', locale: 'en-US' });
+      try {
+        const p = await ctx.newPage();
+        await p.goto(new URL('/?lang=en', URL_).href);
+        await p.waitForFunction(() => document.getElementById('badge')?.textContent && document.getElementById('pubkey').textContent.startsWith('G'), null, { timeout: 30000 });
+        const old = await p.evaluate(() => {
+          const address = document.getElementById('pubkey').textContent;
+          sessionStorage.setItem('landing.receipt', JSON.stringify({ address, hash: 'ab'.repeat(32), ledger: 1, instance: 'rehearsal', tried: [], terms: null }));
+          return address;
+        });
+        const held = [];
+        await p.route('**/api/account/**', (route) => (route.request().url().includes(old) ? void held.push(route) : route.continue()));
+        await p.reload();
+        for (let i = 0; i < 100 && !held.length; i++) await p.waitForTimeout(100);
+        assert.equal(held.length, 1, 'the page is looking the old address up');
+        await p.click('#new-key');
+        await p.waitForFunction((was) => document.getElementById('pubkey').textContent !== was, old);
+        await held[0].continue();
+        await p.waitForTimeout(2500);
+        const r = await p.evaluate(() => ({ result: document.getElementById('result').textContent, status: document.getElementById('status').textContent, log: document.getElementById('timeline').textContent }));
+        assert.equal(r.result.trim(), '');
+        assert.doesNotMatch(`${r.status} ${r.log}`, /ledger 1\b/i);
+      } finally {
+        await ctx.close();
+      }
+    });
+    await check('a browser that keeps no site data: the page works and says that a reload loses the address', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', locale: 'en-US' });
+      try {
+        const p = await ctx.newPage();
+        const thrown = [];
+        p.on('pageerror', (e) => thrown.push(e.message));
+        await p.addInitScript(() => {
+          for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(window, name, { get: () => { throw new DOMException('denied', 'SecurityError'); } });
+        });
+        await p.goto(new URL('/?lang=en', URL_).href);
+        await p.waitForFunction(() => !document.getElementById('page-alert').hidden, null, { timeout: 30000 });
+        const first = await p.evaluate(() => ({ said: document.getElementById('page-alert').textContent, address: document.getElementById('pubkey').textContent }));
+        assert.match(first.said, /keeps no data for this page/);
+        assert.match(first.address, /^G[A-Z2-7]{55}$/);
+        await p.click('#new-key');
+        await p.waitForFunction((was) => document.getElementById('pubkey').textContent !== was, first.address);
+        assert.deepEqual(thrown, []);
+      } finally {
+        await ctx.close();
+      }
+    });
     await check('no page file failed to load and no API request was refused 429 after the language checks', async () => {
       assert.deepEqual(failedLoads, []);
     });

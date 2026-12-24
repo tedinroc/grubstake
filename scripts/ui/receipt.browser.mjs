@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { PINNED, CIRCLE_ATT, circleMessageHex, simRelayer } from '../../apps/relayer/test/sim.mjs';
 import { horizonAccount } from '../../apps/relayer/test/fakes.mjs';
 import { burnMessage, fakeBase, fakeIris } from '../../apps/relayer/test/fake-base.mjs';
@@ -52,7 +53,27 @@ const demoKey = evmKey('0x' + '6d'.repeat(32));
 const base = fakeBase({ wallet: demoKey.address });
 const iris = fakeIris();
 const funded = world({ practice: { key: demoKey, fetchImpl: (u, init) => (base.handles(u) ? base : iris).fetchImpl(u, init) } });
+// one for the tries before a deposit, whose answers are this test's own
+const wrongWays = world();
 const failures = [];
+
+/**
+ * What the public testnet RPC answered on 24 December 2026 when the pinned forwarder's mint_and_forward was simulated on
+ * its own, for an address without an account. The fake ledger knows landings only, so this one is a recording.
+ */
+const FORWARDER_ALONE = {
+  error: 'HostError: Error(Contract, #13)',
+  events: ['AAAAAAAAAAAAAAABUEXNXsBymnaP1a0CUFhS308Cjc6DDlrFIgm6SEg7LwEAAAACAAAAAAAAAAIAAAAPAAAABWVycm9yAAAAAAAAAgAAAAAAAAANAAAAEAAAAAEAAAACAAAADgAAACZ0cnVzdGxpbmUgZW50cnkgaXMgbWlzc2luZyBmb3IgYWNjb3VudAAAAAAAEgAAAAAAAAAAuhMUHdZjNtv2ZI+LCPD1uP8BHpG13mpz9bQc3tq0uds='],
+};
+/** The public testnet RPC as the page reaches it: the recording for the forwarder alone, the fake ledger for the rest. */
+async function publicRpc(sim, origin, body) {
+  const { method, params } = JSON.parse(body);
+  if (method === 'simulateTransaction') {
+    const call = TransactionBuilder.fromXDR(params.transaction, PINNED.networkPassphrase).operations[0].func.invokeContract;
+    if (call.functionName.toString() === 'mint_and_forward') return Response.json({ jsonrpc: '2.0', id: 1, result: { ...FORWARDER_ALONE, latestLedger: sim.rpc.st.latestLedger } });
+  }
+  return sim.publicRpc.fetchImpl(origin, { body });
+}
 
 /**
  * A stand-in for the Varial extension: runs in the page and answers the messages the wallet's own client
@@ -141,12 +162,14 @@ const book = {
 try {
   await plain.listen();
   await funded.listen();
-  for (const mode of ['rehearsal', 'circle', 'varial', 'surge', 'recover', 'signer', 'practice', 'practice-wallet']) {
-    const { sim, origin } = mode.startsWith('practice') ? funded : plain;
+  await wrongWays.listen();
+  for (const mode of ['rehearsal', 'circle', 'trial', 'trial-circle', 'varial', 'surge', 'recover', 'signer', 'practice', 'practice-wallet']) {
+    const { sim, origin } = mode.startsWith('practice') ? funded : mode.startsWith('trial') ? wrongWays : plain;
     const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     let prepares = 0;
     let submits = 0;
     let walletAccount;
+    let rpcAnswers = true;
     await ctx.route('**/*', async (route) => {
       const request = route.request();
       const u = new URL(request.url());
@@ -163,7 +186,10 @@ try {
       if (walletAccount && u.origin === 'https://horizon-testnet.stellar.org' && u.pathname === '/accounts/' + walletAccount) {
         return route.fulfill({ headers, status: 404, json: { status: 404, type: 'https://stellar.org/horizon-errors/not_found' } });
       }
-      if (u.hostname === 'soroban-testnet.stellar.org') response = await sim.publicRpc.fetchImpl(u.origin, { body: request.postData() });
+      if (u.hostname === 'soroban-testnet.stellar.org') {
+        if (!rpcAnswers) return route.abort();
+        response = await publicRpc(sim, u.origin, request.postData());
+      }
       else if (u.hostname === 'horizon-testnet.stellar.org') response = await sim.horizon.fetchImpl(u.href);
       else {
         failures.push('Unexpected origin ' + u.origin);
@@ -398,7 +424,7 @@ try {
         await page.waitForSelector('#review-dialog[open]');
         // 0.99987 USDC arrives; the fee is the XLM and the service fee, and the network fee is the demo's
         const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
-        assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', '0.1920000'], ['Network fee (paid by this demo)', '0.0000000'], ['Service fee', '0.0500000']]);
+        assert.deepEqual(parts, [['1.6 XLM you buy and keep The network holds 1.5 XLM of it as the account’s reserve.', '0.1920000'], ['What it costs', '0.0500000'], ['Network fee (paid by this demo)', '0.0000000'], ['Service fee', '0.0500000']]);
         const summary = await page.innerText('#review-summary');
         assert.match(summary, /Testnet storage rent is unusually high now\. The demo pays this deposit’s network fee, quoted at about 21\sXLM\./);
         assert.match(await page.locator('#review-detail').textContent(), /0 for you\. The demo pays it: 21\.0000041\sXLM quoted, worth 2\.5200005\sUSDC, and not part of your fee/);
@@ -527,6 +553,157 @@ try {
         console.log('PASS recovery · an open message too small to land, no second burn prompt, original Circle bytes preserved, one simulated landing after fees fall');
         continue;
       }
+      if (mode.startsWith('trial')) {
+        // The deposit tried in other ways first. Every answer is the RPC's; the main button waits for none of them.
+        const circle = mode === 'trial-circle';
+        const code = circle ? 'USDC' : 'TESTUSD';
+        const land = circle ? '#circle-land' : '#land';
+        const sent = sim.rpc.calls.send.length;
+        const said = (sel) => page.locator(sel + ' > li').evaluateAll((lis) => lis.map((li) => [li.querySelector('.outcome')?.textContent ?? '', ...[...li.querySelectorAll('div > p:not(.trial-at)')].map((p) => p.textContent)].map((t) => t.replace(/[\u00a0\u2060]/g, (c) => (c === '\u00a0' ? ' ' : '')))));
+        const settled = () => page.waitForFunction(() => !document.getElementById('trial-try').disabled && !document.querySelector('.tries li.asking'));
+        /** A try as a visitor makes it; how many simulations the page asked for. */
+        const press = async (sel) => {
+          const before = sim.publicRpc.calls.length;
+          await click(sel);
+          await settled();
+          return sim.publicRpc.calls.length - before;
+        };
+        assert.ok(await page.locator('#trial').isHidden(), 'nothing to try before there is a deposit');
+        if (circle) {
+          await click('#tab-circle');
+          await page.fill('#circle-message', circleMessageHex(pubkey));
+          await page.fill('#circle-attestation', CIRCLE_ATT.slice(0, 40));
+          assert.ok(await page.locator('#trial').isHidden(), 'half an attestation is not asked about');
+          await page.fill('#circle-attestation', CIRCLE_ATT);
+        } else {
+          await page.fill('#rehearsal-amount', '25');
+          await click('#send-rehearsal');
+        }
+        // by itself, without a click and without the relayer: the forwarder alone
+        await page.waitForSelector('#trial-alone > li.refused');
+        assert.deepEqual(await said('#trial-alone'), [['Refused', 'Without Grubstake: ' + (circle ? 'Circle’s' : 'the mock') + ' forwarder on its own', 'This address has no ' + code + ' trustline, so the forwarder can’t deliver to it.', 'The button above opens what is missing in the same transaction, so your deposit can arrive.']]);
+        // the word opens the glossary entry the first screen uses
+        await click('#trial-alone button.word');
+        await page.waitForSelector('#tip-trustline:popover-open');
+        await page.keyboard.press('Escape');
+        assert.match(await page.locator('#trial-alone .trial-raw').textContent(), /Error\(Contract, #13\).*trustline entry is missing for account/);
+        assert.deepEqual([prepares, submits], [0, 0], 'the relayer is not asked for it');
+        assert.ok(await page.locator(land).isEnabled());
+        assert.equal(await page.locator('#trial .btn-primary').count(), 0, 'the deposit keeps the one black button');
+        assert.match(await page.innerText('#trial'), /simulates each try on the public testnet\. Nothing is written to the ledger/);
+        assert.ok(await page.locator('#trial-back').isHidden(), 'the button is still in sight');
+        // the relayer takes twice the signed fee; the same with the signed number stands above it, to compare
+        await page.focus('#trial-twice');
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('#trial-tries > li:nth-child(2)');
+        await settled();
+        assert.deepEqual([prepares, submits], [1, 0]);
+        const quoted = sim.rpc.calls.simulate.filter((x) => x === 'record').length;
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'trial-tries', 'the pressed button is gone: the keyboard goes on from the answers');
+        assert.deepEqual(await said('#trial-tries'), [
+          ['Would arrive', 'The fee you signed for, 0.2438 ' + code, 'This is the number in your signature.'],
+          ['Refused', 'The relayer takes 0.4876 ' + code, 'Your signature is for 0.2438 ' + code + ', not for 0.4876 ' + code + '.'],
+        ]);
+        assert.match(await page.locator('#trial-live').textContent(), /^Refused: Your signature is for/);
+        // any other number, one ten-millionth less included; the signed one arrives; no number is no try
+        assert.equal(await page.inputValue('#trial-fee'), '0.4876');
+        // the newest try stands right under the signed one; a decimal comma counts as the point
+        for (const [typed, outcome, fee] of [['0.2437999', 'Refused', '0.2437999'], ['0', 'Refused', '0.00'], ['0,31', 'Refused', '0.31'], ['0.2438', 'Would arrive', '0.2438']]) {
+          await page.fill('#trial-fee', typed);
+          assert.equal(await press('#trial-try'), 1, typed);
+          const [control, newest] = await said('#trial-tries');
+          assert.equal(control[1], 'The fee you signed for, 0.2438 ' + code);
+          assert.deepEqual(newest.slice(0, 2), [outcome, 'The relayer takes ' + fee + ' ' + code], typed);
+        }
+        for (const typed of ['', 'all of it', '0.12345678', '-1', '1,234']) {
+          await page.fill('#trial-fee', typed);
+          assert.equal(await press('#trial-try'), 0, typed);
+          assert.equal(await page.innerText('#trial-fee-error'), 'Use a number with a point for decimals, and at most seven of them.', typed);
+          assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.getElementById('trial-fee').getAttribute('aria-invalid')]), ['trial-fee', 'true']);
+        }
+        assert.equal(await press('#trial-elsewhere'), 1);
+        const [, other] = await said('#trial-tries');
+        assert.deepEqual([other[0], other[2]], ['Refused', 'Your signature names the relayer ' + PINNED.instances[circle ? 'circle' : 'rehearsal'].relayer.replace(/^(.{4}).*(.{4})$/, '$1…$2') + ', and nobody else can use it.']);
+        assert.deepEqual([prepares, submits], [1, 0], 'one quote is enough for every try');
+        assert.equal(sim.rpc.calls.send.length, sent, 'nothing was sent to the network');
+        for (const lang of ['es', 'pt-BR', 'zh-CN', 'zh-TW', 'en']) {
+          await page.selectOption('#lang-select', lang);
+          for (const width of [320, 390, 768, 1440]) {
+            await resize(width);
+            const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+            assert.ok(over <= 1, 'tries ' + lang + ' ' + width + 'px overflow ' + over);
+          }
+          assert.doesNotMatch(await page.innerText('#trial'), /[{}]|undefined|NaN|trial\./);
+        }
+        // the public RPC goes away: nobody answered, which is no verdict, and the deposit goes through without it
+        rpcAnswers = false;
+        await page.fill('#trial-fee', '0.3');
+        await press('#trial-try');
+        assert.deepEqual((await said('#trial-tries'))[1], ['Not checked', 'The relayer takes 0.30 ' + code, 'The public testnet RPC gave no usable answer. Your deposit does not depend on it.']);
+        assert.doesNotMatch(await page.innerText('#trial-tries > li.unknown'), /testnet’s own words/i, 'what the browser says about it is not the testnet speaking');
+        // back to the deposit's own button, by its name
+        assert.equal((await page.innerText('#trial-back')).replace(/\s+/g, ' '), 'Back to “' + (await page.innerText(land)).replace(/\s+/g, ' ').trim() + '”');
+        await click('#trial-back');
+        assert.equal(await page.evaluate(() => document.activeElement.id), land.slice(1));
+        await click(land);
+        if (circle) {
+          await page.waitForSelector('#review-dialog[open]');
+          assert.ok(await page.locator('#trial').isHidden(), 'out of the way while the deposit runs');
+          assert.equal(await page.locator('#review-summary .sum-row.fee .amt').getAttribute('aria-label').then((t) => parseFloat(t)), 0.2438);
+          await click('#review-approve');
+        }
+        await awaitReceipt();
+        assert.deepEqual([prepares, submits, sim.rpc.calls.send.length], [2, 1, sent + 1]);
+        assert.equal(sim.rpc.calls.simulate.filter((x) => x === 'record').length, quoted, 'the deposit was answered with the quote the tries were signed for');
+        // the receipt keeps what testnet had answered before; what nobody answered is not on it
+        const before = await page.locator('#result .tried li').evaluateAll((lis) => lis.map((li) => li.querySelector('b').textContent));
+        assert.deepEqual(before, ['Refused', 'Would arrive', 'Refused', 'Refused']);
+        assert.match(await page.innerText('#result .tried'), /Tried before the deposit, simulated on testnet/i);
+        assert.doesNotMatch(await page.innerText('#result .tried'), /Not checked/);
+        const effects = await page.locator('#result a[href*="/effects"]').getAttribute('href');
+        const hash = (await page.locator('#result a[href*="/tx/"]').first().getAttribute('href')).match(/[0-9a-f]{64}/)[0];
+        assert.equal(effects, 'https://horizon-testnet.stellar.org/transactions/' + hash + '/effects?limit=50');
+        // a reload shows the same receipt, its boxes and amounts read again. The fake ledger keeps no new accounts.
+        const card = () => page.locator('#result').evaluate((e) => e.innerText.replace(/\s+/g, ' ').trim());
+        sim.horizon.accounts.set(pubkey, horizonAccount(pubkey, { lines: [[PINNED.instances[circle ? 'circle' : 'rehearsal'].asset, '24.7562']] }));
+        const was = await card();
+        rpcAnswers = true;
+        await sim.clock.runUntil(sim.clock.now() + 5000);
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForSelector('#result .did .x:not(.none):not(.blank)');
+        const now = await card();
+        for (const part of ['Would arrive', '24.7562', '0.2438', '0.0500000']) assert.ok(was.includes(part) && now.includes(part), part + ' in ' + now);
+        assert.equal(await page.locator('#pubkey').textContent(), pubkey);
+        assert.equal(await page.locator('#result .did .x:not(.none):not(.blank)').count(), 5);
+        assert.ok(await page.locator('#trial').isHidden());
+        assert.deepEqual([prepares, submits], [2, 1], 'the receipt is read, not made again');
+        // a new address starts without it, and a reload does not bring the old one back
+        await page.locator('#result .result-next .btn-primary').click();
+        await page.reload({ waitUntil: 'networkidle' });
+        assert.notEqual(await page.locator('#pubkey').textContent(), pubkey);
+        assert.equal(await page.locator('#result a[href*="/tx/"]').count(), 0);
+        if (!circle) {
+          // the quote the tries were signed for has run out, and the next one is another fee: its receipt leaves them out
+          await page.fill('#rehearsal-amount', '25');
+          await click('#send-rehearsal');
+          await page.waitForSelector('#trial-alone > li.refused');
+          await click('#trial-twice');
+          await page.waitForSelector('#trial-tries > li:nth-child(2)');
+          await settled();
+          const [, was] = /^The fee you signed for, (0\.\d+) TESTUSD$/.exec((await said('#trial-tries'))[0][1]);
+          sim.rpc.st.recordFee *= 3;
+          sim.rpc.st.enforceFee *= 3;
+          await sim.clock.runUntil(sim.clock.now() + 600_000);
+          await click(land);
+          await awaitReceipt();
+          assert.ok(!(await page.innerText('#result')).includes(was), 'another fee than ' + was + ' was signed for the deposit');
+          assert.deepEqual(await page.locator('#result .tried li b').allTextContents(), ['Refused'], 'only the forwarder alone, which no fee concerns');
+          sim.rpc.st.recordFee /= 3;
+          sim.rpc.st.enforceFee /= 3;
+        }
+        console.log('PASS', mode, '· the forwarder alone, twice the fee, other numbers, another relayer, no answer, five languages, four widths, one quote, one simulated landing, its receipt after a reload' + (circle ? '' : ', and none of the tries of a quote that ran out'));
+        continue;
+      }
       if (mode === 'surge') {
         // The network's cost steps up between the quote (21 XLM) and the signature: the signed
         // simulation asks 52 XLM, and 5 TESTUSD cannot cover that at $0.12/XLM.
@@ -582,6 +759,7 @@ try {
         await page.waitForSelector('#land:enabled');
         assert.equal(sim.rpc.calls.send.length, sent);
         assert.equal(submits, 3);
+        assert.match(await page.innerText('#land-hint'), /The new quote closed after 60 seconds\. Nothing was signed for it or sent\./);
         await sim.clock.runUntil(sim.clock.now() + 5000);
         await click('#land');
         await click('#review-approve');
@@ -657,9 +835,9 @@ try {
       await page.waitForSelector('#review-dialog[open]');
       assert.match(await page.innerText('#review-summary'), /24\.\d+\s+(?:TESTUSD|USDC)/);
       assert.match(await page.innerText('#review-summary'), /plus 1\.6\sXLM/);
-      // the fee's three parts, which add up to it
+      // the fee in two parts that add up to it: the XLM the visitor keeps, and what the deposit costs, with its own two
       const parts = await page.locator('#review-summary .sum-parts > div').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent.replace(/\u00a0/g, ' '))));
-      assert.deepEqual(parts, [['Value of the 1.6 XLM you keep', '0.1920000'], ['Network fee (quoted, 0.015 XLM)', '0.0018000'], ['Service fee', '0.0500000']]);
+      assert.deepEqual(parts, [['1.6 XLM you buy and keep The network holds 1.5 XLM of it as the account’s reserve.', '0.1920000'], ['What it costs', '0.0518000'], ['Network fee (quoted, 0.015 XLM)', '0.0018000'], ['Service fee', '0.0500000']]);
       assert.doesNotMatch(await page.innerText('#review-summary'), /%/);
       assert.ok((await page.innerText('#review-summary')).includes(pubkey.slice(0, 4) + '…' + pubkey.slice(-4)));
       assert.match(await page.locator('#review-detail').textContent(), new RegExp(pubkey));
@@ -674,11 +852,11 @@ try {
       assert.equal(submits, 0);
       await page.keyboard.press('Escape');
       // The visitor's own stop: a grey step and a hint next to the button, no error panel.
-      await page.getByText(/You stopped before signing/).first().waitFor();
+      await page.getByText(/You stopped at the review/).first().waitFor();
       assert.equal(await page.locator('#timeline > li:last-child').getAttribute('class'), 'skip stop');
       await page.waitForSelector(button + ':enabled');
       assert.ok(await page.locator('#alert').isHidden());
-      assert.match(await page.innerText('#land-hint'), /Stopped before signing/);
+      assert.match(await page.innerText('#land-hint'), /Stopped before the deposit was sent/);
       assert.equal(submits, 0);
       assert.equal(await page.locator('#pubkey').textContent(), pubkey);
       if (mode === 'rehearsal') {
@@ -741,6 +919,7 @@ try {
 } finally {
   plain.close();
   funded.close();
+  wrongWays.close();
   await browser.close();
   rmSync(root, { recursive: true, force: true });
 }

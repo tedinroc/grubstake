@@ -38,7 +38,7 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 20px; }
 html[data-i18n-pending] body { visibility: hidden; } /* lang-hold.js: at most 0.6 s, so the English does not flash */
 body { margin: 0; background: var(--white); color: var(--black); font: 400 18px/1.45 var(--sans); font-synthesis: none; overflow-wrap: break-word; text-wrap: pretty; }
-h1, h2, h3, h4, p, ol, ul, dl, dd, figure, table, pre { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, p, ol, ul, dl, dd, figure, table, pre { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 i { font-style: normal; }
 b, strong { font-weight: 600; }
@@ -157,7 +157,10 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .see { display: grid; gap: 4px; justify-items: start; }
 .go .small { grid-column: 1 / -1; font-size: 15px; }
 .hero .l { font-size: 15px; }
-.record-of { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 18px var(--side); background: var(--tear) 0 0 / 100% 2px no-repeat; }
+.for-whom { margin-top: 10px; font-weight: 600; }
+.record-of { padding: 18px var(--side); background: var(--tear) 0 0 / 100% 2px no-repeat; }
+.record-of > p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; }
+.record-split { max-width: 78ch; margin-top: 12px; }
 .hash-full { font: 600 17px/1.5 var(--mono); word-break: break-all; }
 
 /* ---------------------------------------------------------------- sections on white */
@@ -175,6 +178,8 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .figure { font-weight: 600; font-size: clamp(38px, 5.6vw, 80px); line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
 .counted figcaption p + .note { margin-top: 12px; }
 
+.others { padding-top: 26px; border-top: 1px solid var(--ink); }
+
 .attempts { margin-top: 40px; border-top: 2px solid var(--black); }
 /* every label of a row on one line, and the word's capitals from that line down */
 .attempt { display: grid; grid-template-columns: 300px minmax(0, 1fr) 200px 220px; gap: 8px 40px; align-items: start; padding: 20px 0; border-bottom: 1px solid var(--ink); }
@@ -182,6 +187,8 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 :lang(zh) .outcome { font-weight: 600; font-size: clamp(40px, 4.6vw, 64px); line-height: 1.1; letter-spacing: 0; }
 .attempt .outcome { margin-top: -.06em; }
 :lang(zh) .attempt .outcome { margin-top: -.1em; }
+/* "Rechazado" is four times as wide as its letters are high: the size at which it stays in one piece in its column */
+.attempt:is(:lang(es), :lang(pt)) .outcome { font-size: min(6.1vw, 74px); }
 .attempt .l { margin-bottom: 4px; }
 .kept { font-weight: 600; }
 
@@ -338,6 +345,26 @@ summary h4 { display: inline; font: inherit; }
 .checks-list li.warn { font-weight: 600; }
 .checks-list li.warn::before { background: var(--bang), var(--white); }
 
+/* the same deposit tried in the ways that are refused: testnet's answer is the word, what was tried stands beside it */
+.trial { display: grid; gap: 14px; margin-top: 8px; padding-top: 20px; border-top: 2px solid var(--black); }
+.trial-title { font-weight: 600; font-size: 26px; line-height: 1.2; letter-spacing: -.015em; }
+:lang(zh) .trial-title { letter-spacing: 0; }
+.tries > li { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 4px 24px; align-items: start; padding: 14px 0; border-top: 1px solid var(--ink); }
+.tries > li:last-child { border-bottom: 1px solid var(--ink); }
+.tries > .asking { grid-template-columns: minmax(0, 1fr); }
+.tries .outcome { font-size: 46px; }
+:lang(zh) .tries .outcome { font-size: 36px; }
+.tries > .unknown .outcome { font: 600 20px/1.35 var(--sans); letter-spacing: 0; }
+.tries .btn { min-height: 44px; margin-top: 8px; padding: 9px 18px; font-size: 17px; }
+.trial-what { font-weight: 600; }
+.tries > li, #trial-tries { scroll-margin-block: 16px; }
+.trial-at { font-size: 16px; }
+#trial-back { justify-self: start; }
+.trial-raw { display: grid; gap: 4px; font-size: 16px; overflow-wrap: anywhere; }
+.as-relayer { display: grid; gap: 14px; margin-top: 10px; }
+.trial-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.trial-row .input-group { flex: 0 1 320px; }
+
 /* a quote as a sum: arrives, the fee and its parts, what is left. One grid for all of it (label, cells, unit), and cells
    as wide as the longest amount needs (--i, app.js lineUp), so that the points and the right edges stand in line */
 .receipt-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; margin-top: 12px; }
@@ -360,6 +387,11 @@ summary h4 { display: inline; font: inherit; }
 .receipt-sum > .sum-parts { padding-bottom: 6px; }
 .receipt-sum > .sum-parts dt { grid-area: 1 / 1 / auto / span 2; padding: 0 7em 0 22px; }
 .receipt-sum > .sum-parts dd { grid-area: 1 / 2; padding-right: 6px; }
+.sum-parts div:not(.of) { font-weight: 500; }
+.sum-parts .of { font-size: 15px; }
+.part-note { display: block; font-weight: 400; font-size: 15px; }
+.sum-parts .of dt { padding-left: 1.2em; }
+.receipt-sum > .sum-parts .of dt { padding-left: calc(22px + 1.2em); }
 .sum-note { font-size: 16px; margin-top: 8px; }
 .terms-dl { margin: 6px 0 10px; }
 .terms-dl dt { font-weight: 600; }
@@ -408,6 +440,12 @@ summary h4 { display: inline; font: inherit; }
 .result-more { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 64px; margin-top: 24px; }
 .fee-parts { max-width: 560px; }
 .result .sum-parts { margin-top: 6px; padding: 6px 0 0; border-top: 1px solid var(--ink); }
+/* what was tried before this deposit was accepted */
+.tried { grid-column: 1 / -1; }
+.tried ul { margin-top: 6px; border-top: 1px solid var(--ink); }
+.tried li { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 0 20px; padding: 8px 0; border-bottom: 1px solid var(--ink); }
+.tried li:last-child { padding-bottom: 0; border-bottom: 0; }
+.tried .trial-what { display: block; }
 .result-links { display: grid; justify-items: start; gap: 6px; }
 #result-balance + .result-links { margin-top: 10px; }
 .result-links a { font-weight: 600; }
@@ -479,9 +517,13 @@ summary h4 { display: inline; font: inherit; }
 .rehearsals .hash { margin-right: 12px; }
 
 .run-say > * + * { margin-top: 14px; }
+.run { row-gap: 44px; }
+.run > * { min-width: 0; }
 .code-block { position: relative; }
 /* commands on ruled paper */
 .code-block pre { overflow-x: auto; padding: 0 84px 0 20px; border: 1px solid var(--ink); font: 500 18px/48px var(--mono); background: repeating-linear-gradient(to bottom, var(--white) 0 47px, var(--stock) 47px 48px); }
+.code-block.call pre { font-size: 16px; line-height: 36px; background-image: repeating-linear-gradient(to bottom, var(--white) 0 35px, var(--stock) 35px 36px); }
+.code-block.call .copy { min-height: 34px; }
 .code-block code { font: inherit; }
 .code-block .copy { position: absolute; top: 1px; right: 1px; min-height: 46px; padding: 0 14px; background: var(--white); font-size: 16px; }
 .folds .code-block { margin-top: 10px; }
@@ -542,6 +584,7 @@ summary h4 { display: inline; font: inherit; }
 @media (max-width: 1199px) {
   .counted figcaption { gap: 12px 40px; }
   .attempt { grid-template-columns: 230px minmax(0, 1fr) 210px; }
+  .attempt:is(:lang(es), :lang(pt)) .outcome { font-size: min(6.1vw, 57px); }
   .attempt-kept, .attempt-tx { grid-column: 3; }
   .attempt .outcome, .attempt-what { grid-row: span 2; }
   .attempt-tx .l { display: none; }
@@ -584,6 +627,7 @@ summary h4 { display: inline; font: inherit; }
   .did { display: grid; grid-template-columns: repeat(3, minmax(0, max-content)); gap: 8px 24px; }
   .two-up { grid-template-columns: 1fr; }
   .attempt { grid-template-columns: 180px minmax(0, 1fr) 190px; gap: 8px 24px; }
+  .attempt:is(:lang(es), :lang(pt)) .outcome { font-size: 44px; }
   .book .num { font-size: 20px; }
   .book .void { width: 104px; }
   .counted figcaption { grid-template-columns: 1fr; }
@@ -638,6 +682,7 @@ summary h4 { display: inline; font: inherit; }
   .hundred.wide { display: none; }
   .hundred.tall { display: block; }
   .attempt { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; }
+  .attempt:is(:lang(es), :lang(pt)) .outcome { font-size: 52px; }
   .attempt .outcome, .attempt-what { grid-column: 1 / -1; grid-row: auto; }
   .attempt-kept { grid-column: 1; }
   .attempt-tx { grid-column: 2; }
@@ -662,6 +707,9 @@ summary h4 { display: inline; font: inherit; }
   .terms-dl dd { margin-bottom: 8px; }
   .step-badge:is([data-state="current"], [data-state="working"], [data-state="attention"]) { grid-column: 2 / -1; justify-self: start; }
   .keyrow .btn { justify-self: start; }
+  .tries > li { grid-template-columns: minmax(0, 1fr); }
+  .trial-row .input-group, .trial-row .btn { flex: 1 1 100%; }
+  .tried li { grid-template-columns: minmax(0, 1fr); }
   .receipt-slip { padding-block: 32px 40px; margin-top: 28px; }
   .result-more { grid-template-columns: minmax(0, 1fr); }
   .result-next .btn { width: 100%; }
@@ -690,6 +738,7 @@ summary h4 { display: inline; font: inherit; }
   .rehearsals .hash { display: flex; }
   .hash { flex-wrap: wrap; row-gap: 0; }
   .code-block pre { padding-left: 14px; font-size: 16px; }
+  .code-block.call pre { font-size: 14px; }
   .glossary { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
   .dep-grid, .dep-policy { grid-template-columns: 1fr; }
   .site-footer { grid-template-columns: 1fr; gap: 14px; }

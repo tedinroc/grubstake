@@ -37,6 +37,19 @@ const DEPOSIT = {
   arrived: 'a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6',
 };
 
+/** The call a wallet makes, as packages/sdk/README.md has it (scripts/test/web-page.test.mjs checks the names against the SDK). */
+export const WALLET_CALL = `import { receiveWithWallet } from 'grubstake-sdk';
+import { relayerApi } from 'grubstake-sdk/page';
+import { PINNED } from 'grubstake-sdk/testnet';
+
+const { route, landed } = await receiveWithWallet({
+  pinned: PINNED, recipient, wallet,
+  messageHex: message, attestationHex: attestation,
+  api: relayerApi({ base: RELAYER_URL }),
+  checkProvider: async (transfer) => offersRoute(transfer),
+  review: async (receipt) => showAndConfirm(receipt),
+});`;
+
 export function render(EN) {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const defaults = { product: 'Grubstake', land: EN['land.button'], newKey: EN['recipient.newKey'], circle: EN['try.tab.circle'] };
@@ -168,7 +181,10 @@ export function render(EN) {
     <section class="hero" id="top" aria-labelledby="hero-title">
       <h1 id="hero-title">${t('span', 'hero.title1')} ${t('span', 'hero.title2')}</h1>
       <div class="lead">
-        ${n('p', 'hero.plain', { trustline: word('trustline') }, 'class="lede"')}
+        <div class="lede">
+          ${n('p', 'hero.plain', { trustline: word('trustline') })}
+          ${t('p', 'hero.who', 'class="for-whom"')}
+        </div>
         <div class="go">
           ${t('a', 'hero.try', 'id="hero-try" class="btn btn-primary" href="#try"')}
           <div class="see">
@@ -193,14 +209,16 @@ export function render(EN) {
         </div>
       </div>
     </section>
-    <p class="record-of">${t('span', 'rec.source')} <a class="hash-full" href="${SE}/tx/${DEPOSIT.arrived}" target="_blank" rel="noopener noreferrer"><span translate="no">${DEPOSIT.arrived}</span>${NEWTAB}</a></p>
+    <div class="record-of">
+      <p>${t('span', 'rec.source')} <a class="hash-full" href="${SE}/tx/${DEPOSIT.arrived}" target="_blank" rel="noopener noreferrer"><span translate="no">${DEPOSIT.arrived}</span>${NEWTAB}</a></p>
+      ${t('p', 'rec.split', 'class="record-split"')}
+    </div>
 
     <section class="section why" aria-labelledby="why-title">
       ${t('h2', 'why.title', 'id="why-title" class="big"')}
       <div class="prose">
         ${n('p', 'why.intro', { account: word('account') })}
         ${n('p', 'why.example', { page: `<a data-var="page" href="https://support.metamask.com/configure/networks/stellar/" target="_blank" rel="noopener noreferrer">${t('span', 'why.examplePage')}${NEWTAB}</a>` })}
-        ${t('p', 'why.who')}
       </div>
       <figure class="counted">
         ${hundred(25, 18, 'wide', a({ 'aria-label': 'why.boxes' }))}
@@ -213,6 +231,16 @@ export function render(EN) {
           </div>
         </figcaption>
       </figure>
+      <div class="two-up others">
+        <div>
+          ${t('h3', 'why.sponsorTitle', 'class="mid"')}
+          ${t('p', 'why.sponsor')}
+        </div>
+        <div>
+          ${t('h3', 'why.contractTitle', 'class="mid"')}
+          ${t('p', 'why.contract')}
+        </div>
+      </div>
     </section>
 
     <section class="section three" aria-labelledby="three-title">
@@ -433,6 +461,35 @@ export function render(EN) {
                 ${t('p', 'step2.disclosure', 'class="disclosure" data-disclosure hidden')}
                 <div id="receipt-body"></div>
               </section>
+              <section id="trial" class="trial" aria-labelledby="trial-title" hidden>
+                ${t('h4', 'trial.title', 'id="trial-title" class="trial-title"')}
+                ${t('p', 'trial.lede')}
+                <ul id="trial-alone" class="tries"></ul>
+                <div class="as-relayer">
+                  ${t('h5', 'trial.beRelayer', 'id="trial-relayer" class="sub-title"')}
+                  ${t('p', 'trial.beRelayerText')}
+                  <div id="trial-ask" class="step-actions">
+                    ${t('button', 'trial.twice', 'id="trial-twice" class="btn btn-secondary" type="button" aria-describedby="trial-note"')}
+                    ${t('p', 'trial.twiceNote', 'id="trial-note" class="hint"')}
+                  </div>
+                  <div id="trial-more" class="field" hidden>
+                    ${t('label', 'trial.field', 'for="trial-fee" class="l"')}
+                    <div class="trial-row">
+                      <div class="input-group">
+                        <input id="trial-fee" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="trial-fee-error">
+                        <span id="trial-unit" class="input-suffix" translate="no">TESTUSD</span>
+                      </div>
+                      ${t('button', 'trial.try', 'id="trial-try" class="btn btn-secondary" type="button"')}
+                    </div>
+                    <p id="trial-fee-error" class="field-error" hidden></p>
+                    <p>${t('button', 'trial.elsewhere', 'id="trial-elsewhere" class="btn btn-ghost" type="button"')}</p>
+                  </div>
+                  <p id="trial-say" class="strong" hidden></p>
+                  <ul id="trial-tries" class="tries" tabindex="-1" aria-labelledby="trial-relayer"></ul>
+                  <button id="trial-back" class="btn btn-ghost" type="button" hidden></button>
+                  <p id="trial-live" class="vh" aria-live="polite"></p>
+                </div>
+              </section>
               </div>
             </article>
         </div>
@@ -605,7 +662,6 @@ export function render(EN) {
         ${t('p', 'run.lede')}
         ${n('p', 'run.verify', { cmd: '<code data-var="cmd" translate="no">npm run verify</code>' }, 'class="note"')}
         ${t('p', 'run.pending', 'class="note" data-publish="pending"')}
-        <!-- set at publish --><p class="link-row" data-publish="ready" hidden>${ext('REPO_URL/tree/main/examples/wallet-first-receipt', 'run.guide', 'data-publish="ready" hidden')} ${ext('REPO_URL/blob/main/packages/sdk/README.md', 'run.sdk', 'data-publish="ready" hidden')}</p>
       </div>
       <div class="code-block" data-publish="pending"><pre translate="no" tabindex="0"><code>npm ci
 npm run demo</code></pre>${copyBtn('npm ci\nnpm run demo')}</div>
@@ -613,6 +669,12 @@ npm run demo</code></pre>${copyBtn('npm ci\nnpm run demo')}</div>
 cd REPO_NAME
 npm ci
 npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnpm run demo')}</div>
+      <div class="run-say">
+        ${t('h3', 'run.codeTitle', 'class="mid"')}
+        ${t('p', 'run.codeNote')}
+        <!-- set at publish --><p class="link-row" data-publish="ready" hidden>${ext('REPO_URL/tree/main/examples/wallet-first-receipt', 'run.guide', 'data-publish="ready" hidden')} ${ext('REPO_URL/blob/main/packages/sdk/README.md', 'run.sdk', 'data-publish="ready" hidden')}</p>
+      </div>
+      <div class="code-block call"><pre translate="no" tabindex="0"><code>${esc(WALLET_CALL)}</code></pre>${copyBtn(esc(WALLET_CALL))}</div>
     </section>
 
     <div class="section">
@@ -642,6 +704,7 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
     <p class="footer-links">
       <!-- set at publish --><a data-publish="ready" hidden href="REPO_URL" target="_blank" rel="noopener noreferrer"><span translate="no">GitHub</span>${NEWTAB}</a>
       ${t('span', 'foot.license')}
+      ${t('a', 'foot.vendor', 'href="/third-party-licenses.txt"')}
       ${n('span', 'foot.by', { author: '<a data-var="author" href="https://github.com/tedinroc" target="_blank" rel="noopener noreferrer" translate="no">Ted Chen (tedinroc)</a>' })}
     </p>
   </footer>

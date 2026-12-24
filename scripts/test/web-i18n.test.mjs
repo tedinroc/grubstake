@@ -4,7 +4,7 @@
 // rendered through the catalog (localizeText) rather than shown untranslated.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as page from '../../packages/sdk/src/page.mjs';
 import { EXPOSED_WARNING } from '../../packages/sdk/src/message.mjs';
@@ -84,6 +84,19 @@ test('the rehearsal says plainly, in every language, that it is a test token and
   for (const l of I.LOCALES) {
     assert.match(CATALOGS[l]['step2.disclosure'], NOT_CIRCLE[l], l);
     for (const k of ['step2.disclosure', 'gl.rehearsal.def']) assert.match(CATALOGS[l][k], MOCK[l], `${l} ${k}`);
+  }
+});
+
+test('the tries before a deposit are called simulated, on testnet, written nowhere, in every language; the mock forwarder is never called Circle\'s', () => {
+  const SIMULATED = { en: /simulate/i, 'zh-TW': /模擬/, 'zh-CN': /模拟/, es: /simula/i, 'pt-BR': /simula/i };
+  const NOTHING = { en: /Nothing is written to the ledger/, 'zh-TW': /不會寫進帳本/, 'zh-CN': /不会写进账本/, es: /No se escribe nada en el ledger/, 'pt-BR': /Nada é gravado no ledger/ };
+  for (const l of I.LOCALES) {
+    const c = CATALOGS[l];
+    for (const k of ['trial.lede', 'trial.before', 'trial.atLedger']) assert.match(c[k], SIMULATED[l], `${l} ${k}`);
+    assert.match(c['trial.lede'], NOTHING[l], l);
+    assert.doesNotMatch(c['trial.aloneMock'], /Circle/, l);
+    assert.match(c['trial.alone'], /Circle/, l);
+    assert.notEqual(c['trial.arrives'], c['three.refused'], l);
   }
 });
 
@@ -245,14 +258,25 @@ test('termsRows: the fee in three parts that add up exactly, and the rent note o
     [{ key: 'terms.margin', vars: undefined }, { amount: '0.0500000' }],
   ]);
   assert.equal(r.asset, 'TESTUSD', 'the unit is named once, above them');
+  // how much of the XLM the network keeps as the account's reserve: 1.5 of a new account's 1.6, a trustline's 0.5 of an existing one's
+  assert.deepEqual(r.locked, { key: 'receipt.part.locked', vars: { locked: '1.5 XLM' } });
+  const locked = (accountExists, xlmAdvance) => I.termsRows({ ...terms, accountExists, xlmAdvance }, 'TESTUSD', { floor: 100000n }).locked;
+  assert.deepEqual(locked(true, '6000000')?.vars, { locked: '0.5 XLM' });
+  assert.deepEqual(locked(true, '3000000')?.vars, { locked: '0.3 XLM' }, 'never more than was sent');
+  assert.equal(locked(true, '0'), null);
   assert.equal(r.split.reduce((sum, [, v]) => sum + BigInt(v.amount.replace('.', '')), 0n), BigInt(terms.fee7), 'they add up as printed');
   assert.equal(BigInt(b.advanceValue7) + BigInt(b.margin7) + BigInt(b.networkFee7), BigInt(terms.fee7));
+  // the last two are what the deposit costs; the first is XLM the visitor keeps, and is never called a cost
+  assert.deepEqual(r.cost, [{ key: 'receipt.part.cost', vars: undefined }, { amount: '0.0518000' }]);
+  assert.equal(BigInt(r.cost[1].amount.replace('.', '')), BigInt(terms.fee7) - BigInt(b.advanceValue7));
+  assert.equal(I.termsRows({ ...terms, breakdown: { ...b, networkFeeCovered: true } }, 'TESTUSD', { floor: 100000n }).cost[1].amount, '0.0500000', 'a network fee the relayer pays is not in it');
   assert.equal(r.rent, null);
   const fee = (stroops) => I.termsRows({ ...terms, breakdown: { ...b, networkFeeStroops: String(stroops) } }, 'TESTUSD', { floor: 100000n }).rent;
   assert.equal(fee(10_000_000n), null);
   assert.equal(fee(10_000_001n)?.key, 'receipt.rent');
   // an address that has its account already gets no XLM: nothing to split
   assert.equal(I.termsRows({ ...terms, accountExists: true, xlmAdvance: '0', fee7: '518000', net7: '999482000', breakdown: { ...b, advanceValue7: '0' } }, 'TESTUSD', { floor: 100000n }).split, null);
+  assert.equal(I.termsRows({ ...terms, accountExists: true, xlmAdvance: '0', fee7: '518000', net7: '999482000', breakdown: { ...b, advanceValue7: '0' } }, 'TESTUSD', { floor: 100000n }).cost, null);
 });
 
 test('termsRows: a network fee the relayer pays is 0 for the visitor, with who pays and the real number next to it, in every language', () => {
@@ -320,9 +344,12 @@ test('errors: a missed limit is said with both numbers and leads to its field; a
   }
 });
 
+/** Every module of the relayer service, so that a new file is read as well. */
+const RELAYER_FILES = readdirSync(join(ROOT, 'apps/relayer')).filter((f) => f.endsWith('.mjs')).map((f) => join(ROOT, 'apps/relayer', f));
+
 test('errors: every code the relayer, the hosted demo\'s Worker and the SDK raise has a plain explanation, in every language, with nothing left in braces', () => {
   const files = [
-    ...['server.mjs', 'upstream.mjs', 'practice.mjs'].map((f) => join(ROOT, 'apps/relayer', f)),
+    ...RELAYER_FILES,
     ...['index.js', 'edge.js'].map((f) => join(ROOT, 'deploy/cloudflare/worker/src', f)),
     ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs', 'wallet-signer.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
   ];
@@ -353,13 +380,14 @@ test('errors: every code the relayer, the hosted demo\'s Worker and the SDK rais
   }
   // every limit the relayer names on a 503 Busy has its own sentence (a draining relayer: 'restarting')
   const limits = new Set();
-  for (const f of ['server.mjs', 'upstream.mjs', 'fair.mjs', 'practice.mjs'].map((x) => join(ROOT, 'apps/relayer', x))) {
+  for (const f of RELAYER_FILES) {
     const s = readFileSync(f, 'utf8');
-    for (const m of s.matchAll(/HttpError\(503, 'Busy',[^\n]*?limit: '([a-z]+)'/g)) limits.add(m[1]);
+    // one line or several: from the call to its own limit, never past the next HttpError
+    for (const m of s.matchAll(/HttpError\(\s*503,\s*'Busy',(?:(?!HttpError)[\s\S])*?\blimit: '([a-zA-Z]+)'/g)) limits.add(m[1]);
     // practice.mjs: busy(why, sec, limit = 'practice')
     for (const m of s.matchAll(/\bbusy(?:\(|\s*=\s*\()[^\n]*?, (?:limit = )?'([a-zA-Z]+)'\)/g)) limits.add(m[1]);
   }
-  for (const want of ['restarting', 'pace', 'upstream', 'sessions', 'visitors', 'practice', 'gasPrice']) assert.ok(limits.has(want), `${want} in ${[...limits].join(', ')}`);
+  for (const want of ['restarting', 'pace', 'group', 'queue', 'price', 'upstream', 'sessions', 'visitors', 'practice', 'gasPrice']) assert.ok(limits.has(want), `${want} in ${[...limits].join(', ')}`);
   for (const l of I.LOCALES) {
     const t = I.createT(CATALOGS[l], l);
     for (const limit of limits) assert.ok(Object.hasOwn(CATALOGS[l], `err.Busy.${limit}`), `${l} err.Busy.${limit}`);

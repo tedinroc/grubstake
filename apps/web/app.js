@@ -3,7 +3,7 @@
 // What the tab trusts: the message it parsed itself, the deployment pinned in /deployment.mjs
 // (generated from deployments/testnet.json) and what it reads itself, read-only: the pinned network's
 // public RPC (its own enforcing simulation of the signed landing, which bounds the network fee it
-// accepts, and the latest ledger), the mainnet XLM price, and, only when that RPC cannot be reached,
+// accepts, the latest ledger, and the tries of step 3, /sdk/trial.mjs), the mainnet XLM price, and, only when that RPC cannot be reached,
 // the pinned relayer's recent landings and the latest ledger on the pinned network's public Horizon.
 // The relayer's config, rehearsal message and quote are checked against them.
 // The decisions (trust, messages, signing, the whole landing flow with its re-quotes, the quote in
@@ -15,6 +15,7 @@
 // keeps it), never from the English.
 import { PINNED } from '/deployment.mjs';
 import { EXPOSED_WARNING } from '/sdk/message.mjs';
+import { horizonFor } from '/sdk/history.mjs';
 import { receiptAmount } from '/sdk/receipt.mjs';
 import { instanceRelayer } from '/sdk/wallet.mjs';
 import { BASE_RESERVE, parsePrice7 } from '/sdk/quote.mjs';
@@ -52,6 +53,7 @@ const PRODUCT_NAME = 'Grubstake';
 const S = globalThis.StellarSdk;
 const KEY_STORE = 'landing.recipient.secret';
 const KEY_MADE = 'landing.recipient.made'; // when this tab made it, for the log
+const RECEIPT_STORE = 'landing.receipt'; // the last deposit to this tab's key, so that a reload shows its receipt again
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -84,6 +86,8 @@ const state = {
   // the Circle transfer asked from the demo's own wallet for the current address, null before one is (see practice below):
   // { address, burnTx, phase, again, paused, error, message, attestation, filled, taken, landed }
   practice: null,
+  // what was tried with each message before it was accepted (step 3, drawTrial): its messageHex -> the tries
+  trials: new Map(),
   // the rehearsal amount field: its default follows current costs (followCosts) until the visitor types or asks;
   // landings: the Horizon read, started with the page; cost: followCosts's answer; settled: that answer is in
   amount: { typed: false, asked: false, shown: REHEARSAL_DEFAULT_AMOUNT, fallback: REHEARSAL_DEFAULT_AMOUNT, landings: null, cost: null, pending: null, settled: false },
@@ -107,6 +111,8 @@ const refusalNote = (e) => {
 const isStop = (e) => e?.code === 'ReviewCancelled' || e?.code === 'WalletDeclined';
 /** Whether the last review closed by itself (60 s) instead of being stopped: errorView words the two apart. */
 let reviewExpired = false;
+/** The same for a re-quote's question, which stopButton answers when its time is over. */
+let requoteExpired = false;
 /** The terms of a refusal for a too small arrival, kept the same way (for "Send … instead"). */
 let lastTooSmall = null;
 const neededArrival7 = (terms, error) => {
@@ -193,18 +199,29 @@ const errCtx = (f = null) => ({ note: f?.note ?? '', pinned: PINNED, config: sta
 
 // ---------------------------------------------------------------- recipient key
 
+/** This tab's own store. A browser that keeps no site data gets one in memory: the page works, and a reload starts over. */
+const [tabStore, tabKeeps] = (() => {
+  try {
+    sessionStorage.getItem(KEY_STORE);
+    return [sessionStorage, true];
+  } catch {
+    const kept = new Map();
+    return [{ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) }, false];
+  }
+})();
+
 function loadKey() {
-  const saved = sessionStorage.getItem(KEY_STORE);
+  const saved = tabStore.getItem(KEY_STORE);
   if (saved) {
     try {
       return S.Keypair.fromSecret(saved);
     } catch {
-      sessionStorage.removeItem(KEY_STORE);
+      tabStore.removeItem(KEY_STORE);
     }
   }
   const kp = S.Keypair.random();
-  sessionStorage.setItem(KEY_STORE, kp.secret());
-  sessionStorage.setItem(KEY_MADE, new Date().toISOString());
+  tabStore.setItem(KEY_STORE, kp.secret());
+  tabStore.setItem(KEY_MADE, new Date().toISOString());
   return kp;
 }
 
@@ -236,7 +253,8 @@ function newKey() {
   // leaving the wallet goes back to this tab's own key, unless that one has landed something already
   if (!state.wallet || state.tabKeyUsed) {
     saveBurn(loadKey().publicKey(), null);
-    sessionStorage.removeItem(KEY_STORE);
+    tabStore.removeItem(KEY_STORE);
+    tabStore.removeItem(RECEIPT_STORE);
     state.tabKeyUsed = false;
   }
   state.wallet = false;
@@ -263,6 +281,7 @@ function takeAddress(kp) {
   // the page stops looking at the old address's burn (this tab still keeps its hash, in case that address comes back)
   if (state.practice) clearFilled(state.practice);
   state.practice = null;
+  state.trials.clear(); // its signatures were the old address's
   stash = {}; // the other mode's landing belonged to the old address
   $('message-box').hidden = true;
   $('message-box').replaceChildren();
@@ -420,7 +439,7 @@ function logLine(kind, at) {
 function logStart() {
   const out = [];
   if (state.kp) {
-    const made = new Date(state.wallet ? state.takenAt : sessionStorage.getItem(KEY_MADE) ?? NaN);
+    const made = new Date(state.wallet ? state.takenAt : tabStore.getItem(KEY_MADE) ?? NaN);
     out.push([state.wallet ? 'tl.address.wallet' : 'tl.address', Number.isNaN(made.getTime()) ? null : made, { code: short(state.kp.publicKey(), 4) }]);
   }
   const run = state.mode === 'circle' ? state.practice : null;
@@ -628,7 +647,7 @@ function drawSubmitted(detailEl, nodes) {
   a.classList.add('id', 'tl-tx');
   paint(a, { raw: shortTx(a.href.split('/').pop()) });
   paint(detailEl, [{ key: 'tl.submit.done', vars: { ledger: nodes[1] } }, { node: a }]);
-  state.landed = { ledger: nodes[1], explorer: a.href, instance: state.message?.instance ?? state.mode };
+  state.landed = { ledger: nodes[1], explorer: a.href, instance: state.message?.instance ?? state.mode, tried: triedBefore(state.message, Number(nodes[1])) };
   practiceLanded(state.message);
 }
 
@@ -813,9 +832,10 @@ function drawFailure(detailEl, f, nodes) {
 /** The same next to the button: what was stopped and what is left behind (nothing, or an entry signed earlier). */
 function stopHint() {
   const e = lastFailure?.e;
-  if (!isStop(e)) return { key: 'status.stopped' }; // stopped at a re-quote's question
+  if (!isStop(e)) return { key: requoteExpired ? 'status.stoppedLate' : 'status.stopped' }; // stopped at a re-quote's question
   const v = errorView(e, errCtx());
-  return e.released > 0 ? [v.headline, v.funds, v.next] : [{ key: 'land.hintStopped' }, v.next];
+  const expired = reviewExpired && e.code === 'ReviewCancelled';
+  return e.released > 0 ? [v.headline, v.funds, v.next] : [{ key: expired ? 'land.hintExpired' : 'land.hintStopped' }, v.next];
 }
 
 /** Stopped before signing: said in the step, and next to the button (landHint). No panel: nothing went wrong. */
@@ -895,6 +915,7 @@ function updateButtons() {
   if (!landing && clock) stopClock();
   drawPractice();
   drawSteps();
+  drawTrial();
   if (state.focusAfter && !state.busy) {
     const land = $(state.mode === 'circle' ? 'circle-land' : 'land');
     const target = state.focusAfter === 'land' ? (land.disabled || land.hidden ? $('status') : land) : state.focusAfter;
@@ -1134,12 +1155,21 @@ function termsView(t, asset) {
 }
 
 const sumRow = (label, desc, cls = '') => el('div', { class: `sum-row ${cls}` }, p$('span', { class: 'sum-label' }, typeof label === 'string' ? { key: label } : label), p$('span', { class: 'sum-value' }, desc));
-/** The parts of the fee, under it: [label, amount] rows (termsRows' split), seven decimals each and no unit. */
-const sumParts = (split) => (split ? el('dl', { class: 'sum-parts' }, split.map(([label, amount]) => el('div', {}, p$('dt', {}, label), p$('dd', {}, amount)))) : null);
+/**
+ * What is paid back to the relayer, under it: the XLM that is bought and kept, with how much of it the network holds as
+ * the reserve, then what the deposit costs and what that is made of (termsRows' split and cost, [label, amount] rows).
+ * Seven decimals each and no unit.
+ */
+function sumParts({ split, cost, locked }) {
+  if (!split) return null;
+  const row = ([label, amount], cls = null, note = null) => el('div', { class: cls }, p$('dt', {}, note ? [label, { node: p$('span', { class: 'part-note' }, note) }] : label), p$('dd', {}, amount));
+  const rows = cost ? [row(split[0], null, locked), row(cost), ...split.slice(1).map((r) => row(r, 'of'))] : split.map((r) => row(r));
+  return el('dl', { class: 'sum-parts' }, rows);
+}
 const sumNote = (desc) => (desc ? p$('p', { class: 'sum-note' }, desc) : null);
 /**
- * The quote as a sum, with the same lines wherever it is shown (step 3, the review, a re-quote): what arrives, the fee
- * and what it is made of, what you keep. `r`: rowsFor's answer.
+ * The quote as a sum, with the same lines wherever it is shown (step 3, the review, a re-quote): what arrives, what goes
+ * back to the relayer and what for, what you keep. `r`: rowsFor's answer.
  */
 function receiptSum(r, { id = null, first = null } = {}) {
   return lineUp(el(
@@ -1147,8 +1177,8 @@ function receiptSum(r, { id = null, first = null } = {}) {
     { class: 'receipt-sum', id },
     first,
     sumRow('terms.arrives', { node: cells(r.arrival) }),
-    sumRow('terms.fee', { node: cells(r.fee) }, 'fee'),
-    sumParts(r.split),
+    sumRow('rec.fee', { node: cells(r.fee) }, 'fee'),
+    sumParts(r),
     r.covered ? sumRow(r.xlm ? { key: 'rec.keep', vars: { xlm: r.xlm } } : 'terms.keep', { node: cells(r.net) }, 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
     sumNote(r.rent),
   ), [r.arrival, r.fee, r.covered ? r.net : '0']);
@@ -1188,8 +1218,11 @@ function openRequote(title, nodes, actions) {
   // A throttled background tab can run the deadline timer late. Check again
   // on capture before the positive choice's own handler sees the event.
   const expires = performance.now() + 60_000;
+  requoteExpired = false;
   const timer = setTimeout(() => {
-    if (dlg.open && actions.isConnected) stopButton()?.click();
+    if (!dlg.open || !actions.isConnected) return;
+    requoteExpired = true;
+    stopButton()?.click();
   }, 60_000);
   dlg.addEventListener('close', () => clearTimeout(timer), { once: true });
   actions.addEventListener('click', (e) => {
@@ -1197,6 +1230,7 @@ function openRequote(title, nodes, actions) {
     if (b && b !== stopButton() && performance.now() >= expires) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      requoteExpired = true;
       stopButton()?.click();
     }
   }, true);
@@ -1421,7 +1455,8 @@ async function landMessage(m, limits, reviewFirst) {
   }
 }
 
-async function showEffects(hash, instance) {
+/** Reads what the deposit did back from the ledger and draws the receipt; `again`: after a reload, without moving the page. */
+async function showEffects(hash, instance, { again = false } = {}) {
   const recipient = state.kp.publicKey();
   if (!state.wallet) state.tabKeyUsed = true;
   let fx = null;
@@ -1433,15 +1468,60 @@ async function showEffects(hash, instance) {
       await sleep(1500);
     }
   }
+  if (again && state.landed?.hash !== hash) return; // the visitor has gone on meanwhile
   if (!state.landed) state.landed = { ledger: '', explorer: explorer('tx', hash), instance };
   state.landed.hash = hash;
+  if (!again) keepReceipt();
   if (!fx) {
     step({ key: 'tl.effects.title' }, { key: 'tl.effects.notIndexed' }, 'wait');
-    drawResult(null);
+    drawResult(null, { again });
     return;
   }
   if (fx.steps.some((st) => st.key === 'account' && st.done && st.title === 'Account created')) state.createdHere = true;
-  drawResult(fx.steps);
+  drawResult(fx.steps, { again });
+}
+
+/**
+ * The deposit that has just arrived, kept in this tab next to its key: a reload draws its receipt again (showReceiptAgain).
+ * The amounts and boxes are then read from the ledger; only the quote it was signed for and the tries before it come
+ * from here. Not for a wallet's address, which a reload does not come back to.
+ */
+function keepReceipt() {
+  if (state.wallet) return;
+  const { hash, ledger, instance, tried } = state.landed;
+  const plain = (key, v) => (typeof v === 'bigint' ? String(v) : v);
+  try {
+    tabStore.setItem(RECEIPT_STORE, JSON.stringify({ address: state.kp.publicKey(), hash, ledger, instance, tried, terms: state.lastTerms }, plain));
+  } catch {
+    // a full or closed store: after a reload the page says that the account is there, as before
+  }
+}
+function keptReceipt() {
+  try {
+    const kept = JSON.parse(tabStore.getItem(RECEIPT_STORE));
+    return kept?.address === state.kp.publicKey() && /^[0-9a-f]{64}$/.test(kept.hash) && Object.hasOwn(PINNED.instances, kept.instance) ? kept : null;
+  } catch {
+    return null;
+  }
+}
+async function showReceiptAgain(kept) {
+  setMode(kept.instance);
+  state.landed = { hash: kept.hash, ledger: kept.ledger, explorer: explorer('tx', kept.hash), instance: kept.instance, tried: Array.isArray(kept.tried) ? kept.tried : [] };
+  state.lastTerms = kept.terms ?? null;
+  setStatus({ key: 'land.hintReading' });
+  const { title, detail, li } = logLine('ok', null);
+  paint(title, { key: 'tl.submit.title' });
+  paint(detail, [{ key: 'tl.submit.done', vars: { ledger: kept.ledger } }, { node: linkTo(state.landed.explorer, { raw: shortTx(kept.hash) }, { class: 'id tl-tx' }) }]);
+  $('timeline').append(li);
+  quietLog();
+  try {
+    await showEffects(kept.hash, kept.instance, { again: true });
+  } catch {
+    if (state.landed?.hash === kept.hash) drawResult(null, { again: true });
+  }
+  if (state.landed?.hash !== kept.hash) return;
+  drawBalance(state.account);
+  setStatus({ key: 'result.landed', vars: { ledger: kept.ledger } }, 'good');
 }
 
 /**
@@ -1474,9 +1554,9 @@ const bigSum = (label, amount) => el('div', { class: 'sum-f' }, p$('span', { cla
 /**
  * Step 4: the blank slip, filled in. The outcome and what the visitor now has, their address and the exact amounts in
  * cells, the same five boxes crossed (didBoxes), what the fee was made of, and where to go next. `steps`: the relayer's
- * reading of the transaction from Horizon, null when it could not be read.
+ * reading of the transaction from Horizon, null when it could not be read. `again`: a reload's (the page stays where it is).
  */
-function drawResult(steps) {
+function drawResult(steps, { again = false } = {}) {
   const L = state.landed;
   if (!L) return;
   const recipient = state.kp.publicKey();
@@ -1543,13 +1623,17 @@ function drawResult(steps) {
     el(
       'div',
       { class: 'result-more' },
-      fee?.split ? el('div', { class: 'fee-parts' }, p$('p', { class: 'l' }, { key: 'receipt.partsIn', vars: { asset: code } }), sumParts(fee.split), sumNote(fee.rent)) : null,
+      fee?.split ? el('div', { class: 'fee-parts' }, p$('p', { class: 'l' }, { key: 'receipt.partsIn', vars: { asset: code } }), sumParts(fee), sumNote(fee.rent)) : null,
       el(
         'div',
         { class: 'result-look' },
         el('p', { id: 'result-balance', hidden: 'hidden' }),
-        el('p', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }), linkTo(explorer('account', recipient), { key: 'result.viewAccount' }), linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' })),
+        el('p', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }),
+          // the explorer's page names one call; what that call did to the accounts is in Horizon's list of effects
+          L.hash ? linkTo(`${horizonFor(PINNED.network)}/transactions/${L.hash}/effects?limit=50`, { key: 'result.viewSteps' }) : null,
+          linkTo(explorer('account', recipient), { key: 'result.viewAccount' }), linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' })),
       ),
+      L.tried?.length ? el('div', { class: 'tried' }, p$('p', { class: 'l' }, { key: 'trial.before' }), el('ul', {}, L.tried.map(triedLine))) : null,
     ),
     el('div', { class: 'result-next btn-row' }, next),
   );
@@ -1565,6 +1649,7 @@ function drawResult(steps) {
   $('receipt').hidden = true;
   $('checks').open = false;
   updateButtons();
+  if (again) return;
   card.focus({ preventScroll: true });
   $('step-4').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
@@ -1605,6 +1690,253 @@ function landCircle() {
   startWithLimits(state.message);
 }
 
+// ---------------------------------------------------------------- the same deposit, tried in the ways that are refused
+// Before the visitor accepts a deposit, step 3 lets them see what testnet answers to the ones they should not get:
+// the forwarder called on its own (asked for as soon as the message is ready, without a click), and a relayer that
+// takes another fee than the signed one, or is another relayer. /sdk/trial.mjs builds each try and asks the public
+// RPC to simulate it; what is written here follows from its answer, never from what the page expects. Nothing is sent
+// to the network, and the deposit never waits for any of it.
+//
+// For the relayer's part the visitor's key signs the relayer's quote. The page asks for that quote on the first press,
+// once for a message; the deposit itself is then answered with the same one while it is fresh.
+
+/** A signed Circle message comes with at least one whole signature: half an attestation is not asked about. */
+const ATTESTED = /^\s*(?:0x)?(?:[0-9a-f]{130})+\s*$/i;
+let fieldsRead = { from: null, m: null };
+/** The message that could be landed now, or null: the rehearsal's, or the one in the Circle tab's fields when it is this address's. */
+function readyMessage() {
+  if (state.mode === 'rehearsal') return state.message && !state.message.refused ? state.message : null;
+  const [messageHex, attestationHex] = [$('circle-message').value, $('circle-attestation').value];
+  if (!messageHex.trim() || !ATTESTED.test(attestationHex)) return null;
+  const from = [state.kp.publicKey(), messageHex, attestationHex].join();
+  if (fieldsRead.from !== from) {
+    fieldsRead = { from, m: null };
+    try {
+      fieldsRead.m = circleMessageFor({ messageHex, attestationHex, recipient: state.kp.publicKey(), pinned: PINNED });
+    } catch {
+      // the button says what is wrong with it
+    }
+  }
+  return fieldsRead.m;
+}
+
+/** The tries on the page now, and how often they had changed when they were drawn. */
+let onTrial = { T: null, drawn: -1 };
+/** The tries belong to a message with its attestation: another attestation is another question. */
+const trialKey = (m) => `${m.messageHex} ${m.attestationHex}`;
+
+function drawTrial() {
+  const free = !state.busy && !state.landed && !state.wallet && !state.untrusted && !state.stale && state.config;
+  const m = free ? readyMessage() : null;
+  $('trial').hidden = !m || !state.account?.instances?.[m.instance]?.landingNeeded;
+  if ($('trial').hidden) return;
+  let T = state.trials.get(trialKey(m));
+  if (!T) {
+    // alone, control and tries are rows (trialRow): { kind, instance, fee7, relayer, signed7, by, answer }
+    T = { m, kp: state.kp, alone: { kind: 'alone', instance: m.instance, answer: null }, control: null, tries: [], signed: null, running: false, quoting: false, error: null, changes: 0 };
+    state.trials.set(trialKey(m), T);
+    askAlone(T);
+  }
+  paintTrial(T);
+}
+function paintTrial(T) {
+  if (onTrial.T === T && onTrial.drawn === T.changes) return;
+  const other = onTrial.T !== T;
+  onTrial = { T, drawn: T.changes };
+  const code = assetCode(PINNED.instances[T.m.instance].asset);
+  fill($('trial-alone'), trialRow(T.alone, () => askAlone(T)));
+  $('trial-ask').hidden = !!T.signed;
+  $('trial-more').hidden = !T.signed;
+  $('trial-unit').textContent = code;
+  for (const id of ['trial-twice', 'trial-try', 'trial-elsewhere']) $(id).disabled = T.running;
+  $('trial-say').hidden = !T.quoting && !T.error;
+  paint($('trial-say'), T.quoting ? { key: 'trial.quoting' } : T.error);
+  // the deposit as it was signed first: what the others are compared with
+  fill($('trial-tries'), T.control && trialRow(T.control), T.tries.map((row) => trialRow(row)));
+  for (const id of ['trial-alone', 'trial-tries']) redraw($(id)); // rows drawn before the language changed on the other tab
+  $('trial-back').hidden = !T.control;
+  paint($('trial-back'), { key: 'trial.back', vars: { button: { key: state.mode === 'circle' ? 'circle.land' : 'land.button' } } });
+  if (other) {
+    paint($('trial-live'), null);
+    trialFeeError(null);
+    $('trial-fee').value = T.signed ? fmt7(T.signed.fee7 * 2n) : '';
+  }
+}
+/** Something in `T` is new: drawn when it is the message on the page. */
+function trialChanged(T) {
+  T.changes += 1;
+  if (onTrial.T === T && !$('trial').hidden) paintTrial(T);
+}
+
+/** What was tried, why it was answered like that, in the visitor's language. */
+const trialAmount = (row, v) => ({ amount: `${fmt7(BigInt(v))} ${assetCode(PINNED.instances[row.instance].asset)}` });
+const TRIAL_WORDS = { refused: 'three.refused', arrives: 'trial.arrives', unknown: 'trial.unknown' };
+function trialWhat(row) {
+  if (row.kind === 'alone') return { key: row.instance === 'rehearsal' ? 'trial.aloneMock' : 'trial.alone' };
+  if (row.kind === 'relayer') return { key: 'trial.from', vars: { address: { code: short(row.relayer, 4) } } };
+  return { key: row.kind === 'signed' ? 'trial.signed' : 'trial.fee', vars: { fee: trialAmount(row, row.fee7) } };
+}
+function trialWhy(row) {
+  const { outcome, reason, name } = row.answer;
+  const asSigned = row.fee7 === row.signed7 && row.relayer === row.by;
+  if (outcome === 'unknown') return { key: 'trial.why.unknown' };
+  if (outcome === 'arrives') return { key: row.kind !== 'alone' && asSigned ? 'trial.why.signed' : 'trial.why.accepted' };
+  if (reason === 'signature' && row.kind !== 'alone' && !asSigned) {
+    return row.relayer !== row.by
+      ? { key: 'trial.why.relayer', vars: { relayer: { code: short(row.by, 4) } } }
+      : { key: 'trial.why.fee', vars: { signed: trialAmount(row, row.signed7), tried: trialAmount(row, row.fee7) } };
+  }
+  if (reason === 'noTrustline') return { key: 'trial.why.noTrustline', vars: { asset: assetCode(PINNED.instances[row.instance].asset), trustline: { key: 'word.trustline' } } };
+  if (['noAccount', 'expired', 'received'].includes(reason)) return { key: `trial.why.${reason}` };
+  return name ? { key: 'trial.why.contract', vars: { name: { code: name } } } : { key: 'trial.why.other' };
+}
+
+/** The same with "trustline" as a word that opens its glossary entry, as on the first screen. */
+function trialWhyLinked(row) {
+  const why = trialWhy(row);
+  if (!why.vars?.trustline) return why;
+  return { ...why, vars: { ...why.vars, trustline: { node: p$('button', { type: 'button', class: 'word', popovertarget: 'tip-trustline' }, { key: 'word.trustline' }) } } };
+}
+
+/** A try as a line of the list. Drawn once for each answer, so that what is unfolded stays unfolded. */
+const trialNodes = new WeakMap();
+function trialRow(row, askAgain = null) {
+  const had = trialNodes.get(row);
+  if (had?.answer === row.answer) return had.li;
+  const a = row.answer;
+  const li = el(
+    'li',
+    { class: a?.outcome ?? 'asking' },
+    a ? p$('p', { class: 'outcome' }, { key: TRIAL_WORDS[a.outcome] }) : null,
+    el(
+      'div',
+      {},
+      p$('p', { class: 'trial-what' }, trialWhat(row)),
+      p$('p', {}, a ? trialWhyLinked(row) : { key: 'trial.asking' }),
+      row.kind === 'alone' && ['noTrustline', 'noAccount'].includes(a?.reason) ? p$('p', { class: 'trial-opens' }, { key: 'trial.opens' }) : null,
+      a?.ledger ? p$('p', { class: 'trial-at' }, { key: 'trial.atLedger', vars: { ledger: String(a.ledger) } }) : null,
+      a?.outcome === 'unknown' && askAgain ? btn({ key: 'practice.checkAgain' }, askAgain, false) : null,
+      a?.error || a?.said
+        ? el('details', { class: 'more' }, p$('summary', {}, { key: a.outcome === 'unknown' ? 'details.technical' : 'trial.raw' }), el('p', { class: 'trial-raw', lang: 'en', translate: 'no' }, a.error ? el('code', {}, a.error) : null, a.said ? el('span', {}, a.said) : null))
+        : null,
+    ),
+  );
+  trialNodes.set(row, { answer: a, li });
+  return li;
+}
+
+/** One question to /sdk/trial.mjs. What keeps it from being asked (the module did not load) is no answer either. */
+async function askTrial(ask) {
+  try {
+    return await ask(await import('/sdk/trial.mjs'), { pinned: PINNED, fetchImpl: globalThis.fetch.bind(globalThis) });
+  } catch (e) {
+    return { outcome: 'unknown', reason: 'noAnswer', error: null, name: null, said: String(e?.message ?? e), ledger: null };
+  }
+}
+async function askAlone(T) {
+  if (T.asking) return;
+  T.asking = true;
+  T.alone.answer = null;
+  trialChanged(T);
+  T.alone.answer = await askTrial((sdk, net) => sdk.tryForwarderAlone({ m: T.m, ...net }));
+  T.asking = false;
+  trialChanged(T);
+}
+
+/** Gets the relayer's quote for the message and signs it, as "Accept" would; the deposit with exactly that is the first line. */
+async function signForTrial(T) {
+  T.quoting = true;
+  trialChanged(T);
+  const { m, kp } = T;
+  const sdk = await import('/sdk/trial.mjs');
+  const prep = await api(pageSdk.LAND_PATHS.prepare, { instance: m.instance, messageHex: m.messageHex, attestationHex: m.attestationHex });
+  const requoteDown = (p, measured) => api(pageSdk.LAND_PATHS.requote, { session: p.session, measuredResourceFee: String(measured) });
+  const { signed, answer } = await sdk.signQuote({ m, prep, requoteDown, config: state.config, kp, pinned: PINNED, fetchImpl: globalThis.fetch.bind(globalThis) });
+  T.signed = signed;
+  T.control = { ...signedRow(T), kind: 'signed', answer };
+  T.tries = []; // an earlier signature's: it named another fee
+  if (onTrial.T === T) $('trial-fee').value = fmt7(signed.fee7 * 2n);
+}
+const signedRow = (T) => ({ instance: T.m.instance, fee7: String(T.signed.fee7), signed7: String(T.signed.fee7), relayer: T.signed.relayer, by: T.signed.relayer });
+
+/** How many tries are kept in the list, besides the one with the signed fee. */
+const TRIES_KEPT = 4;
+/** The visitor as the relayer: `fee7` (null: twice the quote) instead of the signed fee, or `elsewhere`, from another address. */
+async function beRelayer({ fee7 = null, elsewhere = false } = {}) {
+  const { T } = onTrial;
+  if (!T || T.running) return;
+  const first = !T.signed;
+  T.running = true;
+  T.error = null;
+  paint($('trial-live'), null);
+  trialChanged(T);
+  try {
+    if (first) await signForTrial(T);
+    T.quoting = false;
+    const { signed, m } = T;
+    const sdk = await import('/sdk/trial.mjs');
+    const row = { ...signedRow(T), kind: elsewhere ? 'relayer' : 'fee', answer: null };
+    if (elsewhere) row.relayer = sdk.otherRelayer(PINNED, m.instance) ?? row.relayer;
+    else row.fee7 = String(fee7 ?? signed.fee7 * 2n);
+    T.tries = [row, ...T.tries.filter((r) => r.fee7 !== row.fee7 || r.relayer !== row.relayer)].slice(0, TRIES_KEPT);
+    trialChanged(T);
+    row.answer = await askTrial((s, net) => s.tryLanding({ m, signed, fee7: BigInt(row.fee7), relayer: row.relayer, ...net }));
+    if (row.answer.reason === 'expired') T.signed = null; // the next try starts with a new quote
+    if (onTrial.T === T) paint($('trial-live'), { key: 'common.labelValue', vars: { label: { key: TRIAL_WORDS[row.answer.outcome] }, value: trialWhy(row) } });
+  } catch (e) {
+    T.quoting = false;
+    const v = errorView(e, errCtx());
+    // the relayer's limits are worded for deposits, and this is none: say what has to wait, and how long
+    T.error = v.code === 'RateLimited' ? [{ key: 'trial.noQuote' }, v.wait ? { key: 'err.retry', vars: { wait: { wait: v.wait } } } : null] : v.headline;
+    if (onTrial.T === T) paint($('trial-live'), T.error);
+  }
+  T.running = false;
+  trialChanged(T);
+  if (onTrial.T !== T || $('trial').hidden) return;
+  // the button that was pressed has given way to the field: a keyboard goes on from the answers
+  if (first && T.signed && (document.activeElement === document.body || $('trial-ask').contains(document.activeElement))) $('trial-tries').focus({ preventScroll: true });
+  // the two that belong together, what was signed and what has just been tried, are on the screen; a visitor who has
+  // scrolled away from this part meanwhile stays where they are
+  const { top, bottom } = $('trial').getBoundingClientRect();
+  if (T.signed && !T.error && bottom > 0 && top < window.innerHeight) $('trial-tries').children[1]?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+function trialFeeError(desc) {
+  const field = $('trial-fee');
+  $('trial-fee-error').hidden = !desc;
+  paint($('trial-fee-error'), desc);
+  if (desc) field.setAttribute('aria-invalid', 'true');
+  else field.removeAttribute('aria-invalid');
+}
+/** "Try this fee": the number in the field, 0 included. */
+function tryTypedFee() {
+  const { value: typed, ambiguous } = limitText($('trial-fee').value, i18n.locale);
+  // a comma that can only be a decimal one ("0,24") counts as the point in every language; "1,234" could be a thousand
+  const value = /^\d+,\d+$/.test(typed) && !/^[1-9]\d{0,2},\d{3}$/.test(typed) ? typed.replace(',', '.') : typed;
+  let fee7 = null;
+  try {
+    if (!ambiguous) fee7 = receiptAmount(value);
+  } catch {
+    // said under the field
+  }
+  trialFeeError(ambiguous ? { key: 'err.LimitAmbiguous', vars: { value: { raw: ambiguous } } } : fee7 === null ? { key: 'trial.badFee' } : null);
+  if (fee7 === null) $('trial-fee').focus();
+  else beRelayer({ fee7 });
+}
+
+/**
+ * What was tried with a message before its deposit, for the receipt: what testnet answered at an earlier ledger, the signed
+ * fee once. Tries signed for another fee than the deposit's (the quote had run out since) are left out: the receipt names one.
+ */
+function triedBefore(m, ledger) {
+  const T = m && state.trials.get(trialKey(m));
+  if (!T) return [];
+  const paid = String(state.lastTerms?.t?.fee7);
+  const answered = (row) => row?.answer && row.answer.outcome !== 'unknown' && !(row.answer.ledger >= ledger) && (row.kind === 'alone' || row.signed7 === paid);
+  const others = T.tries.filter((row) => answered(row) && !(row.fee7 === row.signed7 && row.relayer === row.by));
+  return [...[T.alone, T.control].filter(answered), ...others.slice(0, 3).reverse()];
+}
+const triedLine = (row) => el('li', {}, p$('b', {}, { key: TRIAL_WORDS[row.answer.outcome] }), el('span', {}, p$('span', { class: 'trial-what' }, trialWhat(row)), p$('span', {}, trialWhy(row))));
+
 // ---------------------------------------------------------------- a Circle transfer from the demo's own wallet (practice)
 // POST /api/practice burns 1 test USDC on Base Sepolia for this address (its account need not exist); the page then looks
 // how far it is until Circle has signed it, fills in the two fields below and leaves the rest to the Circle flow. The
@@ -1616,12 +1948,12 @@ function landCircle() {
 
 const burnStore = (address) => `landing.practice.${address}`;
 function saveBurn(address, burnTx) {
-  if (burnTx) sessionStorage.setItem(burnStore(address), burnTx);
-  else sessionStorage.removeItem(burnStore(address));
+  if (burnTx) tabStore.setItem(burnStore(address), burnTx);
+  else tabStore.removeItem(burnStore(address));
 }
 /** The burn this tab still waits to land for `address`, or null. */
 function savedBurn(address) {
-  const v = sessionStorage.getItem(burnStore(address));
+  const v = tabStore.getItem(burnStore(address));
   return isTxHash(v) ? v : null;
 }
 
@@ -1869,7 +2201,7 @@ function useThisTransfer(run) {
   toStep3();
 }
 function toStep3() {
-  $('circle-land').focus({ preventScroll: true });
+  $(state.mode === 'circle' ? 'circle-land' : 'land').focus({ preventScroll: true });
   $('step-3').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
 
@@ -2275,6 +2607,14 @@ function wire() {
   $('burn-hash').addEventListener('input', drawIrisLink);
   $('iris-json').addEventListener('input', readPastedAnswer);
   for (const id of ['circle-message', 'circle-attestation']) $(id).addEventListener('input', updateButtons);
+  $('trial-twice').addEventListener('click', () => beRelayer());
+  $('trial-try').addEventListener('click', tryTypedFee);
+  $('trial-elsewhere').addEventListener('click', () => beRelayer({ elsewhere: true }));
+  $('trial-back').addEventListener('click', toStep3);
+  $('trial-fee').addEventListener('input', () => trialFeeError(null));
+  $('trial-fee').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') tryTypedFee();
+  });
 
   // tabs: click, and arrows / Home / End between them
   const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -2409,8 +2749,9 @@ async function start() {
   drawDeployment();
   drawConfigHints();
   drawPractice();
+  const arrived = keptReceipt();
   if (resumePractice()) setMode('circle'); // reloaded with a burn under way: back to where it is followed
-  else openOnCircle();
+  else if (!arrived) openOnCircle();
   if (!state.untrusted && !state.stale) state.amount.pending = followCosts().catch(() => {}); // never in the way of a rehearsal
   await refreshAccount();
   if (state.untrusted) {
@@ -2422,6 +2763,9 @@ async function start() {
     setStatus({ key: 'app.stale' }, 'bad');
   }
   if (!navigator.onLine) showPageAlert({ key: 'banner.offline' });
+  if (!tabKeeps && $('page-alert').hidden) showPageAlert({ key: 'app.noStorage' });
+  // reloaded after a deposit, and nothing new begun while the account was looked up: no other address, no new message
+  if (arrived && arrived.address === state.kp.publicKey() && !state.wallet && !state.message && !state.practice && !state.busy && !state.untrusted && !state.stale) await showReceiptAgain(arrived);
 }
 
 start();

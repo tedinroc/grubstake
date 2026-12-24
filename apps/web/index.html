@@ -70,7 +70,10 @@
     <section class="hero" id="top" aria-labelledby="hero-title">
       <h1 id="hero-title"><span data-i18n="hero.title1">Receive USDC on Stellar</span> <span data-i18n="hero.title2">before you have an account</span></h1>
       <div class="lead">
-        <p data-i18n="hero.plain" data-i18n-nodes class="lede">Circle can only deliver to a user’s Stellar address (G…) if it already has an account and a USDC <button type="button" class="word" data-var="trustline" popovertarget="tip-trustline"><span data-i18n="word.trustline">trustline</span></button>. Grubstake opens both in the transaction that delivers the money, and the deposit pays for it.</p>
+        <div class="lede">
+          <p data-i18n="hero.plain" data-i18n-nodes>Circle can only deliver to a user’s Stellar address (G…) if it already has an account and a USDC <button type="button" class="word" data-var="trustline" popovertarget="tip-trustline"><span data-i18n="word.trustline">trustline</span></button>. Grubstake opens both in the transaction that delivers the money, and the deposit pays for it.</p>
+          <p data-i18n="hero.who" class="for-whom">For wallets whose users receive USDC from another chain.</p>
+        </div>
         <div class="go">
           <a data-i18n="hero.try" id="hero-try" class="btn btn-primary" href="#try">Try it on testnet</a>
           <div class="see">
@@ -95,14 +98,16 @@
         </div>
       </div>
     </section>
-    <p class="record-of"><span data-i18n="rec.source">A real deposit on Stellar testnet, 22 December 2026</span> <a class="hash-full" href="https://stellar.expert/explorer/testnet/tx/a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6" target="_blank" rel="noopener noreferrer"><span translate="no">a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
+    <div class="record-of">
+      <p><span data-i18n="rec.source">A real deposit on Stellar testnet, 22 December 2026</span> <a class="hash-full" href="https://stellar.expert/explorer/testnet/tx/a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6" target="_blank" rel="noopener noreferrer"><span translate="no">a602c122b99b5f69f8f79887d826b082161d9fa59009c222608a722145e918f6</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
+      <p data-i18n="rec.split" class="record-split">Of the 0.3190285 paid back, 0.1776719 bought the 1.6 XLM that stays in the account. The other 0.1413566 is what the deposit cost. Testnet’s network fee was unusually high that day: at the fee quoted on 24 December, the same deposit costs about 0.052 USDC.</p>
+    </div>
 
     <section class="section why" aria-labelledby="why-title">
       <h2 data-i18n="why.title" id="why-title" class="big">Today, somebody has to open the account first</h2>
       <div class="prose">
         <p data-i18n="why.intro" data-i18n-nodes>A new user has neither an <button type="button" class="word" data-var="account" popovertarget="tip-account"><span data-i18n="word.account">account</span></button> nor a trustline. So somebody else sends XLM to the address first, in a separate transaction, and pays for it.</p>
         <p data-i18n="why.example" data-i18n-nodes>For example, <a data-var="page" href="https://support.metamask.com/configure/networks/stellar/" target="_blank" rel="noopener noreferrer"><span data-i18n="why.examplePage">MetaMask’s help page</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a> says a new Stellar address needs at least 1 XLM first, and each token has to be activated before it can arrive.</p>
-        <p data-i18n="why.who">Grubstake is for wallets whose users receive USDC from Base.</p>
       </div>
       <figure class="counted">
         <svg class="hundred wide" viewBox="0 0 1002 162" role="img" aria-label="100 boxes, 18 of them filled in" data-i18n-attr="aria-label=why.boxes"><path class="hundred-blank" d="M1 1h1000v160h-1000zM41 1v160M81 1v160M121 1v160M161 1v160M201 1v160M241 1v160M281 1v160M321 1v160M361 1v160M401 1v160M441 1v160M481 1v160M521 1v160M561 1v160M601 1v160M641 1v160M681 1v160M721 1v160M761 1v160M801 1v160M841 1v160M881 1v160M921 1v160M961 1v160M1 41h1000M1 81h1000M1 121h1000"/><path class="hundred-full" d="M6 6h30v30h-30zM6 46h30v30h-30zM6 86h30v30h-30zM6 126h30v30h-30zM46 6h30v30h-30zM46 46h30v30h-30zM46 86h30v30h-30zM46 126h30v30h-30zM86 6h30v30h-30zM86 46h30v30h-30zM86 86h30v30h-30zM86 126h30v30h-30zM126 6h30v30h-30zM126 46h30v30h-30zM126 86h30v30h-30zM126 126h30v30h-30zM166 6h30v30h-30zM166 46h30v30h-30z"/></svg>
@@ -111,10 +116,20 @@
           <p data-i18n="why.big" class="figure">2,264 of 12,469</p>
           <div>
             <p data-i18n="why.stat1">Stellar mainnet addresses with a known CCTP deposit between 27 April and 19 December 2026 had no account 24 hours before the first one. That is 18 in every 100. Somebody opened an account for each of them beforehand, in a separate transaction.</p>
-            <p class="note"><span data-i18n="why.note">One funding address opened 1,527 of the 2,264. Leaving out all 4,542 of the 12,469 that it opened, the share is 737 of 7,927, or 9.3%.</span><span class="sp"> </span><span data-i18n="why.sourcePending" data-publish="pending">Where each number comes from: docs/market/README.md in the source code. This build omits the repository link.</span><!-- set at publish --><a href="REPO_URL/blob/main/docs/market/README.md" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="why.source">Where the numbers come from</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
+            <p class="note"><span data-i18n="why.note">One funding address opened 1,527 of the 2,264. Leaving out all 4,542 of the 12,469 that it opened, the share is 737 of 7,927, or 9.3%. First-time addresses fell from 4,017 in July to 567 in November.</span><span class="sp"> </span><span data-i18n="why.sourcePending" data-publish="pending">Where each number comes from: docs/market/README.md in the source code. This build omits the repository link.</span><!-- set at publish --><a href="REPO_URL/blob/main/docs/market/README.md" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="why.source">Where the numbers come from</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
           </div>
         </figcaption>
       </figure>
+      <div class="two-up others">
+        <div>
+          <h3 data-i18n="why.sponsorTitle" class="mid">Why not sponsor the account?</h3>
+          <p data-i18n="why.sponsor">A wallet can pay for the account itself. That locks 1.5 XLM for each user until the account closes or covers its own reserve, and it takes a separate transaction before the deposit. It costs less, and it is the better choice when the wallet is happy to pay, or when the user will be offline as the money arrives. Grubstake is for when the deposit should pay, and nothing should be opened for money that never comes.</p>
+        </div>
+        <div>
+          <h3 data-i18n="why.contractTitle" class="mid">Why not a contract account?</h3>
+          <p data-i18n="why.contract">If your users have contract accounts (C…), you don’t need Grubstake. Circle’s forwarder delivers to them directly, and they need no trustline. Grubstake is for users with an ordinary Stellar address (G…).</p>
+        </div>
+      </div>
     </section>
 
     <section class="section three" aria-labelledby="three-title">
@@ -317,7 +332,7 @@
                 <button data-i18n="circle.land" id="circle-land" class="btn btn-primary mode-only" data-only="circle" type="button" aria-describedby="land-hint" hidden>Review and sign</button>
                 <p data-i18n="land.hintFirst" id="land-hint" class="land-hint">Send a rehearsal transfer first.</p>
               </div>
-              <p class="hint until-done"><span class="mode-only" data-only="circle" hidden><span data-i18n="step3.review">You see every amount before you sign.</span><span class="sp"> </span></span><span data-i18n="step3.time">It usually takes 15 to 30 seconds from pressing the button.</span><span class="sp"> </span><span id="limit-note"></span></p>
+              <p class="hint until-done"><span class="mode-only" data-only="circle" hidden><span data-i18n="step3.review">You see every amount before you accept.</span><span class="sp"> </span></span><span data-i18n="step3.time">It usually takes 6 to 30 seconds after you press the button.</span><span class="sp"> </span><span id="limit-note"></span></p>
               <details class="mode-only fold receipt-limits" data-only="rehearsal" id="rehearsal-limits">
                 <summary data-i18n="limits.title">Optional: set limits or review the quote first</summary>
                 <div class="limit-fields">
@@ -377,6 +392,35 @@
                 <p data-i18n="step2.disclosure" class="disclosure" data-disclosure hidden>Test token and mock forwarder, not Circle.</p>
                 <div id="receipt-body"></div>
               </section>
+              <section id="trial" class="trial" aria-labelledby="trial-title" hidden>
+                <h4 data-i18n="trial.title" id="trial-title" class="trial-title">Try it the wrong way first</h4>
+                <p data-i18n="trial.lede">You can skip this. Your browser simulates each try on the public testnet. Nothing is written to the ledger, and your deposit does not change.</p>
+                <ul id="trial-alone" class="tries"></ul>
+                <div class="as-relayer">
+                  <h5 data-i18n="trial.beRelayer" id="trial-relayer" class="sub-title">Now be the relayer</h5>
+                  <p data-i18n="trial.beRelayerText">You sign for one fee, and the relayer sends the transaction. It could write in a bigger number. Try it.</p>
+                  <div id="trial-ask" class="step-actions">
+                    <button data-i18n="trial.twice" id="trial-twice" class="btn btn-secondary" type="button" aria-describedby="trial-note">Take twice the fee</button>
+                    <p data-i18n="trial.twiceNote" id="trial-note" class="hint">This tab gets the relayer’s quote and signs it first. For these tries the signature goes only to the public testnet RPC, and only the relayer it names could use it.</p>
+                  </div>
+                  <div id="trial-more" class="field" hidden>
+                    <label data-i18n="trial.field" for="trial-fee" class="l">Another fee to try</label>
+                    <div class="trial-row">
+                      <div class="input-group">
+                        <input id="trial-fee" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="trial-fee-error">
+                        <span id="trial-unit" class="input-suffix" translate="no">TESTUSD</span>
+                      </div>
+                      <button data-i18n="trial.try" id="trial-try" class="btn btn-secondary" type="button">Try this fee</button>
+                    </div>
+                    <p id="trial-fee-error" class="field-error" hidden></p>
+                    <p><button data-i18n="trial.elsewhere" id="trial-elsewhere" class="btn btn-ghost" type="button">Send it from another address</button></p>
+                  </div>
+                  <p id="trial-say" class="strong" hidden></p>
+                  <ul id="trial-tries" class="tries" tabindex="-1" aria-labelledby="trial-relayer"></ul>
+                  <button id="trial-back" class="btn btn-ghost" type="button" hidden></button>
+                  <p id="trial-live" class="vh" aria-live="polite"></p>
+                </div>
+              </section>
               </div>
             </article>
         </div>
@@ -431,10 +475,10 @@
       <p data-i18n="how.allOrNothing" class="closing">If any step fails, all five are undone. Only the network fee is spent, and the relayer pays it.</p>
 
       <div class="arith" role="group" aria-labelledby="fee-title">
-        <h3 data-i18n="how.feeTitle" id="fee-title" class="mid">How the fee is worked out</h3>
-        <p data-i18n="how.feeLede" class="lede">You pay a flat 0.05 USDC, the value of the XLM you keep, and the network fee as quoted. It all comes out of the deposit, and your browser recalculates it before signing.</p>
+        <h3 data-i18n="how.feeTitle" id="fee-title" class="mid">What comes out of the deposit</h3>
+        <p data-i18n="how.feeLede" class="lede">Part of it buys 1.6 XLM, which the user keeps (the network holds 1.5 of that as the account’s reserve). The rest is the cost: the network fee as quoted, and a flat 0.05 USDC. Your browser recalculates all of it before signing.</p>
         <div class="arith-line">
-          <div class="part"><p class="l"><span data-i18n="receipt.part.xlm" data-i18n-nodes>Value of the <span data-var="xlm" translate="no">1.6 XLM</span> you keep</span></p><p class="part-n" translate="no">0.1776719</p><p class="part-how" translate="no">1.6 XLM × 0.1110449 USD</p></div>
+          <div class="part"><p class="l"><span data-i18n="receipt.part.xlm" data-i18n-nodes><span data-var="xlm" translate="no">1.6 XLM</span> you buy and keep</span></p><p class="part-n" translate="no">0.1776719</p><p class="part-how" translate="no">1.6 XLM × 0.1110449 USD</p></div>
           <b class="arith-op">+</b>
           <div class="part"><p class="l"><span data-i18n="terms.networkFee">Network fee (quoted)</span></p><p class="part-n" translate="no">0.0913566</p><p class="part-how" translate="no">0.8226988 XLM × 0.1110449 USD</p></div>
           <b class="arith-op">+</b>
@@ -539,9 +583,9 @@
 
       <details class="fold">
         <summary><h3 data-i18n="ev.decodeTitle">Decode a failed transaction</h3></summary>
-        <p data-i18n="ev.decode">Within 7 days of the transaction, run:</p>
+        <p data-i18n="ev.decode">Run this in a copy of the repository. The testnet RPC drops a transaction after 7 days; from then on the command reads the archived one in docs/evidence.</p>
         <div class="code-block"><pre translate="no" tabindex="0"><code>node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org &lt;hash&gt;</code></pre><button type="button" class="copy" data-copy="node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org " aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></div>
-        <p data-i18n="ev.decodeAfter" class="note">For older ones, docs/evidence/README.md explains how to decode the archive.</p>
+        <p data-i18n="ev.decodeAfter" class="note">docs/evidence/README.md says what is archived.</p>
       </details>
       </div>
     </section>
@@ -550,9 +594,8 @@
       <div class="run-say">
         <h2 data-i18n="run.title" id="run-title" class="ref">Run it on your computer</h2>
         <p data-i18n="run.lede">The demo makes its own testnet keys, funds them, starts a relayer and prints the address of the page. It needs Node 22.12 or later.</p>
-        <p data-i18n="run.verify" data-i18n-nodes class="note"><code data-var="cmd" translate="no">npm run verify</code> runs every check. It needs Rust, stellar-cli 30.1.0 and a few other tools, listed in docs/testing.md.</p>
+        <p data-i18n="run.verify" data-i18n-nodes class="note"><code data-var="cmd" translate="no">npm run verify</code> runs every check. It needs Rust and a few other tools, listed in docs/testing.md. Without stellar-cli 30.1.0 it skips rebuilding the Wasm and says so.</p>
         <p data-i18n="run.pending" class="note" data-publish="pending">Use these commands in a local checkout. This build omits the repository link.</p>
-        <!-- set at publish --><p class="link-row" data-publish="ready" hidden><a href="REPO_URL/tree/main/examples/wallet-first-receipt" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="run.guide">Add it to a wallet: the integration guide</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a> <a href="REPO_URL/blob/main/packages/sdk/README.md" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="run.sdk">The SDK</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
       </div>
       <div class="code-block" data-publish="pending"><pre translate="no" tabindex="0"><code>npm ci
 npm run demo</code></pre><button type="button" class="copy" data-copy="npm ci
@@ -564,6 +607,32 @@ npm run demo</code></pre><button type="button" class="copy" data-copy="git clone
 cd REPO_NAME
 npm ci
 npm run demo" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></div>
+      <div class="run-say">
+        <h3 data-i18n="run.codeTitle" class="mid">The call a wallet makes</h3>
+        <p data-i18n="run.codeNote">You supply the relayer, your wallet’s signing function and the screen that shows the amounts. The SDK checks the quote before it asks your wallet to sign. It is not on npm yet; its README shows how to pack it.</p>
+        <!-- set at publish --><p class="link-row" data-publish="ready" hidden><a href="REPO_URL/tree/main/examples/wallet-first-receipt" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="run.guide">Add it to a wallet: the integration guide</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a> <a href="REPO_URL/blob/main/packages/sdk/README.md" target="_blank" rel="noopener noreferrer" data-publish="ready" hidden><span data-i18n="run.sdk">The SDK</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a></p>
+      </div>
+      <div class="code-block call"><pre translate="no" tabindex="0"><code>import { receiveWithWallet } from 'grubstake-sdk';
+import { relayerApi } from 'grubstake-sdk/page';
+import { PINNED } from 'grubstake-sdk/testnet';
+
+const { route, landed } = await receiveWithWallet({
+  pinned: PINNED, recipient, wallet,
+  messageHex: message, attestationHex: attestation,
+  api: relayerApi({ base: RELAYER_URL }),
+  checkProvider: async (transfer) =&gt; offersRoute(transfer),
+  review: async (receipt) =&gt; showAndConfirm(receipt),
+});</code></pre><button type="button" class="copy" data-copy="import { receiveWithWallet } from 'grubstake-sdk';
+import { relayerApi } from 'grubstake-sdk/page';
+import { PINNED } from 'grubstake-sdk/testnet';
+
+const { route, landed } = await receiveWithWallet({
+  pinned: PINNED, recipient, wallet,
+  messageHex: message, attestationHex: attestation,
+  api: relayerApi({ base: RELAYER_URL }),
+  checkProvider: async (transfer) =&gt; offersRoute(transfer),
+  review: async (receipt) =&gt; showAndConfirm(receipt),
+});" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></div>
     </section>
 
     <div class="section">
@@ -606,6 +675,7 @@ npm run demo" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.c
     <p class="footer-links">
       <!-- set at publish --><a data-publish="ready" hidden href="REPO_URL" target="_blank" rel="noopener noreferrer"><span translate="no">GitHub</span><span class="vh" data-i18n="a11y.newTab"> (opens in a new tab)</span></a>
       <span data-i18n="foot.license">MIT license</span>
+      <a data-i18n="foot.vendor" href="/third-party-licenses.txt">Licenses of the libraries used</a>
       <span data-i18n="foot.by" data-i18n-nodes>By <a data-var="author" href="https://github.com/tedinroc" target="_blank" rel="noopener noreferrer" translate="no">Ted Chen (tedinroc)</a></span>
     </p>
   </footer>

@@ -14,6 +14,7 @@ import EN from '../../apps/web/i18n-en.mjs';
 import { CIRCLE_BURN, CONFIG_RETRY_MAX_SEC, NO_PHASES, activeStep, amountFieldDefault, burnUrl, cents7, configRetry, irisUrl, isTxHash, limitText, normalizeAmount, phaseOf, phasesAfter, practiceLines, practiceOffer, practiceRetry, practiceWait, raisedDefaultNote, readIrisAnswer, stepStates, stroops, suggestRehearsal7 } from '../../apps/web/ui-state.mjs';
 import { cleanUrl, publish, repoName, unpublished } from '../ui/set-publish-urls.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
+import { WALLET_CALL } from '../ui/i18n/page.template.mjs';
 
 const WEB = join(ROOT, 'apps/web');
 const HTML = readFileSync(join(WEB, 'index.html'), 'utf8');
@@ -153,7 +154,7 @@ test('app.js: what the demo works without is wired last and cannot stop it: the 
   // the wallet's client is only looked at in the click that asks for it, and no key of its is kept
   assert.equal(APP.match(/freighterApi/g).length, 1);
   assert.match(fn(APP, 'useWallet'), /globalThis\.freighterApi/);
-  assert.doesNotMatch(fn(APP, 'useWallet'), /sessionStorage|localStorage|secret/);
+  assert.doesNotMatch(fn(APP, 'useWallet'), /tabStore|sessionStorage|localStorage|secret/);
 });
 
 test('app.js: visible text comes from the catalog; no English literal is drawn outside the fixed functions', () => {
@@ -459,6 +460,71 @@ test('index.html: one button in the hero; the limits are optional and below the 
   for (const m of HTML.matchAll(/href="#([^"]+)"/g)) assert.ok(HTML.includes(`id="${m[1]}"`), `#${m[1]}`);
 });
 
+test('index.html: the example slip says what of its fee bought XLM and what it cost, in the evidence\'s own numbers', () => {
+  const { quote, steps } = JSON.parse(readFileSync(join(ROOT, 'docs/evidence/circle-testnet-flat/evidence.json'), 'utf8'));
+  const amount = (v7) => (Number(v7) / 1e7).toFixed(7);
+  const [paid, bought, cost] = [quote.fee7, quote.advanceValue7, BigInt(quote.networkFee7) + BigInt(quote.service7)];
+  assert.equal(BigInt(bought) + cost, BigInt(paid));
+  const at = HTML.indexOf(steps.ok.hash);
+  const split = HTML.indexOf('data-i18n="rec.split"');
+  assert.ok(at > 0 && split > at && split - at < 1500, 'said under the transaction it is about');
+  for (const v of [paid, bought, cost]) assert.ok(EN['rec.split'].includes(amount(v)), amount(v));
+});
+
+test('index.html: the code sample imports what the SDK really exports, and leads to its README', async () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/sdk/package.json'), 'utf8'));
+  const imports = [...WALLET_CALL.matchAll(/^import \{ ([^}]+) \} from '([^']+)';$/gm)];
+  assert.equal(imports.length, 3);
+  for (const [, names, from] of imports) {
+    assert.ok(from === pkg.name || from.startsWith(`${pkg.name}/`), from);
+    const entry = pkg.exports[from === pkg.name ? '.' : `.${from.slice(pkg.name.length)}`];
+    assert.ok(entry, `${from} is exported`);
+    const module = await import(new URL(entry.default ?? entry, new URL('../../packages/sdk/package.json', import.meta.url)));
+    for (const name of names.split(',').map((x) => x.trim())) assert.ok(name in module, `${from} has ${name}`);
+  }
+  // and every option it passes is one that receiveWithWallet reads
+  const source = readFileSync(join(ROOT, 'packages/sdk/src/deposit-wallet.mjs'), 'utf8');
+  for (const option of ['pinned', 'recipient', 'wallet', 'messageHex', 'attestationHex', 'api', 'checkProvider', 'review']) {
+    assert.match(WALLET_CALL, new RegExp(`\\b${option}\\b`));
+    assert.match(source.slice(source.indexOf('function receiveWithWallet')).slice(0, 600), new RegExp(`\\b${option}\\b`), option);
+  }
+});
+
+test('/third-party-licenses.txt: linked from the page, and it names the versions of the two libraries that are served', () => {
+  assert.match(HTML, /<a [^>]*href="\/third-party-licenses\.txt"/);
+  const notice = readFileSync(join(WEB, 'third-party-licenses.txt'), 'utf8');
+  for (const name of ['@stellar/stellar-sdk', '@stellar/varial-sdk']) {
+    const { version, license } = JSON.parse(readFileSync(join(ROOT, 'node_modules', name, 'package.json'), 'utf8'));
+    assert.equal(license, 'Apache-2.0');
+    assert.ok(notice.includes(`${name} ${version}`), `${name} ${version}: run the notice again for a new version`);
+  }
+  // the licence itself, whole, as the library ships it
+  const words = (s) => s.replace(/\s+/g, ' ').trim();
+  assert.ok(words(notice).includes(words(readFileSync(join(ROOT, 'node_modules/@stellar/stellar-sdk/LICENSE'), 'utf8'))));
+  assert.doesNotMatch(notice, /[\w.+-]+@[\w-]+\.\w{2,}/, 'no e-mail address');
+});
+
+test('index.html and app.js: the tries come after the button of step 3, never as the main button, and app.js loads them only when there is something to try', () => {
+  const step3 = HTML.slice(HTML.indexOf('id="step-3"'), HTML.indexOf('id="step-4"'));
+  const at = step3.indexOf('<section id="trial"');
+  assert.ok(at > step3.indexOf('id="land"') && at > step3.indexOf('id="circle-land"'), 'below both main buttons');
+  const trial = step3.slice(at, step3.indexOf('</section>', at));
+  assert.match(trial, /^<section id="trial" class="trial" aria-labelledby="trial-title" hidden>/, 'hidden until a deposit is ready');
+  assert.doesNotMatch(trial, /btn-primary/);
+  assert.match(trial, /<label data-i18n="trial\.field" for="trial-fee"/);
+  assert.match(trial, /id="trial-live"[^>]*aria-live="polite"/);
+  assert.match(trial, /<button id="trial-back" class="btn btn-ghost" type="button" hidden><\/button>/, 'the way back up, once there is something tried');
+  // said before anything is tried, in every language: simulated, on testnet, nothing written
+  assert.match(trial, /data-i18n="trial\.lede"/);
+  assert.match(EN['trial.lede'], /simulates[^.]*public testnet\. Nothing is written to the ledger/);
+  assert.doesNotMatch(APP, /^import[^;]*trial\.mjs/m);
+  // the tab's own key only, and never while a deposit is on its way
+  assert.match(fn(APP, 'drawTrial'), /!state\.busy && !state\.landed && !state\.wallet && !state\.untrusted/);
+  // what the page says follows from an answer: without one it is "Not checked"
+  assert.match(fn(APP, 'askTrial'), /catch \(e\) \{\s*return \{ outcome: 'unknown'/);
+  for (const name of ['drawTrial', 'askAlone', 'askTrial', 'signForTrial', 'beRelayer']) assert.doesNotMatch(fn(APP, name), /LAND_PATHS\.submit|landMessage/, `${name} submits nothing`);
+});
+
 // ---------------------------------------------------------------- a Circle transfer from the demo's own wallet (practice)
 
 test('ui-state practiceWait: every 2 s for a minute, then every 5 s, never sooner than a Retry-After, and no more after 10 minutes', () => {
@@ -573,7 +639,7 @@ test('app.js: a new key or a reload while such a burn is under way asks first; t
   const draw = fn(APP, 'drawPractice');
   assert.match(draw, /const keyNeeded = practiceUnderWay\(\) \|\| [^\n]*savedBurn\(loadKey\(\)\.publicKey\(\)\)/, 'also while a wallet is connected');
   assert.match(draw, /keyNeeded \? 'addEventListener' : 'removeEventListener'\]\('beforeunload', askBeforeLeaving\)/);
-  assert.match(fn(APP, 'saveBurn'), /sessionStorage\.setItem\(burnStore\(address\), burnTx\)/);
+  assert.match(fn(APP, 'saveBurn'), /tabStore\.setItem\(burnStore\(address\), burnTx\)/);
   assert.doesNotMatch(APP, /localStorage\.setItem\(burnStore/);
   assert.match(fn(APP, 'savedBurn'), /isTxHash\(v\) \? v : null/);
 });

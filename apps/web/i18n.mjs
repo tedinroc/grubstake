@@ -542,9 +542,14 @@ export function termsRows(terms, asset, { floor, config = null, english = null }
             [k('terms.margin'), { amount: fmt7(b.margin7, 7) }],
           ]
         : null,
+    // the last two together, as one row: what the deposit costs, next to the XLM that is bought and kept. null without XLM
+    cost: xlm > 0n ? [k('receipt.part.cost'), { amount: fmt7((paid ? 0n : BigInt(b.networkFee7)) + BigInt(b.margin7), 7) }] : null,
+    // how much of that XLM the network holds as the account's reserve: all three base reserves of a new account, else the trustline's one
+    locked: xlm > 0n ? k('receipt.part.locked', { locked: xlmOf(least(xlm, (terms.accountExists ? 1n : 3n) * BigInt(BASE_RESERVE))) }) : null,
     rent: rentNote(BigInt(b.networkFeeStroops), { paid, fmt7 }),
   };
 }
+const least = (a, b) => (a < b ? a : b);
 
 /**
  * The line under the receipt about the network fee, or null: why it is high (above RENT_NOTE_STROOPS), and, when the
