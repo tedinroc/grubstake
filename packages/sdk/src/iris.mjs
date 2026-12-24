@@ -34,13 +34,23 @@ function retryAfterMs(res) {
   return /^\d{1,6}$/.test(v) ? Number(v) * 1000 : 0;
 }
 
+/** Whether an answer's message is one that `fits` takes; one in another format is not. */
+function fitting(m, fits) {
+  try {
+    return fits(parseMessage(m.message));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * One lookup, by the burn's transaction hash or by the CCTP nonce (after a re-attestation).
- * Returns { status: 'pending' } until Circle has attested, then
- * { status: 'complete', message, attestation, parsed }. An HTTP error is an IrisError; what `fetchImpl` throws is
- * thrown as it is.
+ * Returns { status: 'pending' } until Circle has attested (with `unknown: true` while it knows no such burn), then
+ * { status: 'complete', message, attestation, parsed }. A transaction can hold several burns: the first attested one, or,
+ * with `fits(parsed)`, the first that fits, and one that does not only once all are attested. An HTTP error is an
+ * IrisError; what `fetchImpl` throws is thrown as it is.
  */
-export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX, fetchImpl = fetch }) {
+export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX, fetchImpl = fetch, fits }) {
   let query;
   if (txHash !== undefined) {
     if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new Error('txHash must be 0x + 64 hex digits');
@@ -52,7 +62,7 @@ export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX,
   }
   const url = `${base}/v2/messages/${Number(sourceDomain)}?${query}`;
   const res = await fetchImpl(url, { headers: { accept: 'application/json' } });
-  if (res.status === 404) return { status: 'pending' };
+  if (res.status === 404) return { status: 'pending', unknown: true };
   if (!res.ok) throw new IrisError(`iris ${res.status}`, { status: res.status, retryAfterMs: retryAfterMs(res), retry: res.status === 429 || res.status >= 500 });
   let body;
   try {
@@ -60,8 +70,10 @@ export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX,
   } catch (e) {
     throw new IrisError(`iris: the answer could not be read (${e.message})`, { status: res.status, retry: true, cause: e }); // cut off, or a proxy's page
   }
-  const m = (body?.messages ?? []).find((x) => x.status === 'complete' && x.attestation && x.attestation !== 'PENDING');
-  if (!m) return { status: 'pending' };
+  const all = body?.messages ?? [];
+  const done = all.filter((x) => x.status === 'complete' && x.attestation && x.attestation !== 'PENDING');
+  const m = fits ? (done.find((x) => fitting(x, fits)) ?? (done.length === all.length ? done[0] : undefined)) : done[0];
+  if (!m) return { status: 'pending', ...(all.length ? {} : { unknown: true }) };
   return { status: 'complete', message: m.message, attestation: m.attestation, parsed: parseMessage(m.message) };
 }
 

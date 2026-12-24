@@ -1,5 +1,5 @@
 // types/*.d.ts are written by hand, so they are held to the code: every declared name exists, the refusal codes are the
-// ones the code throws, and the README's snippet type-checks as a TypeScript project would see it. That last test needs
+// ones the code throws, and the README's snippets type-check as a TypeScript project would see it. That last test needs
 // a TypeScript package: this repository does not install one, so it is skipped unless `typescript` can be found or
 // TYPESCRIPT_DIR names the directory of one (node_modules/typescript of any project).
 import { test } from 'node:test';
@@ -47,12 +47,13 @@ const union = (text, name) => {
 const codesIn = (modules, patterns) => [...new Set(modules.flatMap((m) => patterns.flatMap((p) => [...source(m).matchAll(p)].map(([, code]) => code))))].sort();
 
 test('the refusal codes are the ones the code throws', () => {
-  const thrown = codesIn(['deposit-wallet', 'page', 'wallet', 'wallet-signer'], [/(?:new WalletRefusal|\bstop)\(\s*'(\w+)'/g, /action: 'refuse',\s*code: '(\w+)'/g, /replyBefore\([^'+]*'(\w+)'/g]);
+  const thrown = codesIn(['deposit-wallet', 'offer', 'page', 'wallet', 'wallet-signer'], [/(?:new WalletRefusal|\bstop)\(\s*'(\w+)'/g, /action: 'refuse',\s*code: '(\w+)'/g, /replyBefore\([^'+]*'(\w+)'/g]);
   // status() in deposit-wallet.mjs names its two by what did not answer
   const timeouts = [...source('deposit-wallet').matchAll(/status\('(\w+)'/g)].map(([, kind]) => `${kind}Timeout`);
   assert.ok(thrown.length > 35 && timeouts.length === 2);
   assert.deepEqual(union(types('wallet'), 'RefusalCode'), [...new Set([...thrown, ...timeouts])].sort());
 
+  assert.deepEqual(union(types('offer'), 'OfferErrorCode'), codesIn(['offer'], [/\bno\('(\w+)'/g]));
   assert.deepEqual(union(types('receipt'), 'LimitReason'), codesIn(['receipt'], [/reason = '(\w+)'/g]));
   assert.deepEqual(union(types('receipt'), 'StopReason'), codesIn(['receipt'], [/\bstop\('(\w+)'\)/g]));
   assert.deepEqual(union(types('message'), 'MessageErrorCode'), codesIn(['message', 'page'], [/new MessageError\(\s*'(\w+)'/g]));
@@ -81,6 +82,22 @@ declare function sendTransaction(t: { to: \`0x\${string}\`; data: \`0x\${string}
 declare function offersRoute(t: Transfer): Promise<boolean>;
 declare function showAndConfirm(r: Receipt): Promise<boolean>;
 `;
+
+/** The same for its second snippet (sign first), which runs inside a function of the integration's: it can end early. */
+const YOURS_FIRST = `
+import type { Offer, OfferReceipt } from 'grubstake-sdk/offer';
+import type { RecipientSigner } from 'grubstake-sdk/wallet-signer';
+declare const recipient: string;
+declare const signer: RecipientSigner;
+declare const RELAYER_URL: string;
+declare function showAndConfirm(r: OfferReceipt): Promise<boolean>;
+declare function save(o: Offer): Promise<void>;
+declare function burnFor(g: string): Promise<string>;
+`;
+const signFirstSnippet = (code) => {
+  const imports = code.match(/^import .*$/gm).join('\n');
+  return `${imports}\n${YOURS_FIRST}\nexport async function signFirst() {\n${code.replace(/^import .*$/gm, '')}\nreturn { id, state, landingTx, reason };\n}\n// @ts-expect-error an amount is a bigint or a decimal string\naskOffer({ api: relayerApi(), config: {}, pinned: PINNED, instance: 'circle', recipient, minArrival7: 5 });\n`;
+};
 
 /** Every use here must be what its comment says: an error where one is expected, none elsewhere. */
 const USES = `
@@ -119,9 +136,9 @@ const checks = (t: Transfer) => t.amount6 > 0n;
 export { kept, checks };
 `;
 
-test("the README's snippet and the declared API type-check", { skip: ts ? false : 'no typescript package here; set TYPESCRIPT_DIR to one' }, () => {
+test("the README's snippets and the declared API type-check", { skip: ts ? false : 'no typescript package here; set TYPESCRIPT_DIR to one' }, () => {
   const snippets = [...readFileSync(join(SDK, 'README.md'), 'utf8').matchAll(/^```js\n([\s\S]*?)^```$/gm)].map(([, code]) => code);
-  assert.equal(snippets.length, 1);
+  assert.equal(snippets.length, 2);
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'sdk-types-')));
   try {
     mkdirSync(join(dir, 'node_modules'));
@@ -130,8 +147,9 @@ test("the README's snippet and the declared API type-check", { skip: ts ? false 
     writeFileSync(join(dir, 'package.json'), '{ "type": "module" }');
     writeFileSync(join(dir, 'readme.ts'), snippets[0] + YOURS + 'export { route, landed };\n');
     writeFileSync(join(dir, 'uses.ts'), snippets[0] + YOURS + USES);
+    writeFileSync(join(dir, 'first.ts'), signFirstSnippet(snippets[1]));
     // the declarations themselves are checked too (no skipLibCheck for them): listed as roots of the program
-    const program = ts.createProgram([join(dir, 'readme.ts'), join(dir, 'uses.ts'), ...typed.map((m) => join(SDK, 'types', `${m}.d.ts`))], {
+    const program = ts.createProgram([join(dir, 'readme.ts'), join(dir, 'uses.ts'), join(dir, 'first.ts'), ...typed.map((m) => join(SDK, 'types', `${m}.d.ts`))], {
       strict: true, noEmit: true, exactOptionalPropertyTypes: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
       lib: ['lib.es2023.d.ts', 'lib.dom.d.ts'], types: [],
     });

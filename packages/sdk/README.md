@@ -108,6 +108,51 @@ user no more is signed without another review, for example when the relayer pays
 `npm run wallet:signer` runs this on a simulated ledger. The [walkthrough](../../examples/wallet-first-receipt/README.md) lists every rule
 and time limit.
 
+## Sign first, send later
+
+The recipient can also sign before the USDC is sent, and can be offline when it arrives. This uses a second contract, named in
+`PINNED.signFirst`. If a deployment has none, that is `null` and `askOffer` refuses.
+
+```js
+import { BASE_SEPOLIA_DOMAIN } from 'grubstake-sdk/burn';
+import { askOffer, signOffer } from 'grubstake-sdk/offer';
+import { relayerApi } from 'grubstake-sdk/page';
+import { PINNED } from 'grubstake-sdk/testnet';
+
+// 1. The recipient reads the terms and signs. Nothing has been sent yet.
+const api = relayerApi({ base: RELAYER_URL });
+const { terms, receipt } = await askOffer({
+  api, config: await api('/api/config'), pinned: PINNED, instance: 'circle', recipient, minArrival7: 240_000_000n,
+});
+if (!(await showAndConfirm(receipt))) return;
+const offer = await signOffer({ terms, signer });
+await save(offer);
+
+// 2. Whoever pays burns the USDC for that address, as above.
+const txHash = await burnFor(recipient);
+
+// 3. The relayer waits for Circle and delivers. Ask how far it is with the id.
+const { id } = await api('/api/offer/deliver', { offer, sourceDomain: BASE_SEPOLIA_DOMAIN, txHash });
+const { state, landingTx, reason } = await api(`/api/offer/${id}`);
+```
+
+`signer` is a `Keypair` or what `connectWallet` and `walletSigner` give. Signing an offer with a wallet has been tested with a simulated
+wallet only. The signature allows one relayer to deliver one transfer that brings at least `minArrival7`, for exactly `fee7`, until
+`validUntilLedger` (about seven days).
+
+- It cannot be withdrawn, and a second signature does not cancel the first. Each stays good until it is used or `validUntilLedger` has
+  passed. While the address has the trustline, none of them can be used.
+- Any transfer that brings enough can use it up, also one from a stranger. `minArrival7` is after Circle's own fee, so ask for a little
+  less than you will burn.
+- The relayer has to be running, and nothing obliges it to deliver. It refuses when the fee no longer covers its costs (`FeeTooLow`). The
+  recipient can then sign a new offer for the same transfer.
+- Save the offer. A relayer forgets its offers when it restarts. Send the same one again, and it goes on where it was.
+- Before you tell the recipient that it arrived, or that it did not, ask the public record: `await readDelivery({ pinned: PINNED, offer })`
+  is the delivery, or `null`.
+
+[How it works](../../docs/how-it-works.md#signing-first) has the design and its [limits](../../docs/limits.md#signing-first), and
+[relayer limits](../../docs/relayer-limits.md#the-api-for-signing-first) has the requests and the error codes.
+
 ## Only connect a wallet
 
 If your page already runs `landFlow`, use `connectWallet` and `walletSigner` from
@@ -132,6 +177,7 @@ marked TS have declarations in [`types/`](types); in `page` they cover what a wa
 | [`message.mjs`](src/message.mjs) TS, [`strkey.mjs`](src/strkey.mjs) | read and build CCTP V2 messages and the forwarder hook; `G...` addresses |
 | [`wallet.mjs`](src/wallet.mjs) TS | the checks before a signature: pinned deployment, published fee, signature window |
 | [`page.mjs`](src/page.mjs) TS | the whole deposit without a DOM: `landFlow`, `relayerApi`, new quotes, the rehearsal amount |
+| [`offer.mjs`](src/offer.mjs) TS | sign before the USDC is sent: the checks of a quote, the signed offer, and what a relayer checks and delivers |
 | [`quote.mjs`](src/quote.mjs) | the fee formula, the XLM advance and the network-fee quote. No network access |
 | [`measure.mjs`](src/measure.mjs) | simulate the signed transaction on a public RPC. It never sends |
 | [`trial.mjs`](src/trial.mjs) | simulate the same deposit another way, for example with a different fee, and read the network's answer. It never sends |

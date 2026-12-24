@@ -39,11 +39,12 @@ export function sourceDomainOf(messageArg) {
 
 /**
  * One Horizon transaction record -> the landing it records, or null when it is not a successful
- * `land` call on one of `contracts` sent (and paid for) by `relayer`.
+ * `land` call on one of `contracts` sent (and paid for) by `relayer`. `functionName`: 'land_presigned' for
+ * the deliveries of the sign-first contract, whose message is the fifth argument too.
  * Returns { hash, ledger, contract, sourceDomain (number | null), maxFee (bigint), feeCharged (bigint | null),
  * createdAt, at (createdAt in ms, null when Horizon gave none), pagingToken }.
  */
-export function landingFromRecord(rec, { relayer, contracts, networkPassphrase }) {
+export function landingFromRecord(rec, { relayer, contracts, networkPassphrase, functionName = 'land' }) {
   if (!rec || rec.successful !== true) return null;
   if (rec.source_account !== relayer || rec.fee_account !== relayer) return null;
   if (typeof rec.max_fee !== 'string' || !DIGITS.test(rec.max_fee) || !Number.isSafeInteger(rec.ledger)) return null;
@@ -65,7 +66,7 @@ export function landingFromRecord(rec, { relayer, contracts, networkPassphrase }
   } catch {
     return null;
   }
-  if (!contracts.includes(contract) || call.functionName.toString() !== 'land') return null;
+  if (!contracts.includes(contract) || call.functionName.toString() !== functionName) return null;
   if (String(tx.fee) !== rec.max_fee) return null;
   const at = typeof rec.created_at === 'string' ? Date.parse(rec.created_at) : NaN;
   return {
@@ -89,6 +90,22 @@ export function highestMaxFee(landings) {
 }
 
 /**
+ * The highest fee among landings that their relayer was really ready to pay (bigint), or null for none. Declaring a high fee
+ * costs nothing, the ledger takes only what the transaction used (about 0.86 of what a landing here declares); so a declared
+ * fee counts up to 1.25 x the charged one, and one whose charge Horizon did not say does not count.
+ */
+export function highestPaidFee(landings) {
+  let h = null;
+  for (const { maxFee, feeCharged } of landings) {
+    if (feeCharged === null) continue;
+    const most = (feeCharged * 125n) / 100n;
+    const fee = maxFee < most ? maxFee : most;
+    if (h === null || fee > h) h = fee;
+  }
+  return h;
+}
+
+/**
  * The relayer's last `n` successful landings on each of `contracts`, newest first, read from Horizon's
  * /accounts/{relayer}/transactions (descending, `pageSize` records a page, at most `maxPages` pages;
  * it stops as soon as every contract has `n`). A relayer account Horizon does not know has no landings.
@@ -101,6 +118,7 @@ export async function readRecentLandings({
   relayer,
   contracts,
   networkPassphrase,
+  functionName = 'land',
   n = RECENT_LANDINGS,
   fetchImpl = globalThis.fetch,
   pageSize = 100,
@@ -122,7 +140,7 @@ export async function readRecentLandings({
     if (!Array.isArray(records)) throw new Error('Horizon sent no transaction records');
     for (const rec of records) {
       scanned++;
-      const l = landingFromRecord(rec, { relayer, contracts, networkPassphrase });
+      const l = landingFromRecord(rec, { relayer, contracts, networkPassphrase, functionName });
       if (l && byContract[l.contract].length < n) byContract[l.contract].push(l);
     }
     if (records.length < pageSize || contracts.every((c) => byContract[c].length >= n)) break;

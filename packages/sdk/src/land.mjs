@@ -70,6 +70,13 @@ export const LAND_ERRORS = Object.freeze({
   109: 'NothingArrived',
 });
 
+/** What the sign-first contract (contracts/sign-first/src/error.rs) refuses besides; its other numbers mean the same as above. */
+export const OFFER_ERRORS = Object.freeze({
+  112: 'ArrivalBelowMinimum',
+  113: 'MinimumNotAboveFee',
+  114: 'AlreadySetUp',
+});
+
 /**
  * Stellar Asset Contract errors (soroban-env-host 30, builtin_contracts/contract_error.rs).
  * They reach us through the same `Error(Contract, #n)` form, e.g. when the relayer
@@ -112,11 +119,11 @@ export class AuthMismatchError extends Error {
   }
 }
 
-/** The three error tables by code (they do not overlap: SAC 1-15, landing 101-109, Circle 1000+). */
+/** The error tables by code (they do not overlap: SAC 1-15, landing 101-109, sign-first 112-114, Circle 1000+). */
 function describeCode(contractCode) {
   return {
     contractCode,
-    name: LAND_ERRORS[contractCode] ?? null,
+    name: LAND_ERRORS[contractCode] ?? OFFER_ERRORS[contractCode] ?? null,
     sacName: SAC_ERRORS[contractCode] ?? null,
     circleName: CIRCLE_ERRORS[contractCode] ?? null,
     hint: CIRCLE_HINTS[contractCode] ?? null,
@@ -163,7 +170,7 @@ export function contractErrorsFromEvents(events = []) {
 
 // ---------------------------------------------------------------- encoding
 
-function hexBytes(input, what) {
+export function hexBytes(input, what) {
   if (input instanceof Uint8Array) return Uint8Array.from(input);
   if (typeof input !== 'string') throw new TypeError(`${what} must be a hex string or Uint8Array`);
   const h = input.trim().replace(/^0x/i, '');
@@ -852,11 +859,14 @@ export function checkSignedEntries(session, { signedEntries, signedEntryXdr, ver
  * number). `maxLedger` (optional): the transaction is valid only in ledgers before it (ledger bounds), so the
  * network never includes it once the recipient's signature has expired (maxLedger = expiry + 1), and a landing
  * that waited too long is dropped without a fee instead of failing on the ledger with one.
+ * A session that brings its own `operation(signed)` (offer.mjs deliverySession: a call of the sign-first contract) is
+ * built with that; everything around it, here and in the relayer's send queue, is the same.
  */
 function landingTx(session, signed, sequence, maxLedger = null) {
   const { networkPassphrase, contractId, relayer, bindHex, fee, xlm, messageHex, attestationHex } = session;
+  const operation = session.operation ? session.operation(signed) : buildLandOperation({ contractId, relayer, bindHex, fee, xlm, messageHex, attestationHex, auth: signed });
   const b = new TransactionBuilder(new Account(relayer, String(sequence)), { fee: session.inclusionFee, networkPassphrase })
-    .addOperation(buildLandOperation({ contractId, relayer, bindHex, fee, xlm, messageHex, attestationHex, auth: signed }))
+    .addOperation(operation)
     .setTimeout(session.timeoutSec);
   if (maxLedger) b.setLedgerbounds(0, maxLedger);
   return b.build();

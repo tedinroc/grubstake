@@ -130,7 +130,8 @@ export async function publicLatestLedger({ rpcUrl, fetchImpl, timeoutMs, retryMs
   return r.latestLedger;
 }
 
-const invocation = (contractId, fn, args, subs = []) =>
+/** One contract call in an authorization tree, with the calls below it. */
+export const invocation = (contractId, fn, args, subs = []) =>
   new xdr.SorobanAuthorizedInvocation({
     function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
       new xdr.InvokeContractArgs({ contractAddress: new Address(contractId).toScAddress(), functionName: fn, args }),
@@ -150,8 +151,13 @@ export function relayerAuthEntry({ contractId, xlmSac, relayer, recipient, bindH
     nativeToScVal(hexToBytes(messageHex), { type: 'bytes' }),
     nativeToScVal(hexToBytes(attestationHex), { type: 'bytes' }),
   ];
+  return sourceAuthEntry({ contractId, fn: 'land', args, xlmSac, relayer, recipient, xlm });
+}
+
+/** The source account's entry for `fn(args)` on `contractId` (land, or land_presigned: offer.mjs), with the XLM advance below it. */
+export function sourceAuthEntry({ contractId, fn, args, xlmSac, relayer, recipient, xlm }) {
   const subs = BigInt(xlm) > 0n ? [invocation(xlmSac, 'transfer', [new Address(relayer).toScVal(), new Address(recipient).toScVal(), nativeToScVal(BigInt(xlm), { type: 'i128' })])] : [];
-  return new xdr.SorobanAuthorizationEntry({ credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(), rootInvocation: invocation(contractId, 'land', args, subs) });
+  return new xdr.SorobanAuthorizationEntry({ credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(), rootInvocation: invocation(contractId, fn, args, subs) });
 }
 
 function hexToBytes(h) {

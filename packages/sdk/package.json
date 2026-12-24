@@ -43,6 +43,10 @@
       "types": "./types/message.d.ts",
       "default": "./src/message.mjs"
     },
+    "./offer": {
+      "types": "./types/offer.d.ts",
+      "default": "./src/offer.mjs"
+    },
     "./page": {
       "types": "./types/page.d.ts",
       "default": "./src/page.mjs"

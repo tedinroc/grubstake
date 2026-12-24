@@ -27,8 +27,11 @@ export class IrisError extends Error {
   readonly retry: boolean;
 }
 
-/** Asks once. */
-export function lookup(query: BurnQuery): Promise<Attested | { status: 'pending' }>;
+/**
+ * Asks once. `unknown`: Circle knows no such burn (yet). `fits`: which burn of a transaction with several is meant; without it
+ * the first attested one is answered.
+ */
+export function lookup(query: BurnQuery & { fits?: (message: ParsedMessage) => boolean }): Promise<Attested | { status: 'pending'; unknown?: true }>;
 /** Asks until Circle has attested the burn, `timeoutMs` has passed (30 minutes unless given) or `signal` ends the wait. */
 export function waitForAttestation(query: BurnQuery & { intervalMs?: number; timeoutMs?: number; sleep?: (ms: number) => Promise<unknown>; signal?: AbortSignal }): Promise<Attested>;
 

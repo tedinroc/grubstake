@@ -27,6 +27,8 @@ export interface PinnedDeployment {
     /** Bound to a test token and this repository's mock forwarder. Not Circle. */
     readonly rehearsal: PinnedInstance;
   };
+  /** The sign-first contracts (offer.mjs), bound to the token and forwarder of the instance of that name; null while none is deployed. */
+  readonly signFirst?: { readonly circle: string | null; readonly rehearsal: string | null } | null;
 }
 
 /** The testnet deployment of this repository, with the demo's own relayer accounts. */

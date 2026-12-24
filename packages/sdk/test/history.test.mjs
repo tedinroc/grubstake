@@ -8,7 +8,7 @@ import { PINNED } from '../../../apps/web/deployment.mjs';
 import { fakeHorizon, landingRecord } from '../../../apps/relayer/test/fakes.mjs';
 import { nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { buildMessage } from '../src/message.mjs';
-import { HORIZON_BY_NETWORK, highestMaxFee, horizonFor, landingFromRecord, latestLedgerFromHorizon, readRecentLandings, sourceDomainOf } from '../src/history.mjs';
+import { HORIZON_BY_NETWORK, highestMaxFee, highestPaidFee, horizonFor, landingFromRecord, latestLedgerFromHorizon, readRecentLandings, sourceDomainOf } from '../src/history.mjs';
 
 const REAL = JSON.parse(readFileSync(new URL('./fixtures/horizon-relayer-transactions.json', import.meta.url), 'utf8'));
 const RELAYER = PINNED.relayer; // the real relayer: the fixture is its account's history
@@ -69,6 +69,8 @@ test('readRecentLandings: the real page, sorted per contract, newest first; high
   assert.deepEqual([r.scanned, r.pages], [8, 1]);
   assert.equal(highestMaxFee(r.byContract[REHEARSAL]), 136_039n);
   assert.equal(highestMaxFee([]), null);
+  // what a relayer was ready to pay: a fee it only declared counts up to 1.25 x the charged one
+  assert.deepEqual([highestPaidFee([]), highestPaidFee([{ maxFee: 100n, feeCharged: 86n }]), highestPaidFee([{ maxFee: 100n, feeCharged: 86n }, { maxFee: 450_000_000n, feeCharged: 80n }]), highestPaidFee([{ maxFee: 1_000n, feeCharged: 200n }]), highestPaidFee([{ maxFee: 1_000n, feeCharged: null }])], [null, 100n, 100n, 250n, null]);
   assert.equal(calls[0][0], `https://horizon-testnet.stellar.org/accounts/${RELAYER}/transactions?order=desc&limit=100`);
   assert.ok(calls[0][1].signal instanceof AbortSignal); // a read that hangs is given up
 });

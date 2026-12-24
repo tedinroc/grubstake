@@ -10,7 +10,8 @@ const TX = '0x' + 'ab'.repeat(32);
 const reply = (status, body) => async () => ({ status, ok: status < 400, json: async () => body });
 
 test('pending while Iris has no message, or the attestation is not ready', async () => {
-  assert.deepEqual(await lookup({ sourceDomain: 6, txHash: TX, fetchImpl: reply(404, {}) }), { status: 'pending' });
+  assert.deepEqual(await lookup({ sourceDomain: 6, txHash: TX, fetchImpl: reply(404, {}) }), { status: 'pending', unknown: true });
+  assert.deepEqual(await lookup({ sourceDomain: 6, txHash: TX, fetchImpl: reply(200, { messages: [] }) }), { status: 'pending', unknown: true });
   const notYet = { messages: [{ status: 'pending_confirmations', attestation: 'PENDING', message: '0x' }] };
   assert.deepEqual(await lookup({ sourceDomain: 6, txHash: TX, fetchImpl: reply(200, notYet) }), { status: 'pending' });
 });
@@ -21,6 +22,20 @@ test('complete message is parsed with the same rules as the contract', async () 
   assert.equal(r.status, 'complete');
   assert.equal(r.parsed.recipient, 'GCQ3EFKKMOVPXPXIOSJY6FGSZEFFRDRSMGXEKWLF2Y7FO6X72XW2LXJD');
   assert.equal(r.parsed.nonce, '2e1172228f2e3e4d82033bf8a55dd927cc0fa17750900b2ae1df660a8060328c');
+});
+
+test('a transaction with several burns: the first attested one, or with `fits` the one that fits; one that does not only when all are attested', async () => {
+  const at = (n) => ({ status: 'complete', attestation: `0x${String(n).repeat(130)}`, message: real });
+  const open = { status: 'pending_confirmations', attestation: 'PENDING', message: '0x' };
+  const ask = (messages, fits) => lookup({ sourceDomain: 0, txHash: TX, fits, fetchImpl: reply(200, { messages }) });
+  assert.equal((await ask([open, at(1), at(2)])).attestation[2], '1');
+  let n = 0;
+  assert.equal((await ask([at(1), at(2)], () => ++n === 2)).attestation[2], '2');
+  assert.deepEqual(await ask([at(1), open], () => false), { status: 'pending' });
+  assert.equal((await ask([at(1), at(2)], () => false)).attestation[2], '1');
+  // a message in another format fits nothing, and says so only when it is all there is
+  assert.equal((await ask([{ ...at(1), message: '0x12' }, at(2)], () => true)).attestation[2], '2');
+  await assert.rejects(ask([{ ...at(1), message: '0x12' }], () => true), /BadMessage/);
 });
 
 test('the request goes to the sandbox with the source domain and tx hash', async () => {

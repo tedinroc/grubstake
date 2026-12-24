@@ -320,6 +320,30 @@ async function measureSigned({ m, expect, signedEntry, recipient, pinned, rpc })
 }
 
 /**
+ * The pinned network's latest ledger as this tab reads it, for checking a signature window against the network itself
+ * and never against the relayer's latestLedger: the public RPC's (`rpc`: { rpcUrl, fetchImpl, timeoutMs }), else public
+ * Horizon's. Returns { latest, latestFrom ('public-rpc' | 'horizon'), rpcDown (why the RPC was not used, or null) };
+ * throws WalletRefusal LedgerUnknown when neither can be read.
+ */
+export async function networkLedger({ pinned, fetchImpl = globalThis.fetch, rpc = { rpcUrl: rpcFor(pinned.network), fetchImpl } }) {
+  let rpcDown;
+  try {
+    return { latest: await publicLatestLedger(rpc), latestFrom: 'public-rpc', rpcDown: null };
+  } catch (e) {
+    if (!(e instanceof RpcUnreachable)) throw e;
+    rpcDown = e;
+  }
+  try {
+    return { latest: await latestLedgerFromHorizon({ horizonUrl: horizonFor(pinned.network), fetchImpl }), latestFrom: 'horizon', rpcDown };
+  } catch (e) {
+    throw new WalletRefusal(
+      'LedgerUnknown',
+      `neither the public RPC (${reason(rpcDown)}) nor public Horizon (${reason(e)}) could be read in this tab, so the signature window cannot be checked against the network; nothing was signed`,
+    );
+  }
+}
+
+/**
  * The tab's signature for the relayer's prepare answer, released only after the tab has measured what
  * the signed landing costs.
  *
@@ -355,27 +379,9 @@ async function measureSigned({ m, expect, signedEntry, recipient, pinned, rpc })
 export async function signForLanding({ m, prep, config, kp, pinned, fetchImpl = globalThis.fetch, rpcFetch = fetchImpl, rpcUrl = rpcFor(pinned.network), rpcTimeoutMs, earlierResourceFee = null, limits }) {
   assertConfigPinned(config, pinned);
   const rpc = { rpcUrl, fetchImpl: rpcFetch, timeoutMs: rpcTimeoutMs };
-  let rpcDown = null;
-  let latest = null;
-  let latestFrom = 'public-rpc';
-  try {
-    latest = await publicLatestLedger(rpc);
-  } catch (e) {
-    if (!(e instanceof RpcUnreachable)) throw e;
-    rpcDown = e;
-  }
-  if (latest === null) {
-    // the signature window is checked against the network itself, never against the relayer's latestLedger
-    try {
-      latest = await latestLedgerFromHorizon({ horizonUrl: horizonFor(pinned.network), fetchImpl });
-      latestFrom = 'horizon';
-    } catch (e) {
-      throw new WalletRefusal(
-        'LedgerUnknown',
-        `neither the public RPC (${reason(rpcDown)}) nor public Horizon (${reason(e)}) could be read in this tab, so the signature window cannot be checked against the network; nothing was signed`,
-      );
-    }
-  }
+  const read = await networkLedger({ pinned, fetchImpl, rpc });
+  const { latest, latestFrom } = read;
+  let { rpcDown } = read;
   const expect = walletExpect({
     parsed: m.parsed,
     prep,
