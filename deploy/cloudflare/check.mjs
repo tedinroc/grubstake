@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// Checks a deployed Grubstake demo from the outside, as any visitor reaches it. Sends nothing on chain.
+// Checks a deployed Grubstake demo from the outside, as any visitor reaches it. Nothing it does reaches a chain, except
+// with --sign-first.
+//
+// Deposits signed in advance (/api/offer/...) are always checked (check-offers.mjs): on, the quotes and their amounts and
+// that wrong offers are refused; off (SIGN_FIRST=0, or no contract pinned), that there is no such endpoint.
 //
 //   node deploy/cloudflare/check.mjs https://grubstake-demo.pages.dev
 //   ... --ops <file>    also the operator checks; <file> holds one line "authorization: Bearer <token>"; they
@@ -7,6 +11,10 @@
 //                       failing, with a note line of what it last did
 //   ... --practice      also that the demo's own Base Sepolia wallet can send a visitor test USDC now (/api/config:
 //                       practice.available). It only reads: no burn is asked for
+//   ... --sign-first [circle|rehearsal]   also one whole deposit signed in advance, as the page makes it, until it has
+//                       arrived: circle (the default) burns 1 test USDC of the demo's Base Sepolia wallet, counts as one
+//                       of this address's 2 practice transfers an hour and takes a few minutes; rehearsal uses the test
+//                       token. Both use testnet XLM of the relayer accounts
 //   ... --limits        (with --ops) shows that the relayer's per-visitor limits count the address Cloudflare saw:
 //                       this machine's address runs out of API request tokens (and is blocked for about 30 s)
 //                       while an address forged in X-Forwarded-For changes nothing, and another address is
@@ -19,6 +27,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadSdk, signFirstChecks } from './check-offers.mjs';
 
 /** Removes every element whose opening tag matches `marker` (non-global), with its content. */
 function dropMarked(html, marker) {
@@ -42,15 +51,6 @@ function dropMarked(html, marker) {
   }
 }
 
-/**
- * The publish-time links of the served page (`html`), checked from the outside; `base` is the address this check
- * runs against. Returns [{ ok, what, detail } | { note, what }], in order:
- * - the page's own address (stage.mjs --live): og:url is an https site root, og:image is og.png at it, and, when
- *   `base` is https, og:url is `base` itself;
- * - the repository links (stage.mjs --repo): set (no placeholder, no pending text, no hidden linked variant), or,
- *   as a note, consistently pending: every repository placeholder sits in a hidden linked variant and the no-link
- *   wording is shown. Anything in between fails.
- */
 /** The rehearsal keeper's status (/healthz keeper) in one line: the newest landing's age, its last look and landing. */
 export function keeperNote(k, now = Date.now()) {
   const ago = (iso) => {
@@ -64,6 +64,45 @@ export function keeperNote(k, now = Date.now()) {
   return `newest rehearsal landing ${k.newestLandingAt ? ago(k.newestLandingAt) : 'unknown'}; ${look}; its own last landing: ${own}; next look ${k.nextCheckAt ?? '-'}; ${k.consecutiveFailures} failure(s) in a row${k.backoffUntil ? `, waiting until ${k.backoffUntil}` : ''}`;
 }
 
+const DROPPED = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET']);
+/**
+ * One request to the site at `base`: (path, init) => Response, with the whole body read. A connection dropped before or
+ * within an answer (a kept one the server had just closed, an unsteady line) is asked once more, with a note; a second time
+ * it throws. Everything this check sends may be repeated: it reads, asks for a quote, or hands over an offer, and the same
+ * offer is one deposit.
+ */
+export function asker(base, { note = () => {}, fetchImpl = globalThis.fetch } = {}) {
+  return async (path, init = {}) => {
+    const ask = async () => {
+      const r = await fetchImpl(base + path, { redirect: 'manual', signal: AbortSignal.timeout(60_000), ...init });
+      const body = await r.arrayBuffer(); // here, so that a body cut off is asked for again like an answer that never came
+      return new Response(init.method === 'HEAD' || [204, 205, 304].includes(r.status) ? null : body, { status: r.status, statusText: r.statusText, headers: r.headers });
+    };
+    try {
+      return await ask();
+    } catch (e) {
+      if (!DROPPED.has(e?.cause?.code)) throw e;
+      note(`the connection was dropped (${e.cause.code}) at ${init.method ?? 'GET'} ${path}; asked once more`);
+      return ask();
+    }
+  };
+}
+
+/** What /healthz says about deposits signed in advance (offers), in one line. A restart loses the ones still waiting. */
+export function offersNote(o) {
+  const last = o.lastReason ? `, the last because of ${o.lastReason}` : '';
+  return `${o.waiting} being worked on${o.waiting ? ' (a restart drops these until their page asks again)' : ''}; since the relayer started, a day back at most: ${o.arrived} arrived, ${o.failed} failed${last}`;
+}
+
+/**
+ * The publish-time links of the served page (`html`), checked from the outside; `base` is the address this check
+ * runs against. Returns [{ ok, what, detail } | { note, what }], in order:
+ * - the page's own address (stage.mjs --live): og:url is an https site root, og:image is og.png at it, and, when
+ *   `base` is https, og:url is `base` itself;
+ * - the repository links (stage.mjs --repo): set (no placeholder, no pending text, no hidden linked variant), or,
+ *   as a note, consistently pending: every repository placeholder sits in a hidden linked variant and the no-link
+ *   wording is shown. Anything in between fails.
+ */
 export function publishChecks(html, base) {
   const out = [];
   const meta = (p) => new RegExp(`<meta property="${p}" content="([^"]*)">`).exec(html)?.[1] ?? null;
@@ -97,8 +136,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const i = args.indexOf(name);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  if (!base) {
-    console.error('usage: node deploy/cloudflare/check.mjs <https://host> [--ops <header-file>] [--practice] [--limits] [--pin <deployment.mjs>]');
+  // an option this check does not know (--sign-first=rehearsal), or a file that is not named, would silently check less
+  const unknown = args.filter((a) => a.startsWith('--') && !['--ops', '--practice', '--sign-first', '--limits', '--pin'].includes(a));
+  const unnamed = ['--ops', '--pin'].filter((o) => args.includes(o) && /^(?:--|https?:)|^$/.test(opt(o) ?? ''));
+  if (unknown.length || unnamed.length) console.error([...unknown.map((a) => `unknown option ${a}`), ...unnamed.map((o) => `${o} needs a file`)].join('\n'));
+  if (!base || unknown.length || unnamed.length) {
+    console.error('usage: node deploy/cloudflare/check.mjs <https://host> [--ops <header-file>] [--practice] [--sign-first [circle|rehearsal]] [--limits] [--pin <deployment.mjs>]');
+    process.exit(2);
+  }
+  const which = args.includes('--sign-first') ? (/^(?:--|https?:)|^$/.test(opt('--sign-first') ?? '') ? 'circle' : opt('--sign-first')) : null;
+  if (![null, 'circle', 'rehearsal'].includes(which)) {
+    console.error('--sign-first takes circle (a real burn of 1 test USDC) or rehearsal (the test token)');
     process.exit(2);
   }
   const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -111,13 +159,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `  (${detail})` : ''}`);
   };
-  const get = (path, init = {}) => fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(60_000), ...init });
+  // the site cannot be reached (any more), or answered something no check above expects: a failure in one line
+  process.on('uncaughtException', (e) => {
+    check(false, 'the check could not go on: what follows was not checked', `${e?.message ?? e}${e?.cause?.code ? `, ${e.cause.code}` : ''}`);
+    console.log(`${failed} check(s) failed`);
+    process.exit(1);
+  });
+  const note = (what) => console.log(`note ${what}`);
+  const get = asker(base, { note });
+  const wallet = await loadSdk(repo); // before the first request: loading it takes seconds, and a server closes an idle connection after a few
 
   // 1. The page, with the relayer's own security headers, through every hop
   const home = await get('/');
   const csp = home.headers.get('content-security-policy') ?? '';
   check(home.status === 200 && /text\/html/.test(home.headers.get('content-type') ?? ''), 'GET / serves the page', `${home.status}`);
   check(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp), 'the page carries the relayer CSP', csp.slice(0, 60));
+  // what the page reads itself before anything is signed: the relayer, public Horizon and the public testnet RPC
+  check(["'self'", 'https://horizon-testnet.stellar.org', 'https://soroban-testnet.stellar.org'].every((s) => /connect-src ([^;]*)/.exec(csp)?.[1].split(' ').includes(s)), "the CSP lets the page read the network itself (connect-src)");
   check((home.headers.get('cache-control') ?? '') === 'no-cache' && !!home.headers.get('etag'), 'the page is revalidated (no-cache + ETag)');
   check(/max-age=\d+/.test(home.headers.get('strict-transport-security') ?? ''), 'HSTS is set');
   check(home.headers.get('x-content-type-options') === 'nosniff', 'nosniff is set');
@@ -143,7 +201,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const healthBody = await health.json().catch(() => ({}));
   check(health.status === 200 && healthBody.ok === true && healthBody.draining === false, 'GET /healthz: ready, not draining', `${health.status}`);
   // the operator's parts (the rehearsal keeper's status) are only in the Durable Object's own /healthz (--ops)
-  check(!('keeper' in healthBody), "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)", Object.keys(healthBody).sort().join(', '));
+  check(!('keeper' in healthBody) && !('offers' in healthBody), "GET /healthz shows a visitor no operator detail (the rehearsal keeper's status is the operator's)", Object.keys(healthBody).sort().join(', '));
   const cfg = await (await get('/api/config')).json();
   const { PINNED } = await import(pathToFileURL(pinFile).href);
   check(cfg.network === 'testnet' && cfg.relayer === PINNED.relayer, '/api/config: testnet, the pinned relayer');
@@ -166,9 +224,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   check(pin === readFileSync(pinFile, 'utf8'), `/deployment.mjs is ${opt('--pin') ? 'the --pin file' : "this repository's apps/web/deployment.mjs"}`);
 
   // the container runs the image of this version: one kept from before a deploy still serves the old page
-  for (const f of ['app.js', 'style.css']) {
-    const served = await (await get(`/${f}`)).text();
-    check(served === readFileSync(join(repo, 'apps/web', f), 'utf8'), `/${f} is this repository's apps/web/${f}`);
+  // (sign-first.mjs, offer-state.mjs and /sdk/offer.mjs load when the tab for deposits signed in advance is opened)
+  const rewritten = (s) => s.replaceAll("from '@stellar/stellar-sdk'", "from './stellar-sdk.mjs'"); // as apps/relayer/static.mjs serves the SDK's modules
+  for (const [path, file, as = (s) => s] of [['/app.js', 'apps/web/app.js'], ['/style.css', 'apps/web/style.css'], ['/sign-first.mjs', 'apps/web/sign-first.mjs'], ['/offer-state.mjs', 'apps/web/offer-state.mjs'], ['/sdk/offer.mjs', 'packages/sdk/src/offer.mjs', rewritten]]) {
+    const r = await get(path);
+    const served = await r.text();
+    const cache = r.headers.get('cache-control') ?? '';
+    check(served === as(readFileSync(join(repo, file), 'utf8')) && cache === 'no-cache', `${path} is this repository's ${file}, revalidated on each visit`, cache === 'no-cache' ? '' : `cache-control: ${cache || 'none'}`);
   }
 
   // 3. Static files and their caching
@@ -189,7 +251,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const [opsShape, unknownShape] = [await shape(await get('/__ops/status')), await shape(await get('/no-such-file'))];
   check(opsShape === unknownShape, 'an operator path without the token looks like any unknown path');
 
-  // 5. Operator view
+  // 5. Deposits signed in advance
+  await signFirstChecks({ get, config: cfg, pinned: PINNED, sdk: wallet, check, note, deposit: which });
+
+  // 6. Operator view
   if (opsHeader) {
     const st = await get('/__ops/status', { headers: opsHeaders });
     const s = st.ok ? await st.json() : {};
@@ -203,9 +268,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       check(k.consecutiveFailures === 0, 'operator: the rehearsal keeper has no failed landing in a row', k.consecutiveFailures ? `${k.consecutiveFailures} failed; last: ${k.lastResult?.code ? `${k.lastResult.code}: ` : ''}${k.lastResult?.error ?? '?'}${k.backoffUntil ? `; next try after ${k.backoffUntil}` : ''}` : '');
       console.log(`note keeper: ${keeperNote(k)}`);
     }
+    const o = s.health?.offers ?? null;
+    check(!!o === !!cfg.signFirst, 'operator: the container says the same about deposits signed in advance', o ? 'on' : 'off');
+    if (o) console.log(`note deposits signed in advance: ${offersNote(o)}`);
   }
 
-  // 6. Per-visitor limits count the address Cloudflare saw
+  // 7. Per-visitor limits count the address Cloudflare saw
   if (args.includes('--limits')) {
     if (!opsHeader) {
       check(false, '--limits needs --ops');

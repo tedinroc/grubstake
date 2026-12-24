@@ -61,6 +61,21 @@ export function starting(request, retryAfterSec) {
 }
 
 /**
+ * What a visitor gets when the connection to the container breaks while it has the request (502). It may have reached the
+ * relayer, so this never says `sent: false`. A landing that was being submitted has to be looked up first; an offer (a
+ * deposit signed in advance, /api/offer/...) can be sent again as it is: its signature works once, and the relayer looks
+ * for what it did before it does anything. A quote for one is only a reading.
+ */
+export function unavailable(pathname) {
+  const next = pathname === '/api/offer/quote'
+    ? 'nothing was signed or sent: ask for the quote again'
+    : pathname.startsWith('/api/offer/')
+      ? 'ask again with the same offer: it is delivered once at most'
+      : 'if this was a submission, look the landing up before trying again';
+  return json(502, { error: `the relayer stopped answering this request (it may be restarting); ${next}`, code: 'RelayerUnavailable' });
+}
+
+/**
  * Minutes without a landing on the rehearsal contract after which the relayer lands one test-token rehearsal of its
  * own (apps/relayer/keeper.mjs), so its rehearsal quotes and the page's suggested amount follow current testnet costs.
  */
@@ -68,9 +83,12 @@ export const KEEPER_IDLE_MIN = 150;
 
 /**
  * The container's environment: the two relayer keys (Worker secrets), the practice wallet's key when that secret is set
- * (without it the relayer runs the same and offers no practice transfers), and fixed settings, nothing else.
+ * (without it the relayer runs the same and offers no practice transfers), SIGN_FIRST when the Worker has it (0 switches
+ * deposits signed in advance off; anything else, or nothing, leaves them on where the deployment pins their contract), and
+ * fixed settings, nothing else. SIGN_FIRST is set like a secret, so switching takes a restart and no new image or deploy.
  */
 export function containerEnv(env) {
+  const signFirst = String(env.SIGN_FIRST ?? '').trim(); // a number when it was set as a JSON variable: 0 is off too
   for (const k of ['RELAYER_SECRET', 'REHEARSAL_RELAYER_SECRET']) {
     if (typeof env[k] !== 'string' || env[k].length === 0) throw Object.assign(new Error(`the Worker secret ${k} is not set`), { retryAfterSec: 60 });
   }
@@ -78,12 +96,41 @@ export function containerEnv(env) {
     RELAYER_SECRET: env.RELAYER_SECRET,
     REHEARSAL_RELAYER_SECRET: env.REHEARSAL_RELAYER_SECRET,
     ...(typeof env.PRACTICE_EVM_SECRET === 'string' && env.PRACTICE_EVM_SECRET.length > 0 ? { PRACTICE_EVM_SECRET: env.PRACTICE_EVM_SECRET } : {}),
+    ...(signFirst ? { SIGN_FIRST: signFirst } : {}),
     HOST: '0.0.0.0', // the Durable Object reaches the container over its network interface; nothing else can
     PORT: String(PORT),
     TRUST_PROXY: '1',
     NODE_ENV: 'production',
     KEEPER_IDLE_MIN: String(KEEPER_IDLE_MIN), // the rehearsal keeper; set here, never in the image
   };
+}
+
+/**
+ * What /__ops/status shows of the relayer's /api/config: `status`, the relayer accounts, the price source, and `signFirst`:
+ * null when deposits signed in advance are off, else { circle, rehearsal } each { available, oneClick }.
+ */
+export function configView(status, body) {
+  const each = (o, f) => (o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)])) : null);
+  const s = body?.signFirst;
+  return {
+    status,
+    relayer: body?.relayer ?? null,
+    instances: each(body?.instances, (v) => v.relayer),
+    price: body?.price?.source ?? null,
+    signFirst: s ? each({ circle: s.circle, rehearsal: s.rehearsal }, (v) => ({ available: v?.available ?? false, oneClick: v?.oneClick ?? false })) : null,
+  };
+}
+
+/** What the cron's look at /api/config is worth a line in the log for (the operator's), in words. */
+export function configWarnings(body) {
+  const out = [];
+  if (body?.price?.source === 'fallback') out.push('the fee uses the fixed fallback XLM price (the mainnet order book could not be read)');
+  if (body?.practice?.available === false) out.push(`no one-click Circle transfers now (${body.practice.reason}; empty: the practice wallet needs test USDC or ETH)`);
+  for (const name of ['circle', 'rehearsal']) {
+    const s = body?.signFirst?.[name];
+    if (s?.contract && s.available === false) out.push(`no deposits signed in advance on the ${name} instance now (its relayer account is low on XLM, or the relayer is stopping)`);
+  }
+  return out;
 }
 
 /** The key the edge limit counts: an IPv4 address, or an IPv6 /64 (as the relayer counts visitors). */

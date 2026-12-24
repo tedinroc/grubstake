@@ -77,10 +77,11 @@ test('the Worker has no public address, runs one container next to testnet, keep
   assert.equal(w.containers.length, 1);
   assert.deepEqual([w.containers[0].max_instances, w.containers[0].image, w.containers[0].image_build_context], [1, '../Dockerfile', '../../..']);
   assert.deepEqual(w.triggers.crons, ['*/5 * * * *']);
-  // the edge limit only stops floods: about 37 page loads (about 32 requests each, page files and API) a minute
+  // the edge limit only stops floods: about 34 page loads a minute (about 32 requests each, page files and API; 35 with
+  // the tab for deposits signed in advance)
   const [edge] = w.ratelimits;
   assert.deepEqual([edge.name, edge.simple.period], ['EDGE_LIMIT', 60]);
-  assert.ok(edge.simple.limit >= 37 * 32, `EDGE_LIMIT ${edge.simple.limit} a minute`);
+  assert.ok(edge.simple.limit >= 34 * 35, `EDGE_LIMIT ${edge.simple.limit} a minute`);
   const p = jsonc(readFileSync(join(DEPLOY, 'pages/wrangler.jsonc'), 'utf8'));
   assert.deepEqual(p.services, [{ binding: 'RELAYER', service: w.name }]);
   // the container's environment: exactly the two keys and the fixed settings (never OPS_TOKEN), the rehearsal
@@ -150,6 +151,9 @@ test('the image: its build context lets in every module the relayer imports and 
   visit(join(ROOT, 'apps/relayer/server.mjs'));
   const served = [...readdirSync(join(ROOT, 'apps/web')).map((f) => `apps/web/${f}`), ...readdirSync(join(ROOT, 'packages/sdk/src')).map((f) => `packages/sdk/src/${f}`), 'deployments/testnet.json', 'package.json', 'package-lock.json'];
   assert.ok(closure.has('scripts/topup.mjs') && closure.has('apps/relayer/door.mjs'), [...closure].join(', '));
+  // deposits signed in advance: the relayer's part, the page's and the SDK's
+  assert.ok(closure.has('apps/relayer/offers.mjs') && closure.has('packages/sdk/src/offer.mjs'));
+  for (const f of ['apps/web/sign-first.mjs', 'apps/web/offer-state.mjs', 'packages/sdk/src/offer.mjs']) assert.ok(served.includes(f), f);
   for (const f of [...closure, ...served]) {
     assert.ok(allowed(f), `${f} reaches the build context`);
     assert.ok(copies.some((c) => c === f || (c.endsWith('/') && f.startsWith(c))), `${f} is copied into the image`);
@@ -164,6 +168,7 @@ test('the image: its build context lets in every module the relayer imports and 
   assert.doesNotMatch(docker, /^ENV .*TRUST_PROXY/m, 'TRUST_PROXY is left to whoever starts the container');
   // nor does it start the rehearsal keeper by itself: only the Worker's containerEnv sets KEEPER_IDLE_MIN
   assert.doesNotMatch(docker, /KEEPER_/, 'KEEPER_IDLE_MIN is left to whoever starts the container');
+  assert.doesNotMatch(docker, /SIGN_FIRST/, 'SIGN_FIRST is left to whoever starts the container');
 });
 
 test('the stdin build (wrangler: docker build -f - <context>): the only .dockerignore is at the context root, where Docker reads it for a Dockerfile on stdin; the docs show that build', () => {
@@ -211,6 +216,7 @@ test('stage.mjs: the copy holds exactly the image\'s files, the hosting files an
   const got = hashes(out);
   assert.deepEqual(Object.keys(got).sort(), r.files);
   assert.equal(readFileSync(join(out, '.dockerignore'), 'utf8'), readFileSync(join(ROOT, '.dockerignore'), 'utf8'));
+  for (const f of ['apps/relayer/offers.mjs', 'apps/web/sign-first.mjs', 'apps/web/offer-state.mjs', 'packages/sdk/src/offer.mjs', 'deploy/cloudflare/check-offers.mjs']) assert.ok(r.files.includes(f), `${f} is staged`);
   for (const f of r.files) {
     if (f === '.dockerignore' || f === MARKER) continue;
     assert.ok(allowed(f) || f.startsWith('deploy/cloudflare/'), `${f} is the image's or a hosting file`);
@@ -263,7 +269,7 @@ test('stage.mjs: stray keys, env files and other files next to the image\'s file
     mkdirSync(dirname(join(src, f)), { recursive: true });
     writeFileSync(join(src, f), text);
   };
-  for (const f of ['.dockerignore', 'package.json', 'package-lock.json', 'apps/web/index.html', 'apps/web/app.js', 'apps/relayer/server.mjs', 'packages/sdk/src/page.mjs', 'scripts/topup.mjs', 'scripts/demo.mjs', 'scripts/pin-deployment.mjs', 'deployments/testnet.json', 'deploy/cloudflare/Dockerfile', 'deploy/cloudflare/README.md', 'deploy/cloudflare/check.mjs', 'deploy/cloudflare/local-edge.mjs', 'deploy/cloudflare/worker/wrangler.jsonc', 'deploy/cloudflare/pages/wrangler.jsonc']) {
+  for (const f of ['.dockerignore', 'package.json', 'package-lock.json', 'apps/web/index.html', 'apps/web/app.js', 'apps/relayer/server.mjs', 'packages/sdk/src/page.mjs', 'scripts/topup.mjs', 'scripts/demo.mjs', 'scripts/pin-deployment.mjs', 'deployments/testnet.json', 'deploy/cloudflare/Dockerfile', 'deploy/cloudflare/README.md', 'deploy/cloudflare/check.mjs', 'deploy/cloudflare/check-offers.mjs', 'deploy/cloudflare/local-edge.mjs', 'deploy/cloudflare/worker/wrangler.jsonc', 'deploy/cloudflare/pages/wrangler.jsonc']) {
     put(f, readFileSync(join(ROOT, f)));
   }
   const decoys = ['apps/relayer/stray.secret', 'apps/relayer/test/x.secret', 'apps/relayer/test/fakes.mjs', 'apps/relayer/e2e-rehearsal.mjs', 'apps/web/stray.secret', 'apps/web/.env.local', 'apps/web/sub/x.js', 'apps/web/notes.md', 'apps/web/dir.js/payload.txt', 'apps/relayer/x.mjs/inner.txt', 'packages/sdk/src/y.mjs/z.mjs', 'packages/sdk/src/.env', '.testnet/gw-relayer.secret', '.env', 'HANDOFF.md', 'scripts/burn.sh', 'deploy/cloudflare/worker/.dev.vars.secret', 'deploy/cloudflare/worker/.dev.vars', 'deploy/cloudflare/worker/.env', 'deploy/cloudflare/worker/.wrangler/state.json', 'deploy/cloudflare/worker/node_modules/x/index.js'];

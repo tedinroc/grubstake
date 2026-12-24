@@ -30,7 +30,7 @@ export const MARKER = '.grubstake-stage';
 /** Never walked (never staged: none of it is let in): keys, dependencies, build output, notes, the stage itself. */
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'target', '.testnet', '.claude', '.stage', '.wrangler']);
 /** The hosting files copied as they are (the Worker, the Pages project, the Dockerfile, the checks). */
-const HOSTING = ['Dockerfile', 'README.md', 'check.mjs', 'local-edge.mjs', 'worker', 'pages'];
+const HOSTING = ['Dockerfile', 'README.md', 'check.mjs', 'check-offers.mjs', 'local-edge.mjs', 'worker', 'pages'];
 /** Never staged, wherever they are. */
 const NEVER = /(?:^|\/)(?:[^/]*\.secret|\.env[^/]*|\.dev\.vars[^/]*|\.DS_Store|\.wrangler|node_modules)(?:\/|$)/;
 

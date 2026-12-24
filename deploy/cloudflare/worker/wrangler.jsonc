@@ -8,6 +8,8 @@
 // PRACTICE_EVM_SECRET (the testnet key of the demo's Base Sepolia wallet; without it the page has no one-click
 // transfer), each with
 //   npx wrangler@4 secret put <NAME> < <file>
+// SIGN_FIRST is a switch and no secret, set the same way so that it takes no deploy: 0 switches deposits signed in
+// advance off; deleted (npx wrangler@4 secret delete SIGN_FIRST) or 1, they are on where the deployment pins them.
 // They reach the container only when it starts (see src/index.js); restart it after changing one.
 {
   "name": "grubstake-relayer",
@@ -43,7 +45,7 @@
     "GrubstakeRelayer": { "type": "durable-object", "storage": "sqlite" }
   },
   // A coarse per-visitor ceiling in front of the relayer's own limits (src/index.js): page files and API together,
-  // about 37 page loads a minute. namespace_id only has to be unique on the account.
+  // about 34 page loads a minute (32 requests each, 35 with the tab for deposits signed in advance). namespace_id only has to be unique on the account.
   "ratelimits": [
     { "name": "EDGE_LIMIT", "namespace_id": "1219", "simple": { "limit": 1200, "period": 60 } }
   ]

@@ -17,6 +17,7 @@ import http from 'node:http';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { configView, unavailable } from './worker/src/edge.js';
 
 const { values } = parseArgs({ options: { to: { type: 'string' }, port: { type: 'string', default: '8852' }, ops: { type: 'string' } } });
 if (!values.to || !values.ops) {
@@ -66,11 +67,10 @@ async function ops(req, res, path) {
     // rehearsal keeper's status), which a visitor's /healthz never carries
     const health = await ask('/healthz');
     const cfg = await ask('/api/config', { 'x-forwarded-for': '127.0.0.1' });
-    const b = cfg.body ?? {};
     return json(res, 200, {
       running: health.status !== 0,
       health: { status: health.status, ...(health.body ?? {}) },
-      config: { status: cfg.status, relayer: b.relayer ?? null, instances: b.instances ? Object.fromEntries(Object.entries(b.instances).map(([k, v]) => [k, v.relayer])) : null, price: b.price?.source ?? null },
+      config: configView(cfg.status, cfg.body),
       containerColo: 'local',
     });
   }
@@ -98,8 +98,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(r.statusCode, out);
     r.pipe(res);
   });
-  up.on('error', () => {
-    if (!res.headersSent) json(res, 502, { error: 'the relayer stopped answering this request', code: 'RelayerUnavailable' });
+  up.on('error', async () => {
+    if (!res.headersSent) json(res, 502, await unavailable(path).json()); // the Worker's own words
     else res.destroy();
   });
   req.pipe(up);

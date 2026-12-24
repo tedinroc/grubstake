@@ -32,6 +32,21 @@ visitor ──https──> Pages project (functions/[[path]].js)
   `/api/config` says `practice: null` and the page shows only the steps for a visitor's own burn.
   With it the container also calls three public Base Sepolia RPC nodes and Circle's sandbox
   attestation API.
+- Deposits signed in advance (`/api/offer/...`, the page's "Sign first" tab;
+  [docs/hosting.md](../../docs/hosting.md#signing-first)) are on when the deployment pins their
+  contracts. They take the same way as every other request: nothing in front of the relayer looks at
+  the path, the method or the body, so its own limits hold (a body of 16 KB, 30 quotes and 20 signed
+  offers an hour per visitor, status requests from the visitor's API allowance). For a visitor's own
+  burn the container asks Circle's sandbox attestation API, with or without the practice wallet.
+  To switch them off without a deploy, set `SIGN_FIRST` to 0 on the Worker and restart:
+
+  ```sh
+  echo 0 | npx wrangler@4 secret put SIGN_FIRST      # on again: npx wrangler@4 secret delete SIGN_FIRST
+  ```
+
+  It is no secret, only set like one: `containerEnv` passes it to the container, and
+  `/__ops/status` then shows `config.signFirst` as null. Do it while nothing waits
+  (`health.offers.waiting` is 0).
 - The container has no inbound network path except through its Durable Object, and the Worker
   has no route, `workers.dev` address or preview URL, so the only way in is the Pages project.
   That is why the relayer can trust exactly one `X-Forwarded-For` entry. The Worker sets
@@ -68,13 +83,14 @@ visitor ──https──> Pages project (functions/[[path]].js)
 - On SIGTERM (`/__ops/restart`, or Cloudflare stopping the container) the relayer drains: it
   refuses new prepares, submissions, re-quotes and practice transfers with 503 `Busy`/`restarting`
   (nothing signed or sent), lets landings it already took and a practice burn being sent finish for
-  at most 90 s, then exits. A landing still
-  waiting after that, or one cut off by a crash, loses its answer (its transaction may or may not
-  have been sent). On a plain Docker host use `docker stop -t 100`: Docker kills after 10 s by
-  default.
+  at most 90 s, then exits. A deposit signed in advance that is being delivered finishes too; one
+  that still waits for Circle goes on when its page asks the new container with the same offer. A
+  landing still waiting after the 90 s, or one cut off by a crash, loses its answer (its transaction
+  may or may not have been sent). On a plain Docker host use `docker stop -t 100`: Docker kills
+  after 10 s by default.
 - The Worker's edge limit (`EDGE_LIMIT`: 1,200 requests a minute per IPv4 address or IPv6 /64,
   page files and API together) sits above the relayer's own limits, so it only stops floods: a
-  page load is about 32 requests.
+  page load is about 32 requests, and 3 more when the "Sign first" tab is opened.
 
 ## Run your own copy
 
@@ -104,7 +120,8 @@ npx wrangler@4 secret put PRACTICE_EVM_SECRET < <practice wallet key file>   # o
 cd ../pages
 npx wrangler@3 pages project create <project> --production-branch main
 npx wrangler@3 pages deploy --project-name <project> --branch main
-node ../check.mjs https://<project>.pages.dev
+cd <repository>
+node deploy/cloudflare/check.mjs https://<project>.pages.dev
 ```
 
 For a later version, stage and deploy again, then `POST /__ops/restart` (below): a container that is
@@ -115,8 +132,8 @@ while the old page is still served.
 address is set (`og:url` is the checked site, `og:image` is served there), that the repository
 links are set or, as a `note` line that is not a failure, consistently pending (every link hidden,
 the no-link wording shown), that `/app.js` and `/style.css` are this repository's (so the new image is
-running), `/healthz` (ready, and without the operator's keeper status), that
-`/api/config` names the pinned deployment, caching, that nothing
+running; the files of the "Sign first" tab too), `/healthz` (ready, and without the operator's
+keeper status), that `/api/config` names the pinned deployment, caching, that nothing
 outside the page's files is served, with `--ops` that the container runs the pinned relayer and that the
 rehearsal keeper is on and has no failed landing in a row (and a `note keeper:` line with the newest
 landing's age and what the keeper last did), with `--practice` that the demo's own Base Sepolia
@@ -124,10 +141,22 @@ wallet can send a visitor test USDC right now (`practice.available` in `/api/con
 reads and never asks for a burn), and with `--limits` that the per-visitor API limits count
 the address Cloudflare saw.
 
+It also checks deposits signed in advance (`check-offers.mjs`). Where they are on: the pinned
+contracts, three quotes with every amount, and that a malformed offer, one for another relayer or
+contract and one changed after signing are refused. It signs with throwaway keys, and no offer it
+hands over there can be delivered. That takes 3 quotes and 4 offers of this address's hour, so it
+can run five times an hour. Where they are off: that there is no such endpoint. The signing needs
+the SDK's packages (`npm ci`), so run it in the repository; from a staged copy elsewhere it skips
+that part and says so.
+`--sign-first` makes one whole deposit as well, signed first, and waits until the recipient's
+account has it: 1 test USDC from the practice wallet, one of this address's 2 transfers an hour.
+`--sign-first rehearsal` does it with the test token.
+
 Operator endpoints, with `Authorization: Bearer <OPS_TOKEN>` (for anyone else the request goes on to
 the relayer like any other path, which answers its own 404):
 `GET /__ops/status`, `POST /__ops/restart` (SIGTERM, up to 2 minutes for landings in flight,
-then a fresh container with the current secrets), `POST /__ops/probe`.
+then a fresh container with the current secrets), `POST /__ops/probe`. Before a restart or a deploy,
+look at `health.offers.waiting` in the status: those deposits go on only when their page asks again.
 
 ## Check the image on this machine first
 

@@ -13,7 +13,7 @@
 // (max_instances 1, one object name). The cron trigger renews its inactivity timeout every 5 minutes, so it stays
 // up between visits; a stopped or crashed container is started again by the next request or cron tick.
 import { DurableObject } from 'cloudflare:workers';
-import { PORT, containerEnv, json, notFound, starting, visitorKey } from './edge.js';
+import { PORT, configView, configWarnings, containerEnv, json, notFound, starting, unavailable, visitorKey } from './edge.js';
 
 const OBJECT_NAME = 'relayer';
 const LOCATION_HINT = 'enam'; // next to testnet Horizon (us-east-1) and the container's region (ENAM)
@@ -125,9 +125,7 @@ export class GrubstakeRelayer extends DurableObject {
       return await this.ctx.container.getTcpPort(PORT).fetch(new Request(`http://container${url.pathname}${url.search}`, request));
     } catch (e) {
       console.error(`relayer container: ${request.method} ${url.pathname}: ${e?.message ?? e}`);
-      // The request may have reached the relayer before the connection broke: for a submission that means the
-      // landing may or may not have been sent, so this answer does not say `sent: false`.
-      return json(502, { error: 'the relayer stopped answering this request (it may be restarting); if this was a submission, look the landing up before trying again', code: 'RelayerUnavailable' });
+      return unavailable(url.pathname);
     }
   }
 
@@ -141,9 +139,7 @@ export class GrubstakeRelayer extends DurableObject {
         console.error(`health: /api/config answered ${r.status}`);
         return;
       }
-      const body = await r.json();
-      if (body?.price?.source === 'fallback') console.warn('health: the fee uses the fixed fallback XLM price (the mainnet order book could not be read)');
-      if (body?.practice?.available === false) console.warn(`health: no one-click Circle transfers now (${body.practice.reason}; empty: the practice wallet needs test USDC or ETH)`);
+      for (const w of configWarnings(await r.json())) console.warn(`health: ${w}`);
     } catch (e) {
       console.error(`health: ${e?.message ?? e}`);
     }
@@ -161,8 +157,7 @@ export class GrubstakeRelayer extends DurableObject {
     }
     try {
       const r = await c.getTcpPort(PORT).fetch('http://container/api/config');
-      const body = r.ok ? await r.json() : null;
-      out.config = { status: r.status, relayer: body?.relayer ?? null, instances: body?.instances ? Object.fromEntries(Object.entries(body.instances).map(([k, v]) => [k, v.relayer])) : null, price: body?.price?.source ?? null };
+      out.config = configView(r.status, r.ok ? await r.json() : null);
     } catch (e) {
       out.config = { error: String(e?.message ?? e) };
     }
@@ -207,7 +202,8 @@ export default {
     const ip = request.headers.get('x-forwarded-for') ?? '';
     if (!ONE_ADDRESS.test(ip)) return json(400, { error: 'this request carries no client address: nothing was done', code: 'NoClientAddress' });
     // A coarse per-visitor ceiling at the edge (EDGE_LIMIT: 1,200 requests a minute, page files and API together;
-    // a page load is about 32), so a flood from one address is refused before it reaches the Durable Object and the
+    // a page load is about 32, the tab for deposits signed in advance 3 more, and a page waiting for such a deposit
+    // asks at most every 2 seconds), so a flood from one address is refused before it reaches the Durable Object and the
     // container. Below it the relayer's own limits apply (API: 120 at once, then 2 a second; the page's files: 600
     // at once, then 10 a second).
     if (env.EDGE_LIMIT) {
