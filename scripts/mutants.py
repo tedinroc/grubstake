@@ -2,16 +2,16 @@
 """Mutation check: break the contract one way at a time; the test suite must fail every time.
 
 Run from the repo root: python3 -I scripts/mutants.py
-Each mutant edits contracts/gangway/src/{lib,message}.rs in place and always restores it. The test
-snapshots (contracts/gangway/test_snapshots), which these native-mode runs rewrite, are put back as
-they were too.
+The checkout is only read. The mutants are made in a copy of the workspace under target/mutants, which is
+built with the checkout's own target directory, so the dependencies are compiled once.
 """
-import pathlib, subprocess, sys, os
+import pathlib, shutil, subprocess, sys, os
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LIB = ROOT / "contracts/gangway/src/lib.rs"
-MSG = ROOT / "contracts/gangway/src/message.rs"
-SNAPSHOTS = ROOT / "contracts/gangway/test_snapshots"
+TARGET = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
+COPY = TARGET / "mutants"
+LIB = COPY / "contracts/gangway/src/lib.rs"
+MSG = COPY / "contracts/gangway/src/message.rs"
 
 MUTANTS = [
     ("drop negative-amount check", LIB, "if fee < 0 || xlm < 0 {", "if false {"),
@@ -42,34 +42,26 @@ MUTANTS = [
     ("allow zero hook length", MSG, "if len == 0 || end > message.len() {", "if end > message.len() {"),
 ]
 
-def run_tests():
-    env = dict(os.environ, CARGO_NET_OFFLINE="true")
-    r = subprocess.run(["cargo", "test", "--offline", "-q", "-p", "gangway"], cwd=ROOT, env=env,
+def make_copy():
+    """What `cargo test -p gangway` reads. copyfile gives each file a new time, so cargo never takes a build of an
+    earlier run's mutant for a build of these sources."""
+    shutil.rmtree(COPY, ignore_errors=True)
+    COPY.mkdir(parents=True)
+    for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+        shutil.copyfile(ROOT / name, COPY / name)
+    for name in ("contracts", "fixtures", "wasm"):
+        shutil.copytree(ROOT / name, COPY / name, copy_function=shutil.copyfile,
+                        ignore=shutil.ignore_patterns("test_snapshots", "target"))
+
+def run_tests(*flags):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(TARGET))
+    r = subprocess.run(["cargo", "test", "--locked", *flags, "-q", "-p", "gangway"], cwd=COPY, env=env,
                        capture_output=True, text=True)
     return r.returncode, (r.stdout + r.stderr)
 
-def snapshot_files():
-    return {p: p.read_bytes() for p in SNAPSHOTS.rglob("*") if p.is_file()} if SNAPSHOTS.is_dir() else {}
-
-def restore_snapshots(kept):
-    """Puts the test snapshots back byte for byte: rewritten ones restored, new ones removed."""
-    for p in [p for p in SNAPSHOTS.rglob("*") if p.is_file()] if SNAPSHOTS.is_dir() else []:
-        if p not in kept:
-            p.unlink()
-    for p, b in kept.items():
-        if not p.is_file() or p.read_bytes() != b:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(b)
-
 def main():
-    kept = snapshot_files()
-    try:
-        run(kept)
-    finally:
-        restore_snapshots(kept)
-
-def run(kept):
-    rc, out = run_tests()
+    make_copy()
+    rc, out = run_tests()  # may download the locked crates; the mutants below need no network
     if rc != 0:
         print("baseline suite fails; fix it first\n", out[-2000:]); sys.exit(2)
     survived = []
@@ -79,11 +71,11 @@ def run(kept):
             print(f"SKIP (pattern not unique/found): {name}"); survived.append(name + " [pattern]"); continue
         path.write_text(src.replace(old, new))
         try:
-            rc, out = run_tests()
+            rc, out = run_tests("--offline")
         finally:
             path.write_text(src)
-        killed = rc != 0
-        print(f"{'killed  ' if killed else 'SURVIVED'}  {name}")
+        killed = rc != 0 and "test result: FAILED" in out  # a failing test, not a build that broke
+        print(f"{'killed  ' if killed else 'SURVIVED' if rc == 0 else 'NOT RUN '}  {name}")
         if not killed:
             survived.append(name)
     print(f"\n{len(MUTANTS) - len(survived)}/{len(MUTANTS)} mutants killed")

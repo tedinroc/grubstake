@@ -300,16 +300,29 @@ pub enum Mode {
     Wasm,
 }
 
+/// A contract's Wasm: the local build in `target/` when there is one, else the file committed in
+/// `wasm/`, which must match its pinned `.sha256`. `GANGWAY_WASM_DIR` names one folder instead of both.
 pub fn wasm(name: &str) -> StdVec<u8> {
-    let dir = std::env::var("GANGWAY_WASM_DIR").unwrap_or_else(|_| {
-        let target = std::env::var("CARGO_TARGET_DIR")
-            .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
-        format!("{}/wasm32v1-none/release", target)
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    if let Ok(dir) = std::env::var("GANGWAY_WASM_DIR") {
+        let p = format!("{dir}/{name}.wasm");
+        return std::fs::read(&p).unwrap_or_else(|e| panic!("GANGWAY_WASM_DIR: {p}: {e}"));
+    }
+    let target = std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| format!("{root}/target"));
+    if let Ok(built) = std::fs::read(format!("{target}/wasm32v1-none/release/{name}.wasm")) {
+        return built;
+    }
+    let p = format!("{root}/wasm/{name}.wasm");
+    let committed = std::fs::read(&p).unwrap_or_else(|e| {
+        panic!("{p}: {e}; restore it from the repository, or run `stellar contract build` with stellar-cli 30.1.0")
     });
-    let p = format!("{}/{}.wasm", dir, name);
-    std::fs::read(&p).unwrap_or_else(|_| {
-        panic!("missing {p}; build first: cargo build --release --target wasm32v1-none")
-    })
+    let pinned = std::fs::read_to_string(format!("{p}.sha256")).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&committed)),
+        pinned.split_whitespace().next().unwrap(),
+        "{p} is not the file its .sha256 names"
+    );
+    committed
 }
 
 pub struct World {
