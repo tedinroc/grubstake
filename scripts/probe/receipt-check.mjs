@@ -1,10 +1,10 @@
-// The archived receipts use exactly this checker in Node and the offline browser page.
-// The caller supplies archived testnet data. This module has no transport or signer.
+// What `npm run proof` checks. The caller supplies archived testnet data. This module has no transport or signer.
 import { Address, Keypair, Networks, TransactionBuilder, scValToNative, xdr, hash as sdkHash } from '@stellar/stellar-sdk';
 import { hex } from '../../packages/sdk/src/message.mjs';
 import { PINNED } from '../../apps/web/deployment.mjs';
-import { checkRecipientInvocation, recipientSignatureValid } from '../../packages/sdk/src/land.mjs';
-import { decimal7, receiptAmount } from '../../packages/sdk/src/receipt.mjs';
+import { CIRCLE_ERRORS, LAND_ERRORS, SAC_ERRORS, checkRecipientInvocation, recipientSignatureValid } from '../../packages/sdk/src/land.mjs';
+import { quoteFee } from '../../packages/sdk/src/quote.mjs';
+import { decimal7, netReceipt, receiptAmount } from '../../packages/sdk/src/receipt.mjs';
 import { inspectBaseReceipt } from './inspect.mjs';
 
 function requireMatch(ok, message = 'Mismatched Stellar testnet evidence.') {
@@ -16,15 +16,56 @@ const address = (v) => Address.fromScAddress(v).toString();
 const circle = PINNED.instances.circle;
 const network = Networks.TESTNET;
 const issuer = circle.asset.split(':')[1];
+const { rehearsal } = PINNED.instances;
+/** Circle's testnet MessageTransmitter, which its forwarder calls (docs/evidence/circle-testnet-2/evidence.json). */
+const transmitter = 'CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY';
+const tokens = [circle.token, circle.xlmSac, rehearsal.token];
+const contractNames = {
+  [circle.contract]: 'Grubstake', [circle.token]: "Circle's USDC", [circle.forwarder]: "Circle's forwarder",
+  [transmitter]: "Circle's MessageTransmitter", [circle.xlmSac]: 'XLM contract',
+  [rehearsal.contract]: 'Grubstake, rehearsal', [rehearsal.token]: 'test token', [rehearsal.forwarder]: 'mock forwarder',
+};
+// Each refusal: the first error on the ledger, the contract that was running, and the host's words where it gives any.
 const controls = {
-  b0: { contract: 13 }, r1: { auth: 'invalid_action' }, r2: { auth: 'invalid_input' }, r5: { contract: 6002 },
-  r6: { contract: 107 }, r7: { contract: 5 }, r8: { contract: 105 }, r3: { contract: 6908 }, r4: { auth: 'existing_value' },
+  b0: { error: { contract: 13 }, contract: circle.token, said: 'trustline entry is missing for account' },
+  r1: { error: { auth: 'invalid_action' }, contract: circle.contract, said: 'Unauthorized function call for address' },
+  r2: { error: { auth: 'invalid_input' }, contract: circle.contract, said: 'signature has expired' },
+  r5: { error: { contract: 6002 }, contract: transmitter },
+  r6: { error: { contract: 107 }, contract: circle.contract },
+  r7: { error: { contract: 5 }, contract: circle.contract, said: 'signer does not belong to account' },
+  r8: { error: { contract: 105 }, contract: circle.contract },
+  r3: { error: { contract: 6908 }, contract: transmitter },
+  r4: { error: { auth: 'existing_value' }, contract: circle.contract, said: 'nonce already exists for address' },
 };
 export const series = [
   ['1', ['b0', 'r1', 'ok']], ['web', ['landing']],
   ['2', ['b0', 'r1', 'r2', 'r5', 'r6', 'r7', 'r8', 'c6', 'r3', 'r4']], ['fast', ['landing']],
   ['flat', ['b0', 'r1', 'ok']],
 ];
+
+/**
+ * Why a transaction failed: its first error event, from the base64 diagnostic events, with the error's name. Null when
+ * there is none. `text` is one line for people. Codes below 100 come from Stellar itself (an asset contract, or account
+ * authentication), which also says in words what was wrong; the other contracts give only a code.
+ */
+export function failureReason(diagnosticEventsXdr) {
+  for (const encoded of diagnosticEventsXdr) {
+    const { contract_id: contract, body } = xdr.DiagnosticEvent.fromXDR(encoded, 'base64').toJson().event;
+    const { topics, data } = body.v0;
+    const error = topics[1]?.error;
+    if (topics[0]?.symbol !== 'error' || !error) continue;
+    const [[kind, code]] = Object.entries(error);
+    const said = [data?.vec ?? data].flat().find((v) => typeof v?.string === 'string')?.string ?? null;
+    const own = kind === 'contract' && code >= 100;
+    const pascal = (v) => String(v).split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+    const name = kind !== 'contract' ? pascal(kind) + ' ' + pascal(code)
+      : (own ? LAND_ERRORS[code] ?? CIRCLE_ERRORS[code] : SAC_ERRORS[code]) ?? 'Contract error';
+    const by = own || tokens.includes(contract) ? contractNames[contract] ?? contract : 'Stellar';
+    const label = kind === 'contract' ? '#' + code : name;
+    return { contract, error, name, said, text: (own ? name : said ?? name) + ' (' + by + ', ' + label + ')' };
+  }
+  return null;
+}
 
 export function compareHorizon(t, h) {
   same(h.hash, t.hash);
@@ -128,6 +169,7 @@ export function checkRecord(t, { step, message, attestation, recipient, expected
   same(hex(args.at(-1)) === attestation, step !== 'r5');
   let authorized = null;
   let net = null;
+  let terms = {};
   if (!direct) {
     const [relayer, bind, fee, advance] = args;
     same(relayer, tx.source);
@@ -137,44 +179,113 @@ export function checkRecord(t, { step, message, attestation, recipient, expected
     same(address(entry.credentials.addressV2.address), recipient);
     same(recipientSignatureValid(entry, recipient, network), step !== 'r7');
     same(hex(bind) === expectedNonce, step !== 'r8');
-    if (step === 'r1') requireMatch(fee > 0n && fee % 2n === 0n); // every R1 submitted twice the fee the recipient signed
-    const signedFee = step === 'r1' ? fee / 2n : fee;
+    // the fee inside the entry the recipient signed; every R1 submitted twice that, every other call exactly that
+    const signedFee = scValToNative(entry.rootInvocation.function.contractFn.args[2]);
+    same(fee, step === 'r1' ? signedFee * 2n : signedFee, 'Submitted and signed fee differ from what this step sent.');
+    requireMatch(signedFee > 0n);
     if (step === 'r2') requireMatch(entry.credentials.addressV2.signatureExpirationLedger < t.ledger);
     if (step === 'r6') same(fee, arrival7 + 1n);
     checkRecipientInvocation(entry.rootInvocation,
       { contractId: circle.contract, relayer, fee: signedFee, xlm: advance, bindHex: hex(bind), usdc: circle.token }, recipient);
     authorized = hash(entry.toXDR());
+    terms = { fee: decimal7(fee), signedFee: decimal7(signedFee), advanceXlm: decimal7(advance) };
     if (success) {
       requireMatch(entry.credentials.addressV2.signatureExpirationLedger >= t.ledger);
       net = settlement(t.horizon.effects, recipient, relayer, arrival7, fee, advance);
       compareBalances(meta.operations[0].changes, recipient, relayer, receiptAmount(net), fee, advance);
     }
   }
+  let reason = null;
   if (isControl) {
     requireMatch(Array.isArray(t.horizon.effects) && t.horizon.effects.length === 0, 'Unexpected effect in a failure.');
-    const events = t.rpc.diagnosticEventsXdr.map((v) => xdr.DiagnosticEvent.fromXDR(v, 'base64').toJson());
-    const diagnostics = events.map((e) => e.event);
-    const first = diagnostics.find((e) => e.body.v0.topics[0]?.symbol === 'error');
-    const diagnostic = first.body.v0.topics[1].error;
-    const [field] = Object.keys(controls[step]);
-    same(Object.keys(diagnostic).length, 1);
-    same(diagnostic[field], controls[step][field]);
-    if (direct) same(first.contract_id, circle.token);
+    reason = failureReason(t.rpc.diagnosticEventsXdr);
+    requireMatch(reason, 'No error event in the archived diagnostics.');
+    const expected = controls[step];
+    same(JSON.stringify(reason.error), JSON.stringify(expected.error), 'Refused for another reason: ' + reason.text);
+    same(reason.contract, expected.contract, 'Refused by another contract: ' + reason.text);
+    if (expected.said) same(reason.said, expected.said, 'Refused for another reason: ' + reason.text);
     if (step === 'r6') {
-      same(first.contract_id, circle.contract);
-      const forward = diagnostics.findIndex((e) => e.type === 'contract' && e.contract_id === circle.forwarder &&
-        e.body.v0.topics[0]?.symbol === 'mint_and_forward');
-      const returned = diagnostics.findIndex((e) => e.contract_id === circle.forwarder &&
-        e.body.v0.topics[0]?.symbol === 'fn_return' && e.body.v0.topics[1]?.symbol === 'mint_and_forward');
-      requireMatch(forward >= 0 && forward < returned && returned < diagnostics.indexOf(first));
+      const events = t.rpc.diagnosticEventsXdr.map((v) => xdr.DiagnosticEvent.fromXDR(v, 'base64').toJson());
+      const topic = ({ event }, n) => event.body.v0.topics[n]?.symbol;
+      const forward = events.findIndex((e) => e.event.type === 'contract' && e.event.contract_id === circle.forwarder &&
+        topic(e, 0) === 'mint_and_forward');
+      const returned = events.findIndex((e) => e.event.contract_id === circle.forwarder &&
+        topic(e, 0) === 'fn_return' && topic(e, 1) === 'mint_and_forward');
+      requireMatch(forward >= 0 && forward < returned && returned < events.findIndex((e) => topic(e, 0) === 'error'));
       same(events[forward].in_successful_contract_call, false);
     }
   }
   return { hash: t.hash, step, ledger: t.ledger, time: t.rpc.createdAt, networkXlm: decimal7(result.feeCharged),
-    status: t.status, postCircle: decimal7(arrival7), net, authorized };
+    declaredXlm: decimal7(BigInt(tx.fee)), status: t.status, reason, postCircle: decimal7(arrival7), ...terms, net, authorized };
 }
 
-// Use one fixed order for the CLI, the local browser and exported JSON.
+/** The summary in evidence.json says what the archived transaction says. */
+function compareSummary(receipt, { submittedFee, signedFee, reason, landed }) {
+  const amount = (recorded, onLedger, what) => {
+    if (recorded !== undefined) same(BigInt(recorded), receiptAmount(onLedger), 'evidence.json records another ' + what + '.');
+  };
+  amount(submittedFee, receipt.fee, 'submitted fee');
+  amount(signedFee, receipt.signedFee, 'signed fee');
+  if (landed) {
+    amount(landed.fee, receipt.fee, 'fee');
+    amount(landed.minted, receipt.postCircle, 'arrival');
+    amount(landed.xlm, receipt.advanceXlm, 'XLM advance');
+  }
+  if (reason) {
+    same(reason.contract, receipt.reason.contract, 'evidence.json names another contract.');
+    same(JSON.stringify(reason.error), JSON.stringify(receipt.reason.error), 'evidence.json records another error.');
+  }
+}
+
+/**
+ * The fee of the deposit at the current pricing, worked out again from its parts.
+ * On the ledger: the arrival, the XLM advance, the fee the recipient signed and paid, and the network fee the transaction
+ * declared and was charged. Only in evidence.json: the XLM price and the network fee the relayer quoted (its own
+ * record), and the two limits the recipient's client was started with.
+ */
+export function checkFeeSplit(receipt, { quote, recipient_limits: limits, network_fee: network }) {
+  const arrival7 = receiptAmount(receipt.postCircle);
+  const fee7 = receiptAmount(receipt.fee);
+  const net7 = receiptAmount(receipt.net);
+  const xlmAdvance7 = receiptAmount(receipt.advanceXlm);
+  const networkFeeStroops = BigInt(quote.networkFeeStroops);
+  same(quote.policy.service_fee7, '500000', 'The recorded service fee is not 0.05 USDC.');
+  same(quote.policy.bps, '0', 'The recorded service fee is not flat.');
+  const split = quoteFee({ arrival7, xlmAdvance7, xlmUsd: quote.price.xlmUsd, networkFeeStroops,
+    marginBps: 0n, minFee7: BigInt(quote.policy.service_fee7) });
+  const { advanceValue7, networkFee7, margin7: service7 } = split.breakdown;
+  same(advanceValue7 + networkFee7 + service7, fee7,
+    'The recorded price, quoted network fee and service fee do not add up to the fee on the ledger.');
+  same(split.keep7, net7, 'The arrival minus the recomputed fee is not what the recipient kept.');
+  for (const [recorded, value] of [[quote.xlmAdvance7, xlmAdvance7], [quote.advanceValue7, advanceValue7], [quote.networkFee7, networkFee7],
+    [quote.service7, service7], [quote.fee7, fee7], [quote.keep7, net7], [network.declared_stroops, receiptAmount(receipt.declaredXlm)],
+    [network.charged_stroops, receiptAmount(receipt.networkXlm)]]) {
+    same(BigInt(recorded), value, 'evidence.json records another amount in the quote.');
+  }
+  requireMatch(receiptAmount(receipt.networkXlm) <= receiptAmount(receipt.declaredXlm) && receiptAmount(receipt.declaredXlm) <= networkFeeStroops,
+    'The transaction declared more than the quoted network fee.');
+  const leastKept7 = BigInt(limits.least_kept7);
+  const highestFee7 = BigInt(limits.highest_fee7);
+  requireMatch(netReceipt({ arrival7, fee7, minNet7: leastKept7, maxFee7: highestFee7 }).ok, "Outside the recipient's recorded limits.");
+  return {
+    hash: receipt.hash, arrival: receipt.postCircle, fee: receipt.fee, net: receipt.net, advanceXlm: receipt.advanceXlm,
+    declaredXlm: receipt.declaredXlm, chargedXlm: receipt.networkXlm,
+    advanceValue: decimal7(advanceValue7), networkFee: decimal7(networkFee7), service: decimal7(service7),
+    fromEvidenceFile: { xlmUsd: quote.price.xlmUsd, priceSource: quote.price.source, priceReadAt: quote.price.fetchedAt,
+      quotedNetworkXlm: decimal7(networkFeeStroops), leastKept: decimal7(leastKept7), highestFee: decimal7(highestFee7) },
+  };
+}
+
+/** An error with the place it was found in front. */
+function at(where, check) {
+  try {
+    return check();
+  } catch (cause) {
+    throw new Error(where + ': ' + cause.message, { cause });
+  }
+}
+
+// One fixed order for the printed table and the exported JSON.
 export function verifyArchive(groups, wasm) {
   same(PINNED.network, 'testnet');
   same(network, PINNED.networkPassphrase);
@@ -185,9 +296,10 @@ export function verifyArchive(groups, wasm) {
   const recipients = new Set();
   const burns = new Set();
   for (const [i, [set, steps]] of series.entries()) {
-    const { id, records, message, attestation, recipient, expectedNonce, burn } = groups[i];
+    const { id, records, summaries, message, attestation, recipient, expectedNonce, burn } = groups[i];
     same(id, set);
     same(records.length, steps.length);
+    same(summaries.length, steps.length);
     nonces.add(expectedNonce);
     requireMatch(/^0x[0-9a-f]{64}$/.test(burn));
     recipients.add(recipient);
@@ -195,7 +307,11 @@ export function verifyArchive(groups, wasm) {
     const group = [];
     for (const [j, step] of steps.entries()) {
       const t = records[j];
-      const receipt = checkRecord(t, { step, message, attestation, recipient, expectedNonce });
+      const receipt = at(set + '/' + step + ' ' + t.hash.slice(0, 8), () => {
+        const checked = checkRecord(t, { step, message, attestation, recipient, expectedNonce });
+        compareSummary(checked, summaries[j]);
+        return checked;
+      });
       if (group.length) requireMatch(receipt.ledger > group.at(-1).ledger);
       group.push({ set, ...receipt });
     }
@@ -213,5 +329,7 @@ export function verifyArchive(groups, wasm) {
   same(recipients.size, 5);
   same(burns.size, 5);
   same(new Set(attempts.map((t) => t.hash)).size, 18);
-  return { attempts, wasm: PINNED.wasmSha256, liveLedger: null };
+  const current = attempts.at(-1);
+  const feeSplit = at('flat/ok ' + current.hash.slice(0, 8), () => checkFeeSplit(current, groups.at(-1).record));
+  return { attempts, feeSplit, wasm: PINNED.wasmSha256, liveLedger: null };
 }

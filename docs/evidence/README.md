@@ -3,10 +3,14 @@
 Every transaction below is public. The testnet RPC keeps transactions for only 7 days, so this folder archives the raw XDR of each
 one (envelope, result, meta, diagnostic events) and Horizon's effects, next to the CCTP message and Circle's attestation.
 
+The project's first transaction on Stellar is from 2026-12-19 at 14:32:30 UTC, when
+[Friendbot opened the relayer's account](https://stellar.expert/explorer/testnet/tx/23e2a847c27917b4ea1a3acfcd84009544ce622521856d41abe36bbdde02564b).
+The first Circle message was delivered at 17:00:00 UTC that day.
+
 You can check the archive offline, after `npm ci`:
 
 ```sh
-npm run proof             # the five Circle deposits and the thirteen refusals
+npm run proof             # the five Circle deposits and the thirteen refusals, with the reason for each
 npm run proof -- --live   # also compares them with Horizon and reads the deployed contracts
 ```
 
@@ -64,8 +68,12 @@ sent with a raised network-fee ceiling. The ledger charged 0.0140686 XLM. Each `
 
 ## Refusals
 
-I sent these transactions to be refused. A failed transaction changes no contract state (the submitter still pays its network fee), so the
-same message can fail several times and then go through. The step names are the ones the archived files use.
+I sent these 13 transactions, all carrying real Circle messages, to be refused. A failed transaction changes no contract state (the submitter
+still pays its network fee), so the same message can fail several times and then go through. The step names are the ones the archived files
+use.
+
+They are not my only failed transactions. Twelve more used the test token and the mock forwarder, when I tried all but one of these cases
+(R4) there first ([list](rehearsal-mock/README.md#refusals)).
 
 | Step | Transaction | Refused by | What it shows |
 |---|---|---|---|
@@ -89,10 +97,15 @@ Three messages were used:
   between B0 and the deposit.
 - The second ran B0, R1, R2, R5, R6, R7 and R8, then C6 delivered it, then came R3 and R4, on ledgers 6,335,828 to 6,335,844
   ([`circle-testnet-2`](circle-testnet-2/)).
-- The 5 USDC message ran B0 ([`dec4df7e…a370`](https://stellar.expert/explorer/testnet/tx/dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370))
-  and R1 ([`1d88c204…2268`](https://stellar.expert/explorer/testnet/tx/1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268), 0.64 submitted,
-  0.32 signed) before its deposit, on ledgers 6,382,393 and 6,382,395 ([`circle-testnet-flat`](circle-testnet-flat/)). Thirty seconds passed
-  between B0 and the deposit.
+- The 5 USDC message ran B0
+  ([`dec4df7e…a370`](https://stellar.expert/explorer/testnet/tx/dec4df7e556ab6459994e90bc595cb0fe27678d4dd80077776d5c30b15a8a370)) and R1
+  ([`1d88c204…2268`](https://stellar.expert/explorer/testnet/tx/1d88c2047db9ad62ebbe8fb162ba94e2f38c07ee3937f9f06456864538fb2268), 0.64
+  submitted, 0.32 signed) before its deposit, on ledgers 6,382,393 and 6,382,395 ([`circle-testnet-flat`](circle-testnet-flat/)). Thirty
+  seconds passed between B0 and the deposit. B0 and R1 were sent by a separate test account,
+  [`GC7F6ZPGY7G4UPNM2R7KAELFPZRRXSYULAFHN2TUVGKQUYWDRBUE2FBT`](https://stellar.expert/explorer/testnet/account/GC7F6ZPGY7G4UPNM2R7KAELFPZRRXSYULAFHN2TUVGKQUYWDRBUE2FBT),
+  and for R1 the recipient signed a fee of exactly 0.32 to that account. The deposit was sent by the relayer
+  [`GCRF44GO4TXMYKHINMHLDJQYZU64W6V4RDKVKGFLFZDRJ7XOZRBBBSUY`](https://stellar.expert/explorer/testnet/account/GCRF44GO4TXMYKHINMHLDJQYZU64W6V4RDKVKGFLFZDRJ7XOZRBBBSUY)
+  on a new signature for its own quote.
 
 ## Rehearsal (test token and mock forwarder, not Circle)
 
@@ -109,15 +122,19 @@ Since 2026-12-20 the rehearsal contract has its own relayer account, `GAYBJQ…L
 
 ## Decode a failure yourself
 
-While a transaction is in the testnet RPC's 7-day window:
-
 ```sh
-node scripts/probe/why-failed.mjs https://soroban-testnet.stellar.org <hash>
+node scripts/probe/why-failed.mjs <hash>
 ```
 
-The evidence ledgers of 19 December leave that window around 2026-12-26, those of 22 December around
-2026-12-29. After that, decode the archived diagnostic events offline. Each `docs/evidence/<folder>/tx-<hash>.json` keeps them as `rpc.diagnosticEventsXdr`
-(`circle-testnet-2/evidence.json` also lists each refusal's decoded reason and call trace):
+It asks the testnet RPC first. The RPC keeps a transaction for 7 days, so those of 19 December are gone around 2026-12-26 and those of 22
+December around 2026-12-29. For a transaction it no longer has, or when it cannot be reached, the script reads the file archived here. Its
+output says which of the two it used.
+
+`npm run proof` prints the reason for each of the 13 refusals too, and recomputes the fee of `a602c122`. The XLM price, the quoted network
+fee and the recipient's limits in that calculation come from [my own record of the run](circle-testnet-flat/evidence.json), because the
+ledger does not hold them.
+
+To decode the events with Stellar's own tool instead, take them from the archived file, where they are `rpc.diagnosticEventsXdr`:
 
 ```sh
 stellar xdr decode --type DiagnosticEvent --input single-base64 \

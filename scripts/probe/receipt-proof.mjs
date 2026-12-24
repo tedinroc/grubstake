@@ -53,15 +53,15 @@ export function loadArchive() {
     const dir = 'docs/evidence/circle-testnet-' + id + '/';
     const evidence = json(dir + 'evidence.json');
     const expectedNonce = evidence.cctp_nonce ?? evidence.message.cctp_nonce;
-    const records = steps.map((step) => {
-      const target = step === 'landing' ? evidence.landing : evidence.steps[step];
+    const summaries = steps.map((step) => (step === 'landing' ? evidence.landing : evidence.steps[step]));
+    const records = summaries.map((target) => {
       assert.match(target.hash, /^[0-9a-f]{64}$/);
       const tx = json(dir + 'tx-' + target.hash + '.json');
       assert.equal(tx.hash, target.hash);
       assert.equal(tx.ledger, target.ledger);
       return tx;
     });
-    return { id, recipient: evidence.recipient, expectedNonce, records, burn: evidence.burn.tx,
+    return { id, recipient: evidence.recipient, expectedNonce, records, summaries, record: evidence, burn: evidence.burn.tx,
       message: bytes(dir + 'message.hex'), attestation: bytes(dir + 'attestation.hex') };
   });
   return { groups, wasm };
@@ -83,15 +83,50 @@ export async function verifyReceipts({ live = false } = {}) {
   return result;
 }
 
+const COLUMNS = [['set', 6], ['step', 9], ['ledger', 9], ['hash', 10], ['network XLM', 13], ['kept USDC', 11]];
+const line = (cells) => cells.map((cell, i) => String(cell).padEnd(COLUMNS[i][1])).join('');
+
+function printAttempts(attempts) {
+  console.log(line(COLUMNS.map(([name]) => name)) + 'result');
+  for (const t of attempts) {
+    console.log(line([t.set, t.step, t.ledger, t.hash.slice(0, 8), t.networkXlm, t.net ?? '-']) + (t.reason ? 'FAILED   ' + t.reason.text : 'SUCCESS'));
+    const note = t.fee !== t.signedFee ? 'fee submitted ' + t.fee + ', fee signed ' + t.signedFee
+      : t.step === 'r6' ? 'fee signed and submitted ' + t.fee + ', arrival ' + t.postCircle : null;
+    if (note) console.log(line(COLUMNS.map(() => '')) + '         ' + note);
+  }
+  console.log('The steps are explained in docs/evidence/README.md, under Refusals.');
+}
+
+function printFeeSplit({ hash, arrival, fee, net, advanceXlm, declaredXlm, chargedXlm, advanceValue, networkFee, service, fromEvidenceFile: own }) {
+  const row = (what, usdc, from) => console.log('  ' + what.padEnd(44) + usdc + '   ' + from);
+  console.log('\nThe fee of deposit ' + hash.slice(0, 8) + ', recomputed. ' + arrival + ' USDC arrived.');
+  row(advanceXlm + ' XLM at ' + own.xlmUsd + ' USD', advanceValue, "XLM from the ledger, price from the relayer's own record");
+  row('network fee as quoted, ' + own.quotedNetworkXlm + ' XLM', networkFee, "quote and price from the relayer's own record");
+  row('service fee', service, 'the published flat fee');
+  row('total', fee, 'equals the fee on the ledger, signed by the recipient');
+  console.log('  Of the quoted network fee the transaction declared ' + declaredXlm + ' XLM and the ledger charged ' + chargedXlm + ' XLM.');
+  console.log("  The recipient's two limits, from its own record:");
+  console.log('    keep at least ' + own.leastKept + ' USDC. It kept ' + net + '.');
+  console.log('    pay a fee of at most ' + own.highestFee + ' USDC. It paid ' + fee + '.');
+  console.log('  The price, the quoted network fee and the limits are not on the ledger. They come from');
+  console.log('  docs/evidence/circle-testnet-flat/evidence.json.');
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const result = await verifyReceipts({ live: process.argv.includes('--live') });
+  let result;
+  try {
+    result = await verifyReceipts({ live: process.argv.includes('--live') });
+  } catch (e) {
+    console.error('proof FAILED: ' + e.message);
+    process.exit(1);
+  }
   if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
   else {
-    console.table(result.attempts.map(({ set, step, ledger, hash, status, networkXlm, net }) =>
-      ({ set, step, ledger, hash: hash.slice(0, 8), status, networkXlm, netUSDC: net ?? '—' })));
-    console.log('5 testnet receipts, 13 deliberate controls. Recipient authorizations and archived results checked.');
-    console.log('Sets 1 and flat: one message each, 10 and 30 seconds from the direct call to the landing, with one refused fee change in between.');
-    console.log('Historical receipts only. No Circle signature, source finality or future delivery guarantee assessed.');
+    printAttempts(result.attempts);
+    printFeeSplit(result.feeSplit);
+    console.log('\n5 deposits and 13 refusals match the archived ledger data: hashes, signatures, results, reasons and balances.');
+    console.log('Set 1 took 10 seconds from the first refusal to the deposit, set flat 30 seconds.');
+    console.log("Not checked: Circle's attestation, and finality on Base.");
     if (result.liveLedger) console.log('Horizon matched 18 transactions. Both contract instances and Wasm matched at ledger', result.liveLedger);
   }
 }
