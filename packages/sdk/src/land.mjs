@@ -963,10 +963,16 @@ export function assembleLanding({ session, signed, sim, sequence, maxLedger = nu
  *   service takes its landing rate-limit tokens here, so a refusal costs none);
  * - refreshSequence: reload the relayer's sequence instead of the one from prepare,
  *   so another landing in between does not make this one fail with txBadSeq;
- * - networkRetries: when sendTransaction or getTransaction throws (a dropped
- *   connection), look the transaction up by hash before sending the same signed
+ * - networkRetries: when sendTransaction throws (a dropped connection), look the
+ *   transaction up by hash before sending the same signed
  *   envelope again, up to this many times. The envelope never changes, so it can
  *   be applied at most once; a new transaction is never built here.
+ *
+ * The transaction is valid only up to the ledger the recipient's signature expires in (ledger bounds) and for
+ * the session's timeoutSec (time bounds), and it is polled until the network is past one of them
+ * (confirmLanding): NotApplied then means that nothing landed and no fee was charged. Timeout means that the
+ * RPC never got that far, so the transaction may still land: look its hash up before doing anything else.
+ * `pollAttempts`: give up after this many polls instead (Timeout).
  */
 export async function submitLanding({
   server,
@@ -976,7 +982,7 @@ export async function submitLanding({
   signedEntryXdr,
   simulateOnly = false,
   maxFeeStroops = null,
-  pollAttempts = 30,
+  pollAttempts = null,
   pollIntervalMs = 2000,
   refreshSequence = false,
   networkRetries = 0,
@@ -1000,7 +1006,9 @@ export async function submitLanding({
       throw new LandError('load-relayer', 'RelayerMissing', `cannot load relayer ${relayer}: ${e.message}`);
     }
   }
-  const enforced = await enforceLanding({ server, session, signed, expirations, sequence: seq, maxFeeStroops: simulateOnly ? null : maxFeeStroops, log });
+  // past the signature's expiry the network drops the transaction: it cannot fail on the ledger and cost a fee
+  const maxLedger = Math.min(...expirations) + 1;
+  const enforced = await enforceLanding({ server, session, signed, expirations, sequence: seq, maxFeeStroops: simulateOnly ? null : maxFeeStroops, maxLedger, log });
   const sim2 = enforced.raw;
   const resources = enforced.resources;
   const common = { recipient, bind: bindHex, relayer, latestLedger: session.latestLedger, validUntilLedger: session.validUntilLedger };
@@ -1015,7 +1023,7 @@ export async function submitLanding({
   }
 
   // Assembled (with the disk-read padding) from the enforcing simulation; the quote was checked on it.
-  const tx = assembleLanding({ session, signed, sim: enforced.sim, sequence: seq });
+  const tx = assembleLanding({ session, signed, sim: enforced.sim, sequence: seq, maxLedger });
   // every check passed and the network asks no more than the quote: this one goes out
   if (beforeSend) await beforeSend();
   tx.sign(relayerKeypair);
@@ -1067,29 +1075,58 @@ export async function submitLanding({
   }
   const hash = sent.hash;
 
-  // Poll until the ledger closes it.
+  // the RPC is asked for as long as the transaction can still get into a ledger, and a minute more
+  const lifeMs = session.timeoutSec > 0 ? session.timeoutSec * 1000 : (maxLedger - session.latestLedger) * 10_000;
+  const r = await confirmLanding({
+    server,
+    hash,
+    maxLedger,
+    maxTime: Number(tx.timeBounds?.maxTime ?? 0),
+    pollAttempts: pollAttempts ?? Math.ceil((lifeMs + 60_000) / Math.max(1, pollIntervalMs)),
+    pollIntervalMs,
+    sleep,
+    log,
+  });
+  return {
+    hash,
+    ledger: r.ledger,
+    landed: r.returnValue ? scValToNative(r.returnValue) : null,
+    resultMetaXdr: r.resultMetaXdr?.toXdr?.('base64') ?? null,
+    declaredFeeStroops: BigInt(tx.fee),
+    ...common,
+    resources,
+  };
+}
+
+/**
+ * Polls a transaction the network accepted until its ledger: the getTransaction answer (SUCCESS), or throws the
+ * reason it failed (failedLandingError). A dropped connection is polled again.
+ * `maxLedger`, `maxTime` (Unix seconds): the transaction's own bounds; once the network is past one of them and
+ * the transaction is in no ledger, it never will be (NotApplied: nothing landed, no fee charged). After
+ * `pollAttempts` polls without either answer: Timeout, and the transaction may still land.
+ * `onLedger(sequence)`: the network's latest ledger, as each answer reports it.
+ */
+export async function confirmLanding({ server, hash, maxLedger = null, maxTime = null, pollAttempts, pollIntervalMs = 2000, sleep = defaultSleep, log = () => {}, onLedger = () => {} }) {
   for (let i = 0; i < pollAttempts; i++) {
     let r;
     try {
       r = await server.getTransaction(hash);
     } catch (e) {
-      if (networkRetries <= 0) throw e;
       log(`getTransaction failed (${e.message}); polling again`);
       await sleep(pollIntervalMs);
       continue;
     }
-    if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-      return {
-        hash,
-        ledger: r.ledger,
-        landed: r.returnValue ? scValToNative(r.returnValue) : null,
-        resultMetaXdr: r.resultMetaXdr?.toXdr?.('base64') ?? null,
-        declaredFeeStroops: BigInt(tx.fee),
-        ...common,
-        resources,
-      };
+    if (Number.isInteger(r.latestLedger)) onLedger(r.latestLedger);
+    if (r.status === 'NOT_FOUND') {
+      if (maxLedger && Number.isInteger(r.latestLedger) && r.latestLedger >= maxLedger) {
+        throw new LandError('poll', 'NotApplied', `transaction ${hash} is in no ledger up to ${r.latestLedger}, and its ledger bound (the recipient's signature) let it apply only before ${maxLedger}: nothing landed and no fee was charged; prepare the landing again`, { hash });
+      }
+      if (maxTime && Number(r.latestLedgerCloseTime) > maxTime) {
+        throw new LandError('poll', 'NotApplied', `transaction ${hash} is in no ledger closed up to ${new Date(Number(r.latestLedgerCloseTime) * 1000).toISOString()}, and its time bound let it apply only until ${new Date(maxTime * 1000).toISOString()}: nothing landed and no fee was charged; prepare the landing again`, { hash });
+      }
     }
-    if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw failedLandingError(r, hash);
+    if (r.status === 'SUCCESS') return r;
+    if (r.status === 'FAILED') throw failedLandingError(r, hash);
     await sleep(pollIntervalMs);
   }
   throw new LandError('poll', 'Timeout', `transaction ${hash} not seen after ${pollAttempts} polls`, { hash });
@@ -1147,7 +1184,7 @@ export async function land({
   maxRequotes = MAX_REQUOTES,
   timeoutSec = 180,
   simulateOnly = false,
-  pollAttempts = 30,
+  pollAttempts = null,
   pollIntervalMs = 2000,
   sleep = defaultSleep,
   log = () => {},

@@ -104,6 +104,8 @@ const xlm = forInst.quoteAdvance;
 log(`recipient account exists: ${account.exists}; XLM advance ${xlm} stroops`);
 
 const price = await makePriceSource({ xlmUsd: process.env.XLM_USD ?? null, log: (m) => log(m) }).get();
+// as the service: nobody signs a fee in USDC on the fixed stand-in price
+if (price.source === 'fallback') throw new Error('the XLM price could not be read from the mainnet order book: try again, or set XLM_USD');
 let priced = null;
 const priceIt = ({ networkFeeStroops, parts }) => {
   priced = quoteLanding({ arrival7: parsed.arrival7, xlmAdvance7: xlm, price, networkFeeStroops, networkFeeParts: parts });
@@ -169,7 +171,6 @@ for (let requote = 0; ; requote++) {
       maxFeeStroops: prep.networkFeeStroops,
       networkRetries: 3,
       pollIntervalMs: 2000,
-      pollAttempts: 45,
       log: (m) => log(m),
     });
     break;

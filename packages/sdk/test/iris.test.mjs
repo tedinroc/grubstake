@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { lookup, waitForAttestation } from '../src/iris.mjs';
+import { IrisError, lookup, waitForAttestation } from '../src/iris.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const real = '0x' + readFileSync(`${root}fixtures/real-testnet-message.hex`, 'utf8').trim();
@@ -38,6 +38,69 @@ test('waitForAttestation polls until complete', async () => {
   const r = await waitForAttestation({ sourceDomain: 0, txHash: TX, fetchImpl, intervalMs: 1, sleep: async () => {} });
   assert.equal(r.status, 'complete');
   assert.equal(n, 3);
+});
+
+const complete = { messages: [{ status: 'complete', attestation: '0x' + '11'.repeat(65), message: real }] };
+const answer = (status, body = '{}', headers = {}) => new Response(body, { status, headers });
+
+test('waitForAttestation polls on through a 429, a 5xx, a lost connection and an answer cut off', async () => {
+  const hiccups = [
+    () => answer(429, '', { 'retry-after': '7' }),
+    () => answer(503),
+    () => answer(500, '<html>'),
+    () => {
+      throw new TypeError('fetch failed');
+    },
+    () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    },
+    () => answer(200, '{"messages":['),
+  ];
+  for (const [i, hiccup] of hiccups.entries()) {
+    const waits = [];
+    let n = 0;
+    const fetchImpl = async () => (++n === 1 ? answer(404) : n === 2 ? hiccup() : answer(200, JSON.stringify(complete)));
+    const r = await waitForAttestation({ sourceDomain: 0, txHash: TX, fetchImpl, intervalMs: 1_000, sleep: async (ms) => waits.push(ms) });
+    assert.deepEqual([r.status, n], ['complete', 3], `hiccup ${i}`);
+    assert.deepEqual(waits, i === 0 ? [1_000, 7_000] : [1_000, 1_000], 'the wait Iris named, when it is the longer one');
+  }
+});
+
+test('waitForAttestation still ends: at the timeout, on a refused request, on a message that does not parse, on the caller\'s abort', async () => {
+  const wait = (fetchImpl, extra = {}) => waitForAttestation({ sourceDomain: 0, txHash: TX, fetchImpl, intervalMs: 1, sleep: async () => {}, ...extra });
+  let n = 0;
+  await assert.rejects(wait(async () => (n++, answer(503)), { timeoutMs: 0 }), /not ready before timeout; the last request got iris 503/);
+  assert.equal(n, 1);
+  // a wait longer than what is left is not started
+  await assert.rejects(wait(async () => answer(429, '', { 'retry-after': '300' }), { timeoutMs: 60_000, sleep: async () => assert.fail('no wait') }), /not ready before timeout/);
+  n = 0;
+  await assert.rejects(wait(async () => (n++, answer(400))), (e) => e instanceof IrisError && e.status === 400 && e.retry === false);
+  await assert.rejects(wait(async () => (n++, answer(200, JSON.stringify({ messages: [{ ...complete.messages[0], message: '0x00' }] })))), (e) => e.code === 'BadMessage');
+  await assert.rejects(wait(async () => (n++, assert.fail('never asked')), { txHash: '0x12' }), /0x \+ 64 hex digits/);
+  await assert.rejects(wait(async () => {
+    n++;
+    throw new DOMException('This operation was aborted', 'AbortError');
+  }), { name: 'AbortError' });
+  assert.equal(n, 3, 'each ended at its first answer');
+  await assert.rejects(waitForAttestation({ sourceDomain: 0, txHash: TX, fetchImpl: null }), /fetchImpl must be a function/);
+});
+
+test('waitForAttestation: a signal ends the wait at once, with its own reason, while asking and between two requests', async () => {
+  const pending = async () => new Response('', { status: 404 });
+  const until = (signal, fetchImpl) => waitForAttestation({ sourceDomain: 6, txHash: TX, intervalMs: 60_000, signal, fetchImpl });
+  // between two requests
+  const left = new AbortController();
+  setTimeout(() => left.abort(new Error('the visitor left')), 20);
+  await assert.rejects(until(left.signal, pending), /the visitor left/);
+  await assert.rejects(until(AbortSignal.timeout(20), pending), { name: 'TimeoutError' });
+  // while a request is open: fetch gets the signal
+  const open = new AbortController();
+  setTimeout(() => open.abort(new Error('closed')), 20);
+  await assert.rejects(until(open.signal, (_url, { signal }) => new Promise((_r, no) => signal.addEventListener('abort', () => no(signal.reason)))), /closed/);
+  // before the first one: nothing is asked
+  let n = 0;
+  await assert.rejects(until(AbortSignal.abort(new Error('never started')), async () => (n++, pending())), /never started/);
+  assert.equal(n, 0);
 });
 
 // ---------------------------------------------------------------- re-attestation (Fast transfers past expirationBlock)

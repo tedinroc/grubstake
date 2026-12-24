@@ -6,18 +6,18 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DEFAULT_DEPLOYMENTS, DEFAULT_OUT, pinnedFromDeployments, renderPinned } from '../../../scripts/pin-deployment.mjs';
+import { DEFAULT_DEPLOYMENTS, DEFAULT_OUT, SDK_OUT, pinnedFromDeployments, renderPinned } from '../../../scripts/pin-deployment.mjs';
 import { PINNED } from '../../web/deployment.mjs';
 
 const SCRIPT = new URL('../../../scripts/pin-deployment.mjs', import.meta.url).pathname;
 const REAL = JSON.parse(readFileSync(DEFAULT_DEPLOYMENTS, 'utf8'));
 const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
 
-test('the committed apps/web/deployment.mjs is what the script renders from deployments/testnet.json', () => {
-  assert.equal(readFileSync(DEFAULT_OUT, 'utf8'), renderPinned(REAL));
+test('the two committed copies, the page\'s and the SDK\'s, are what the script renders from deployments/testnet.json', () => {
+  for (const f of [DEFAULT_OUT, SDK_OUT]) assert.equal(readFileSync(f, 'utf8'), renderPinned(REAL));
   const r = run(['--check']);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^apps\/web\/deployment\.mjs matches deployments\/testnet\.json/);
+  assert.match(r.stdout, /^apps\/web\/deployment\.mjs matches deployments\/testnet\.json\npackages\/sdk\/src\/testnet\.mjs matches deployments\/testnet\.json\n$/);
   assert.ok(!r.stdout.includes('/Users/') && !r.stderr.includes('/Users/')); // no local paths printed
 });
 

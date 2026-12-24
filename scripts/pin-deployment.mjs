@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Pins the deployment the wallet page trusts into a static module served with the page
-// (apps/web/deployment.mjs), generated from deployments/testnet.json. The page compares the
+// (apps/web/deployment.mjs), generated from deployments/testnet.json, and the same module into the SDK
+// (packages/sdk/src/testnet.mjs) for wallets that use it. The page compares the
 // relayer's /api/config with it and refuses to sign when they disagree, so a relayer API that
 // is compromised cannot point the page at another relayer, other contracts, tokens or another
 // network. The pinned relayer is also whose landings the page reads from Horizon to bound the
 // network fee it accepts.
 //
-//   node scripts/pin-deployment.mjs            # (re)write apps/web/deployment.mjs
-//   node scripts/pin-deployment.mjs --check    # exit 1 if the file is not what the deployments give
-//   [--deployments FILE] [--out FILE]          # other paths (tests)
+//   node scripts/pin-deployment.mjs            # (re)write both files
+//   node scripts/pin-deployment.mjs --check    # exit 1 if one of them is not what the deployments give
+//   [--deployments FILE] [--out FILE]          # other paths (tests); --out names one file instead of the two
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,6 +19,7 @@ import { StrKey } from '@stellar/stellar-sdk';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_DEPLOYMENTS = join(ROOT, 'deployments/testnet.json');
 export const DEFAULT_OUT = join(ROOT, 'apps/web/deployment.mjs');
+export const SDK_OUT = join(ROOT, 'packages/sdk/src/testnet.mjs');
 
 const hexOf = (c) => Buffer.from(StrKey.decodeContract(c)).toString('hex');
 const contractId = (c, what) => {
@@ -105,26 +107,29 @@ export function main(argv = process.argv.slice(2)) {
     strict: true,
   });
   const src = a.deployments ?? DEFAULT_DEPLOYMENTS;
-  const out = a.out ?? DEFAULT_OUT;
+  const outs = a.out ? [a.out] : [DEFAULT_OUT, SDK_OUT];
   const want = renderPinned(JSON.parse(readFileSync(src, 'utf8')));
   const name = (p) => relative(ROOT, p) || p; // never print an absolute local path
-  if (a.check) {
+  let stale = 0;
+  for (const out of outs) {
+    if (!a.check) {
+      writeFileSync(out, want);
+      console.log(`wrote ${name(out)}`);
+      continue;
+    }
     let have = null;
     try {
       have = readFileSync(out, 'utf8');
     } catch {
       // missing counts as stale
     }
-    if (have !== want) {
+    if (have === want) console.log(`${name(out)} matches ${name(src)}`);
+    else {
+      stale = 1;
       console.error(`${name(out)} is stale: run node scripts/pin-deployment.mjs`);
-      return 1;
     }
-    console.log(`${name(out)} matches ${name(src)}`);
-    return 0;
   }
-  writeFileSync(out, want);
-  console.log(`wrote ${name(out)}`);
-  return 0;
+  return stale;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

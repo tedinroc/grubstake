@@ -6,7 +6,7 @@
 // transaction from a locally tracked sequence number, signs it, and sends it until the network accepts it.
 // Confirmation (polling for the ledger) happens after the entry has left the queue, so the next entry is
 // sent while the previous one waits for its ledger (the network answers TRY_AGAIN_LATER until it closes).
-import { LandError, assembleLanding, contractErrorsFromEvents, failedLandingError } from '../../packages/sdk/src/land.mjs';
+import { LandError, assembleLanding, confirmLanding, contractErrorsFromEvents } from '../../packages/sdk/src/land.mjs';
 import { hex } from '../../packages/sdk/src/message.mjs';
 import { FairScheduler } from './fair.mjs';
 
@@ -191,25 +191,21 @@ export class Sender {
    * sequence number is read again, as that transaction did not use it).
    */
   async confirm(hash, { log = this.log, maxLedger = null } = {}) {
-    for (let i = 0; i < this.pollAttempts; i++) {
-      let r;
-      try {
-        r = await this.server.getTransaction(hash);
-      } catch (e) {
-        log(`getTransaction failed (${e.message}); polling again`);
-        await this.sleep(this.pollIntervalMs);
-        continue;
-      }
-      if (Number.isInteger(r.latestLedger)) this.observeLedger(r.latestLedger);
-      if (r.status === 'NOT_FOUND' && maxLedger && Number.isInteger(r.latestLedger) && r.latestLedger >= maxLedger) {
-        this.seq = null;
-        throw new LandError('poll', 'NotApplied', `transaction ${hash} is in no ledger up to ${r.latestLedger}, and its ledger bound (the recipient's signature) let it apply only before ${maxLedger}: nothing landed and no fee was charged; prepare the landing again`, { hash });
-      }
-      if (r.status === 'SUCCESS') return r;
-      if (r.status === 'FAILED') throw failedLandingError(r, hash);
-      await this.sleep(this.pollIntervalMs);
+    try {
+      return await confirmLanding({
+        server: this.server,
+        hash,
+        maxLedger,
+        pollAttempts: this.pollAttempts,
+        pollIntervalMs: this.pollIntervalMs,
+        sleep: this.sleep,
+        log,
+        onLedger: (seq) => this.observeLedger(seq),
+      });
+    } catch (e) {
+      // it did not use its sequence number (NotApplied), or may have been dropped (Timeout): read it again before the next one
+      if (e.code === 'NotApplied' || e.code === 'Timeout') this.seq = null;
+      throw e;
     }
-    this.seq = null; // it may have been dropped: read the sequence number again before the next one
-    throw new LandError('poll', 'Timeout', `transaction ${hash} not seen after ${this.pollAttempts} polls`, { hash });
   }
 }

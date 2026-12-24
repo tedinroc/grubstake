@@ -14,9 +14,31 @@ function nonceParam(nonce) {
 }
 
 /**
+ * Iris gave no usable answer. `status` is the HTTP status (null when there was none), `retryAfterMs` the wait it
+ * asked for (0: none), and `retry` whether asking again can help: a busy or failing service or a lost connection,
+ * never a refused request.
+ */
+export class IrisError extends Error {
+  constructor(message, { status = null, retryAfterMs = 0, retry = false, cause } = {}) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'IrisError';
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+    this.retry = retry;
+  }
+}
+
+/** A Retry-After header in seconds, as ms; 0 without one (or with a date). */
+function retryAfterMs(res) {
+  const v = res.headers?.get?.('retry-after')?.trim() ?? '';
+  return /^\d{1,6}$/.test(v) ? Number(v) * 1000 : 0;
+}
+
+/**
  * One lookup, by the burn's transaction hash or by the CCTP nonce (after a re-attestation).
  * Returns { status: 'pending' } until Circle has attested, then
- * { status: 'complete', message, attestation, parsed }.
+ * { status: 'complete', message, attestation, parsed }. An HTTP error is an IrisError; what `fetchImpl` throws is
+ * thrown as it is.
  */
 export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX, fetchImpl = fetch }) {
   let query;
@@ -31,22 +53,65 @@ export async function lookup({ sourceDomain, txHash, nonce, base = IRIS_SANDBOX,
   const url = `${base}/v2/messages/${Number(sourceDomain)}?${query}`;
   const res = await fetchImpl(url, { headers: { accept: 'application/json' } });
   if (res.status === 404) return { status: 'pending' };
-  if (!res.ok) throw new Error(`iris ${res.status}`);
-  const body = await res.json();
-  const m = (body.messages ?? []).find((x) => x.status === 'complete' && x.attestation && x.attestation !== 'PENDING');
+  if (!res.ok) throw new IrisError(`iris ${res.status}`, { status: res.status, retryAfterMs: retryAfterMs(res), retry: res.status === 429 || res.status >= 500 });
+  let body;
+  try {
+    body = await res.json();
+  } catch (e) {
+    throw new IrisError(`iris: the answer could not be read (${e.message})`, { status: res.status, retry: true, cause: e }); // cut off, or a proxy's page
+  }
+  const m = (body?.messages ?? []).find((x) => x.status === 'complete' && x.attestation && x.attestation !== 'PENDING');
   if (!m) return { status: 'pending' };
   return { status: 'complete', message: m.message, attestation: m.attestation, parsed: parseMessage(m.message) };
 }
 
-/** Poll until complete or until `timeoutMs` passes. Standard finality on Base Sepolia takes minutes. */
-export async function waitForAttestation({ intervalMs = 10_000, timeoutMs = 30 * 60_000, sleep, ...q }) {
-  const nap = sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+/**
+ * Poll until complete or until `timeoutMs` passes. Standard finality on Base Sepolia takes minutes.
+ * A 429, a 5xx and a lost connection are asked again like "not yet" (after the wait Iris named, when that is longer
+ * than `intervalMs`). A refused request, a message that does not parse, and a fetch that throws an AbortError end the
+ * wait. So does `signal`, at once and with its reason, also between two requests.
+ */
+export async function waitForAttestation({ intervalMs = 10_000, timeoutMs = 30 * 60_000, sleep, fetchImpl = fetch, signal, ...q }) {
+  if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl must be a function');
+  const nap =
+    sleep ??
+    ((ms) =>
+      new Promise((resolve, reject) => {
+        const stop = () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', stop);
+          resolve();
+        }, ms);
+        signal?.addEventListener('abort', stop, { once: true });
+      }));
   const until = Date.now() + timeoutMs;
+  const asked = async (url, init) => {
+    try {
+      return await fetchImpl(url, signal ? { ...init, signal } : init);
+    } catch (e) {
+      signal?.throwIfAborted();
+      if (e?.name === 'AbortError') throw e;
+      throw new IrisError(`iris: no answer (${e?.message ?? e})`, { retry: true, cause: e });
+    }
+  };
   for (;;) {
-    const r = await lookup(q);
-    if (r.status === 'complete') return r;
-    if (Date.now() + intervalMs > until) throw new Error('attestation not ready before timeout');
-    await nap(intervalMs);
+    signal?.throwIfAborted();
+    let wait = intervalMs;
+    let last = '';
+    try {
+      const r = await lookup({ ...q, fetchImpl: asked });
+      if (r.status === 'complete') return r;
+    } catch (e) {
+      signal?.throwIfAborted(); // also when it ended the reading of an answer
+      if (!(e instanceof IrisError && e.retry)) throw e;
+      wait = Math.max(intervalMs, e.retryAfterMs);
+      last = `; the last request got ${e.message}`;
+    }
+    if (Date.now() + wait > until) throw new Error(`attestation not ready before timeout${last}`);
+    await nap(wait);
   }
 }
 

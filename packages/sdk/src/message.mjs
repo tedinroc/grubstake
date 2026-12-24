@@ -5,6 +5,9 @@
 // (must be 0), u32 BE length, recipient strkey as ASCII, then ignored bytes.
 import { decodeG } from './strkey.mjs';
 
+/** Stellar's CCTP domain: where a deposit's burn sends it. */
+export const STELLAR_DOMAIN = 27;
+
 export const HEADER_LEN = 148;
 export const NONCE_OFF = 12;
 export const HOOK_OFF = HEADER_LEN + 228; // 376
@@ -107,7 +110,7 @@ export function buildMessage({
   const dv = new DataView(out.buffer);
   dv.setUint32(0, 1);
   dv.setUint32(4, sourceDomain);
-  dv.setUint32(8, 27);
+  dv.setUint32(8, STELLAR_DOMAIN);
   out.set(toBytes(nonce), NONCE_OFF);
   dv.setUint32(HEADER_LEN, 1);
   let a = BigInt(amount6);

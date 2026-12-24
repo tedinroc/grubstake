@@ -528,7 +528,7 @@ async function honestLanding(label, kp, validForLedgers) {
   const signed = await signRecipientEntries(prep.entries, recipientKp, prep.validUntilLedger, networkPassphrase, expectFor({ relayer: who }));
   let r;
   try {
-    r = await submitLanding({ server, relayerKeypair: kp, session: prep.session, signedEntries: signed, networkRetries: 6, pollAttempts: 60, log });
+    r = await submitLanding({ server, relayerKeypair: kp, session: prep.session, signedEntries: signed, networkRetries: 6, log });
   } catch (e) {
     if (e.hash && e.stage !== 'failed') {
       st.pending[label] = { hash: e.hash, maxTime: Math.floor(Date.now() / 1000) + 200, meta: { relayer: who } };

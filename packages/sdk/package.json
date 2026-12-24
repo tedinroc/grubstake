@@ -1,7 +1,7 @@
 {
   "name": "grubstake-sdk",
   "version": "0.1.0",
-  "description": "Land a first Circle CCTP deposit at a new Stellar address in one transaction: routes, exact amounts, the wallet's checks and the landing flow. Stellar testnet.",
+  "description": "Deliver a first Circle CCTP deposit to a new Stellar address in one transaction: the burn, the attestation, the wallet's checks and the landing. Stellar testnet.",
   "license": "MIT",
   "author": "Ted Chen",
   "repository": {
@@ -14,26 +14,60 @@
     "node": ">=22.12"
   },
   "files": [
-    "src"
+    "src",
+    "types"
   ],
   "sideEffects": false,
   "exports": {
-    ".": "./src/deposit-wallet.mjs",
+    ".": {
+      "types": "./types/deposit-wallet.d.ts",
+      "default": "./src/deposit-wallet.mjs"
+    },
+    "./burn": {
+      "types": "./types/burn.d.ts",
+      "default": "./src/burn.mjs"
+    },
     "./circle": "./src/circle.mjs",
-    "./deposit-wallet": "./src/deposit-wallet.mjs",
+    "./deposit-wallet": {
+      "types": "./types/deposit-wallet.d.ts",
+      "default": "./src/deposit-wallet.mjs"
+    },
     "./history": "./src/history.mjs",
-    "./iris": "./src/iris.mjs",
+    "./iris": {
+      "types": "./types/iris.d.ts",
+      "default": "./src/iris.mjs"
+    },
     "./land": "./src/land.mjs",
     "./measure": "./src/measure.mjs",
-    "./message": "./src/message.mjs",
-    "./page": "./src/page.mjs",
+    "./message": {
+      "types": "./types/message.d.ts",
+      "default": "./src/message.mjs"
+    },
+    "./page": {
+      "types": "./types/page.d.ts",
+      "default": "./src/page.mjs"
+    },
     "./quote": "./src/quote.mjs",
-    "./receipt": "./src/receipt.mjs",
+    "./receipt": {
+      "types": "./types/receipt.d.ts",
+      "default": "./src/receipt.mjs"
+    },
     "./strkey": "./src/strkey.mjs",
-    "./wallet": "./src/wallet.mjs",
-    "./wallet-signer": "./src/wallet-signer.mjs"
+    "./testnet": {
+      "types": "./types/testnet.d.ts",
+      "default": "./src/testnet.mjs"
+    },
+    "./trial": "./src/trial.mjs",
+    "./wallet": {
+      "types": "./types/wallet.d.ts",
+      "default": "./src/wallet.mjs"
+    },
+    "./wallet-signer": {
+      "types": "./types/wallet-signer.d.ts",
+      "default": "./src/wallet-signer.mjs"
+    }
   },
   "peerDependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0"
   }
 }

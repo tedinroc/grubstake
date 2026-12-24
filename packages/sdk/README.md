@@ -1,31 +1,43 @@
 # Grubstake SDK
 
-Plain JavaScript modules for delivering a first CCTP deposit to a new Stellar `G...` address. The page, the relayer and the wallet
-examples in this repository all run this code. It is for Stellar testnet only, has not been audited and is not on npm.
+Plain JavaScript modules for sending a first CCTP deposit to a new Stellar `G...` address and receiving it there. The page, the
+relayer and the wallet examples in this repository all run this code. It is for Stellar testnet only and has not been audited.
 
-It needs Node 22.12 or later, or a current browser with a bundler, and `@stellar/stellar-sdk` 17.5.0. To use it in another project,
-pack it from a clone:
+It is not on npm. Install it from a clone of this repository:
 
 ```sh
 npm pack ./grubstake/packages/sdk                                          # writes grubstake-sdk-0.1.0.tgz
 npm install ./grubstake-sdk-0.1.0.tgz @stellar/stellar-sdk@17.5.0
 ```
 
-The examples in this repository import the files in `src/` directly.
+It needs Node 22.12 or later, or a current browser with a bundler. It accepts `@stellar/stellar-sdk` 17.5.0 and later 17.x versions,
+and the tests here run with 17.5.0 only. The wallet-facing modules have TypeScript declarations.
 
-## Receive a deposit with a wallet
-
-`receiveWithWallet` takes one attested Circle message. It checks whether the account needs Grubstake at all, asks the relayer for a
-quote, shows it to the user through your `review`, asks the wallet for one signature, measures the signed transaction on a public RPC,
-and lets the relayer submit it.
+## From the burn to the deposit
 
 ```js
 import { receiveWithWallet } from 'grubstake-sdk';
+import { BASE_SEPOLIA_DOMAIN, BASE_SEPOLIA_USDC, TOKEN_MESSENGER_V2, burnCalldata } from 'grubstake-sdk/burn';
+import { waitForAttestation } from 'grubstake-sdk/iris';
 import { relayerApi } from 'grubstake-sdk/page';
-import { PINNED } from './deployment.mjs'; // your copy of apps/web/deployment.mjs
+import { PINNED } from 'grubstake-sdk/testnet';
 
+// 1. On Base Sepolia, burn 25 USDC for a Stellar address that may not have an account yet.
+const { forwarderHex, contract } = PINNED.instances.circle;
+const data = burnCalldata({
+  recipient, forwarderHex, token: BASE_SEPOLIA_USDC,
+  amount6: 25_000_000n, maxFee6: 25_000n, landingContracts: [contract],
+});
+await approveUsdc({ token: BASE_SEPOLIA_USDC, spender: TOKEN_MESSENGER_V2, amount6: 25_000_000n });
+const txHash = await sendTransaction({ to: TOKEN_MESSENGER_V2, data });
+
+// 2. Wait until Circle has attested the burn.
+const { message, attestation } = await waitForAttestation({ sourceDomain: BASE_SEPOLIA_DOMAIN, txHash, intervalMs: 3_000 });
+
+// 3. On Stellar, receive it with one signature.
 const { route, landed } = await receiveWithWallet({
-  pinned: PINNED, recipient, messageHex, attestationHex, wallet,
+  pinned: PINNED, recipient, wallet,
+  messageHex: message, attestationHex: attestation,
   api: relayerApi({ base: RELAYER_URL }),
   checkProvider: async (transfer) => offersRoute(transfer),
   review: async (receipt) => showAndConfirm(receipt),
@@ -33,9 +45,34 @@ const { route, landed } = await receiveWithWallet({
 });
 ```
 
-Amounts ending in `7` are bigints with 7 decimals, so `240_000_000n` is 24 USDC.
+Amounts ending in `6` are bigints with 6 decimals, as USDC has on the source chain. Amounts ending in `7` have 7, as on Stellar, so
+`240_000_000n` is 24 USDC.
 
-### What comes back
+The burn cannot be taken back. Save `txHash` before you wait: with it, steps 2 and 3 can be run again after a crash or a closed tab.
+`burnCalldata` refuses a recipient that is not a `G...` address, because Grubstake opens and pays only those. Circle's forwarder pays a
+contract account directly.
+
+`receiveWithWallet` checks whether the account needs Grubstake at all, asks the relayer for a quote, shows it to the user through your
+`review`, asks the wallet for one signature, measures the signed transaction on a public RPC, and lets the relayer submit it.
+
+## What your wallet supplies
+
+| Name | What it is |
+|---|---|
+| `wallet` | a [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) object with `getAddress`, `getNetwork` and `signAuthEntry`. It must sign an authorization entry for an address that has no account yet, and be on testnet |
+| `recipient` | the wallet's `G...` address, the same one the burn named |
+| `approveUsdc`, `sendTransaction` | your own source-chain wallet: an ERC-20 approval for `TOKEN_MESSENGER_V2`, then the burn. It pays the gas there |
+| `review` | your screen for the terms. The wallet signs only after it returns `true` |
+| `checkProvider` | whether your product supports this transfer (`recipient`, `nonce`, `arrival7`). Only `true` goes on |
+| `limits` | optional: the least to keep (`minNet7`), the most to pay (`maxFee7`) and the most in basis points (`maxFeeBps`). They hold for every quote |
+| `pinned` | the deployment you trust, shipped inside your app and never fetched. Anyone can deploy the same contract bound to another token, so it pins addresses as well as the code hash |
+| `api` | a relayer: `relayerApi`, or any function with the same shape, `api(path)` for GET and `api(path, body)` for POST |
+
+`grubstake-sdk/testnet` is this repository's deployment, with the demo's relayer accounts in it. The demo's API sends no CORS headers,
+so a web page on another origin cannot call it. Run your own relayer ([hosting](../../docs/hosting.md)) and pass a pin that names your
+relayer's accounts; the SDK refuses a relayer that the pin does not name.
+
+## What comes back
 
 | `route.route` | Meaning | What to do |
 |---|---|---|
@@ -44,11 +81,12 @@ Amounts ending in `7` are bigints with 7 decimals, so `240_000_000n` is 24 USDC.
 | `'direct'` | the account already has a trustline with room | deliver with Circle's forwarder. Nothing was signed |
 | `'stop'` | this route does not fit. `route.reason` says why | keep your existing route. Nothing was signed |
 
-Anything that goes wrong after that throws. A refusal has a `code`, and `released` says how many signed authorizations had already
-left the wallet. If it is above zero, look the recipient up on the ledger before trying again. If a deposit fails, do not burn again.
-The same message stays valid.
+Anything that goes wrong after that throws. A refusal has a `code` ([the list](types/wallet.d.ts)), and `released` says how many signed
+authorizations had already left the wallet. If it is above zero, look the recipient up on the ledger before trying again. If a deposit
+fails, do not burn again. The same message stays valid. When a Fast Transfer's attestation has expired, `reattest` asks Circle for a
+new one.
 
-### What your `review` should show
+## What your `review` should show
 
 The receipt is frozen. Show these three separately, because the XLM is not a cost:
 
@@ -64,19 +102,8 @@ refuses a quote that does not add up.
 When `networkFeeCovered` is `true`, the relayer pays `networkFee7` itself and it is left out of `fee7`. A relayer sets this per deposit.
 The one in this repository does so only for a transfer it burned from its own test wallet.
 
-`change` is `'first'` for the first quote and `'higher'` when the network asked for more than was quoted. The wallet signs only after
-`review` returns `true`. A later quote that costs the user no more is signed without another review, for example when the relayer pays
-the network fee and the XLM and the fee are no worse.
-
-### What you supply
-
-- `pinned` is the deployment, shipped inside your app and never fetched. Anyone can deploy the same contract bound to another token, so
-  pin the contract address as well as the code hash.
-- `api` is a relayer. The hosted demo's API sends no CORS headers, so a web page on another origin cannot call it. Run your own
-  ([hosting](../../docs/hosting.md)), or pass any function with the same shape: `api(path)` for GET, `api(path, body)` for POST.
-- `checkProvider` answers whether your product supports this transfer.
-- `wallet` is a [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) object with `getAddress`,
-  `getNetwork` and `signAuthEntry`. It must be able to sign an authorization entry for an address that has no account yet.
+`change` is `'first'` for the first quote and `'higher'` when the network asked for more than was quoted. A later quote that costs the
+user no more is signed without another review, for example when the relayer pays the network fee and the XLM and the fee are no worse.
 
 `npm run wallet:signer` runs this on a simulated ledger. The [walkthrough](../../examples/wallet-first-receipt/README.md) lists every rule
 and time limit.
@@ -91,21 +118,25 @@ simulated extension only.
 
 ## Modules
 
-Each file is exported under its own name, for example `grubstake-sdk/quote`. `grubstake-sdk` itself is `deposit-wallet`.
+Each file is exported under its own name, for example `grubstake-sdk/quote`. `grubstake-sdk` itself is `deposit-wallet`. The modules
+marked TS have declarations in [`types/`](types); in `page` they cover what a wallet calls.
 
 | Module | What it is for |
 |---|---|
-| [`deposit-wallet.mjs`](src/deposit-wallet.mjs) | `receiveWithWallet`, the whole flow for a wallet |
-| [`wallet-signer.mjs`](src/wallet-signer.mjs) | a connected SEP-43 wallet as the signer |
-| [`receipt.mjs`](src/receipt.mjs) | which route an account needs, exact amounts, and a wallet's limits |
+| [`burn.mjs`](src/burn.mjs) TS | the calldata of the burn that starts a deposit |
+| [`iris.mjs`](src/iris.mjs) TS | fetch a message and attestation from Circle, wait for them, and ask for a new attestation |
+| [`deposit-wallet.mjs`](src/deposit-wallet.mjs) TS | `receiveWithWallet`, the whole flow for a wallet |
+| [`testnet.mjs`](src/testnet.mjs) TS | this repository's testnet deployment, generated from `deployments/testnet.json` |
+| [`wallet-signer.mjs`](src/wallet-signer.mjs) TS | a connected SEP-43 wallet as the signer |
+| [`receipt.mjs`](src/receipt.mjs) TS | which route an account needs, exact amounts, and a wallet's limits |
+| [`message.mjs`](src/message.mjs) TS, [`strkey.mjs`](src/strkey.mjs) | read and build CCTP V2 messages and the forwarder hook; `G...` addresses |
+| [`wallet.mjs`](src/wallet.mjs) TS | the checks before a signature: pinned deployment, published fee, signature window |
+| [`page.mjs`](src/page.mjs) TS | the whole deposit without a DOM: `landFlow`, `relayerApi`, new quotes, the rehearsal amount |
 | [`quote.mjs`](src/quote.mjs) | the fee formula, the XLM advance and the network-fee quote. No network access |
-| [`message.mjs`](src/message.mjs), [`strkey.mjs`](src/strkey.mjs) | read and build CCTP V2 messages and the forwarder hook; `G...` addresses |
-| [`iris.mjs`](src/iris.mjs) | fetch a message and attestation from Circle, and ask for a new attestation |
-| [`page.mjs`](src/page.mjs) | the whole deposit without a DOM: `landFlow`, `relayerApi`, new quotes, the rehearsal amount |
-| [`wallet.mjs`](src/wallet.mjs) | the checks before a signature: pinned deployment, published fee, signature window |
 | [`measure.mjs`](src/measure.mjs) | simulate the signed transaction on a public RPC. It never sends |
+| [`trial.mjs`](src/trial.mjs) | simulate the same deposit another way, for example with a different fee, and read the network's answer. It never sends |
 | [`history.mjs`](src/history.mjs) | what a relayer's recent deposits declared, from Horizon |
-| [`land.mjs`](src/land.mjs) | for relayers: `prepareLanding` and `submitLanding` |
+| [`land.mjs`](src/land.mjs) | for relayers: `prepareLanding` and `submitLanding`, which sends and waits until the transaction is in a ledger or can no longer be |
 | [`circle.mjs`](src/circle.mjs) | names for Circle's contract errors |
 
 The documents cover [how it works](../../docs/how-it-works.md), the [fee policy](../../docs/fee-policy.md) and the

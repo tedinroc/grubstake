@@ -13,11 +13,6 @@ export const BASE_RESERVE = 5_000_000n; // 0.5 XLM in stroops (network setting; 
 export const SPENDABLE = 1_000_000n; // 0.1 XLM left free for the recipient's next transactions
 
 /**
- * @param {null | {balance: bigint, subentries: number, sponsoring?: number, sponsored?: number,
- *                 sellingLiabilities?: bigint, hasTrustline: boolean}} account  null = no account (Horizon 404)
- * @returns {bigint} stroops to sign as `xlm`; 0n when the landing needs no advance
- */
-/**
  * Whether a relayer should take this landing at all. With an account and a USDC
  * trustline already in place, anyone can call Circle's forwarder directly and the
  * recipient needs no relayer; a relayer job there can also be front-run.
@@ -26,6 +21,11 @@ export function landingNeeded(account) {
   return account === null || !account.hasTrustline;
 }
 
+/**
+ * @param {null | {balance: bigint, subentries: number, sponsoring?: number, sponsored?: number,
+ *                 sellingLiabilities?: bigint, hasTrustline: boolean}} account  null = no account (Horizon 404)
+ * @returns {bigint} stroops to sign as `xlm`; 0n when the landing needs no advance
+ */
 export function quoteAdvance(account, { baseReserve = BASE_RESERVE, spendable = SPENDABLE } = {}) {
   if (account === null) return 3n * baseReserve + spendable; // 2 for the account + 1 for the trustline
   if (account.hasTrustline) return 0n;

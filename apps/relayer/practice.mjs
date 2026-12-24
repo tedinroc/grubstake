@@ -3,9 +3,9 @@
 // wallet, a faucet or pasted hex. Used by server.mjs (POST /api/practice, GET /api/practice/0x...).
 //
 // Two parts, no RPC library:
-// - the EVM side: the few encodings one kind of transaction needs (RLP, EIP-1559 type 2, the ABI of
-//   depositForBurnWithHook), checked in the tests against `cast` (test/fixtures/practice-cast.json), and a JSON-RPC
-//   client over a list of public nodes (makeEvmRpc);
+// - the EVM side: the few encodings one kind of transaction needs (RLP, EIP-1559 type 2; the burn's calldata is the
+//   SDK's, packages/sdk/src/burn.mjs), checked in the tests against `cast` (test/fixtures/practice-cast.json), and a
+//   JSON-RPC client over a list of public nodes (makeEvmRpc);
 // - the burns (makePractice): one at a time, at most one per recipient, with everything a lost answer needs: a burn
 //   is signed once and remembered, and only its identical bytes are ever sent again, so it can never happen twice.
 //
@@ -24,6 +24,13 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { readFileSync } from 'node:fs';
+import {
+  BASE_SEPOLIA_CHAIN_ID,
+  BASE_SEPOLIA_DOMAIN,
+  BASE_SEPOLIA_USDC,
+  TOKEN_MESSENGER_V2,
+  burnCalldata as sdkBurnCalldata,
+} from '../../packages/sdk/src/burn.mjs';
 import { IRIS_SANDBOX, lookup } from '../../packages/sdk/src/iris.mjs';
 import { MessageError, buildForwarderHook, hex } from '../../packages/sdk/src/message.mjs';
 import { HttpError } from './errors.mjs';
@@ -35,14 +42,8 @@ hashes.hmacSha256 = (key, message) => hmac(sha256, key, message);
 
 // ---------------------------------------------------------------- constants (as in scripts/burn.sh)
 
-export const BASE_SEPOLIA_CHAIN_ID = 84_532n;
-export const BASE_SEPOLIA_DOMAIN = 6;
-const STELLAR_DOMAIN = 27;
-export const BASE_SEPOLIA_USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-export const TOKEN_MESSENGER_V2 = '0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA'; // gitleaks:allow (Circle's public contract)
+export { BASE_SEPOLIA_CHAIN_ID, BASE_SEPOLIA_DOMAIN, BASE_SEPOLIA_USDC, BURN_SIGNATURE, FAST_FINALITY, TOKEN_MESSENGER_V2 } from '../../packages/sdk/src/burn.mjs';
 export const BASE_SEPOLIA_EXPLORER = 'https://sepolia.basescan.org';
-/** minFinalityThreshold of a Fast Transfer. */
-export const FAST_FINALITY = 1_000;
 /** 1 USDC (6 decimals). */
 export const PRACTICE_AMOUNT6 = 1_000_000n;
 /** The most Circle may take of it: 10 bps. It takes what the route costs (1.3 bps on 2026-12-22). */
@@ -178,36 +179,10 @@ const selector = (signature) => keccak_256(new TextEncoder().encode(signature)).
 /** Calldata of a function whose arguments are all one word long. */
 export const encodeCall = (signature, args) => hex0x(concat([selector(signature), ...args.map(word)]));
 
-export const BURN_SIGNATURE = 'depositForBurnWithHook(uint256,uint32,bytes32,address,bytes32,uint256,uint32,bytes)';
 /** topics[0] of what TokenMessengerV2 logs for a burn; topics[2] is who burned, and the hook is in the data. */
 const BURN_EVENT = hex0x(keccak_256(new TextEncoder().encode('DepositForBurn(address,uint256,address,bytes32,uint32,bytes32,bytes32,uint256,uint32,bytes)')));
-/**
- * Calldata of TokenMessengerV2.depositForBurnWithHook for a transfer that Circle's forwarder on Stellar delivers to
- * `recipient`: the forwarder is both the mint recipient and the only caller that may deliver it. The hook is the
- * SDK's (buildForwarderHook), which refuses anything but a G address.
- */
-export function burnCalldata({ recipient, forwarderHex, amount6 = PRACTICE_AMOUNT6, maxFee6 = PRACTICE_MAX_FEE6, finality = FAST_FINALITY, landingContracts = [] }) {
-  const forwarder = strip0x(forwarderHex ?? '');
-  if (!/^[0-9a-f]{64}$/i.test(forwarder) || /^0+$/.test(forwarder)) throw new TypeError('forwarderHex must be the forwarder contract id: 32 bytes of hex, not zero');
-  const hook = buildForwarderHook(recipient, { landingContracts });
-  const padding = new Uint8Array((32 - (hook.length % 32)) % 32);
-  return hex0x(
-    concat([
-      selector(BURN_SIGNATURE),
-      word(amount6),
-      word(STELLAR_DOMAIN),
-      word(forwarder),
-      word(BASE_SEPOLIA_USDC),
-      word(forwarder),
-      word(maxFee6),
-      word(finality),
-      word(8 * 32), // where the hook starts: after the eight words
-      word(hook.length),
-      hook,
-      padding,
-    ]),
-  );
-}
+/** Calldata of the wallet's burn (the SDK's burnCalldata): test USDC on Base Sepolia, 1 USDC for a fee of at most 10 bps. */
+export const burnCalldata = ({ amount6 = PRACTICE_AMOUNT6, maxFee6 = PRACTICE_MAX_FEE6, ...burn }) => sdkBurnCalldata({ token: BASE_SEPOLIA_USDC, amount6, maxFee6, ...burn });
 
 /** The unsigned fields of an EIP-1559 (type 2) transaction, in order; no access list. */
 const txFields = (tx) => [tx.chainId, tx.nonce, tx.maxPriorityFeePerGas, tx.maxFeePerGas, tx.gasLimit, hexBytes(tx.to), tx.value ?? 0n, hexBytes(tx.data ?? '0x'), []];

@@ -1,6 +1,9 @@
 # Known non-secrets flagged by gitleaks' generic-api-key rule because the key name contains "token".
 # Every one is a public on-chain address: Stellar contract ids (C…), EVM contract addresses (0x…, Circle's
 # TokenMessenger) and the 32-byte remote token addresses Circle's testnet CCTP links publish. None is a key.
+# The SDK's copy of the pinned deployment (scripts/pin-deployment.mjs writes both), in any commit:
+packages/sdk/src/testnet.mjs:generic-api-key:13
+packages/sdk/src/testnet.mjs:generic-api-key:22
 f537eb78ded45a538e21ed7317e10c41878277ad:apps/web/deployment.mjs:generic-api-key:13
 f537eb78ded45a538e21ed7317e10c41878277ad:apps/web/deployment.mjs:generic-api-key:22
 f537eb78ded45a538e21ed7317e10c41878277ad:apps/web/ui-state.mjs:generic-api-key:9
