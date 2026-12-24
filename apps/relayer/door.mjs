@@ -29,7 +29,7 @@ export const REQUEST_RATE_PER_CLIENT = Object.freeze([120, 2]);
 export const REQUEST_RATE_PER_GROUP = Object.freeze([240, 4]);
 /**
  * The page's files (GET or HEAD of a path in the static table, and /healthz): answered from memory, so they have
- * buckets of their own, large enough for about 25 quick reloads of the page (about 23 files each) at once.
+ * buckets of their own, large enough for more than 20 quick reloads of the page (about 25 files each) at once.
  */
 export const STATIC_RATE_PER_CLIENT = Object.freeze([600, 10]);
 export const STATIC_RATE_PER_GROUP = Object.freeze([1200, 20]);

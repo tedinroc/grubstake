@@ -80,7 +80,8 @@ visitor ──https──> Pages project (functions/[[path]].js)
 
 You need a Cloudflare account with Workers Paid (Containers), Docker, and two funded testnet
 relayer accounts named in `deployments/testnet.json` (see [The relayer by itself](../../docs/hosting.md#the-relayer-by-itself);
-`apps/web/deployment.mjs` must be regenerated for them with `node scripts/pin-deployment.mjs`).
+`apps/web/deployment.mjs` must be regenerated for them with `node scripts/pin-deployment.mjs`, which
+also writes the SDK's copy).
 
 Deploy only from a staged copy, never from the repository: `stage.mjs` writes it (by default to
 `.stage/`, which git and Docker ignore; `--out` puts it anywhere outside the repository) and sets

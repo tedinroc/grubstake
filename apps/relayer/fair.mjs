@@ -1,7 +1,7 @@
 // What keeps one party from holding the relayer's shared resources: visitor keys and their groups, a
 // fair scheduler (the send queue and the verification slots), the session table and the hourly counters.
 //
-// A visitor is an IPv4 address or an IPv6 /64 (clientKeyOf in server.mjs). A group is what one party
+// A visitor is an IPv4 address or an IPv6 /64 (clientKeyOf in clients.mjs). A group is what one party
 // most cheaply holds many visitors of: an IPv6 /48 (a tunnel broker or many ISPs hand out a /48 or a /56,
 // that is 65,536 or 256 /64s), and an IPv4 address on its own. Every per-visitor limit has a per-group
 // limit beside it, and whatever is shared (the send queue, verification, the session table) is shared

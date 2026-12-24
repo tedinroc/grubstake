@@ -19,7 +19,7 @@
 // failure, at most KEEPER_BACKOFF_MAX_MS); a refusal by its own relayer (429, or 503 other than the drain's) is a
 // failure too, so a lasting one never reruns the flow every look. Its timer never throws and stops on SIGTERM
 // (startRelayer stop). Its status (status()) is the operator's: the relayer shows it on /healthz only to a request
-// from its own machine or its proxy's own (server.mjs operatorView), never to a visitor.
+// from its own machine or its proxy's own (clients.mjs operatorView), never to a visitor.
 import { Keypair } from '@stellar/stellar-sdk';
 import { fmt7, landFlow, neededArrival7, rehearsalAmount6, rehearsalDefaultFromNetwork, rehearsalMessageFor, relayerApi, trustConfig } from '../../packages/sdk/src/page.mjs';
 import { suggestRehearsal7 } from '../web/ui-state.mjs';
@@ -415,7 +415,7 @@ export function createKeeper({
       return running ?? Promise.resolve();
     },
     check,
-    /** What the operator's /healthz shows (never a visitor's: server.mjs operatorView): no key, no recipient, no secret. */
+    /** What the operator's /healthz shows (never a visitor's: clients.mjs operatorView): no key, no recipient, no secret. */
     status() {
       return {
         enabled: true,

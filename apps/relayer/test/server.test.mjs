@@ -1673,6 +1673,42 @@ test('the live price path: /api/config and prepare quote the mainnet midpoint, o
   assert.equal(p2.json.terms.fee7, '4537500'); // 1.6 XLM at 0.25 = 0.40, 0.015 XLM network = 0.00375, and 0.05
 });
 
+test('no market price: a Circle deposit is not quoted on the fixed fallback, and is again once the order book is back', async () => {
+  let t = 1_766_000_000_000;
+  const net = fakeMainnet();
+  const h = harness({ clock: () => t, price: makePriceSource({ fetchImpl: net.fetchImpl, now: () => t, sleep: async () => {} }) });
+  const kp = Keypair.random();
+  const body = { instance: 'circle', messageHex: hex(circleMessage({ recipient: kp.publicKey() })), attestationHex: 'aa'.repeat(65) };
+  net.failTimes(2); // the read and its one retry
+  const no = await h.call('/api/land/prepare', { body });
+  assert.deepEqual([no.status, no.json.code, no.json.limit, no.json.retryAfterSec, no.headers.get('retry-after')], [503, 'Busy', 'price', 60, '60']);
+  assert.match(no.json.error, /price could not be read .* nothing to sign yet; try again in 60s$/);
+  assert.ok(!('entryXdr' in no.json) && !('terms' in no.json));
+  assert.deepEqual(h.rpcServer.calls.simulate, []); // refused before the network was asked for a quote
+  // it costs the visitor nothing: more tries than their quotes for an hour, and the next one after the outage is answered
+  for (let i = 0; i < 31; i++) {
+    t += 60_000;
+    net.failTimes(2);
+    const again = await h.call('/api/land/prepare', { body });
+    assert.deepEqual([again.status, again.json.limit], [503, 'price'], `try ${i + 2}`);
+  }
+  t += 60_000;
+  const yes = await h.call('/api/land/prepare', { body });
+  assert.equal(yes.status, 200, yes.text);
+  assert.equal(yes.json.terms.breakdown.price.source, 'horizon-mainnet');
+});
+
+test('a path that cannot be read is a refused request, never an internal error', async () => {
+  const h = harness();
+  for (const [path, code] of [['/api/account/%E0', 'BadAddress'], ['/api/account/%', 'BadAddress'], ['/api/account/%47', 'BadAddress'], ['/api/tx/%E0', 'BadHash'], ['/api/practice/%E0', 'PracticeOff'], ['//', 'BadRequest']]) {
+    const r = await rawRequest(h, { path });
+    const body = JSON.parse(r.body);
+    assert.ok(r.status < 500 || body.code === 'PracticeOff', `${path}: ${r.status} ${r.body}`);
+    assert.equal(body.code, code, path);
+  }
+  assert.equal(h.logs.filter((l) => /internal error/.test(l)).length, 0);
+});
+
 test('body limits: size, media type, JSON', async () => {
   const h = harness();
   let r = await h.call('/api/land/prepare', { raw: JSON.stringify({ instance: 'rehearsal', messageHex: 'ab'.repeat(20_000) }), headers: { 'content-type': 'application/json' } });
@@ -1769,7 +1805,7 @@ test('static files: page, app, SDK bundle (compressed), shared SDK modules; noth
   }
 });
 
-test('the browser shim exports every name the served SDK modules import, and the bundle has them all', () => {
+test('the served SDK modules find what they import: each other, and every name in the browser shim and the bundle', () => {
   const table = staticTable();
   const shim = readFileSync(table.get('/sdk/stellar-sdk.mjs').file, 'utf8');
   const exported = new Set(/export const \{([^}]+)\}/.exec(shim)[1].split(',').map((s) => s.trim()).filter(Boolean));
@@ -1777,6 +1813,7 @@ test('the browser shim exports every name the served SDK modules import, and the
   for (const [path, entry] of table) {
     if (!path.startsWith('/sdk/') || path === '/sdk/stellar-sdk.mjs') continue;
     const src = readFileSync(entry.file, 'utf8');
+    for (const [, name] of src.matchAll(/ from '\.\/([a-z-]+\.mjs)'/g)) assert.ok(table.has(`/sdk/${name}`), `${path} imports ${name}, which is not served`);
     const m = /import \{([^}]+)\} from '@stellar\/stellar-sdk'/.exec(src);
     if (!m) continue;
     for (const name of m[1].split(',').map((s) => s.trim()).filter(Boolean)) {

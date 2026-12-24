@@ -91,7 +91,7 @@ export const EXTEND_TTL_FIX =
   'node scripts/extend-ttl.mjs (dry run: what and at what cost), then node scripts/extend-ttl.mjs --send --secret-file .testnet/<a funded testnet key>.secret';
 
 /**
- * The page's own rehearsal default, 7 decimals: 100 TESTUSD (apps/relayer/server.mjs REHEARSAL_AMOUNT6). With the rehearsal
+ * The page's own rehearsal default, 7 decimals: 100 TESTUSD (apps/relayer/parse.mjs REHEARSAL_AMOUNT6). With the rehearsal
  * relayer's landings on Horizon the page offers more when costs are up (packages/sdk/src/page.mjs rehearsalDefaultAmount).
  */
 const DEFAULT_REHEARSAL7 = rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT) * 10n;
@@ -103,9 +103,9 @@ export const KEEPER_IDLE_H = 2.5;
  * row (60 + 120 min of waiting), or is held back by visitors' work, the relayer's limits or a low balance, can be over.
  */
 export const KEEPER_STALE_H = 4;
-/** How long the relayer's quote counts a landing (apps/relayer/server.mjs COST_WINDOW_MS), hours. */
+/** How long the relayer's quote counts a landing (apps/relayer/costs.mjs COST_WINDOW_MS), hours. */
 export const QUOTE_WINDOW_H = 6;
-/** The most a rehearsal may carry (apps/relayer/server.mjs REHEARSAL_MAX_AMOUNT6), 6 decimals. */
+/** The most a rehearsal may carry (apps/relayer/parse.mjs REHEARSAL_MAX_AMOUNT6), 6 decimals. */
 const REHEARSAL_MAX6 = 1_000_000_000n;
 const XLM_ADVANCE7 = 16_000_000n; // a recipient with no account: 1.6 XLM
 const DAY = 86_400_000;
@@ -392,7 +392,7 @@ async function costSection(state) {
 }
 
 /**
- * The relayer's quote basis from its landings (`at` in ms), as its cost history takes it (server.mjs makeCostHistory
+ * The relayer's quote basis from its landings (`at` in ms), as its cost history takes it (costs.mjs makeCostHistory
  * quoteInputs): the upper median of those of the last QUOTE_WINDOW_H; none when there is none in it (it then quotes
  * its floor). Returns { inWindow (how many), recent (that point, or null) }.
  */

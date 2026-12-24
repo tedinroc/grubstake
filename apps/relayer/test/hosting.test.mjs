@@ -74,11 +74,12 @@ async function served({ trustProxy = 0, ...opts } = {}) {
 
 /**
  * The local files a page load asks for, as a browser finds them: index.html's src/href, then every module's
- * imports (each catalog i18n.mjs can load is counted, so this is a little more than one load). A font, sent
- * with a day of max-age, is asked for once: a browser takes it from its cache on a reload.
+ * imports. What a module loads only on a click or a language switch (import('...')) is asked for on the first
+ * load. A font, sent with a day of max-age, is asked for once: a browser takes it from its cache on a reload.
  */
 function pageFiles(port, agent, headers) {
   const kept = new Set();
+  let first = true;
   return async () => {
     const seen = new Set(['/']);
     const statuses = [];
@@ -96,10 +97,12 @@ function pageFiles(port, agent, headers) {
       const next = [];
       for (const [p, text] of texts) {
         if (!/\.m?js$/.test(p) || p.startsWith('/vendor/')) continue; // the SDK bundle is a script, not a module
-        for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)'([^']+\.m?js)'/g)) next.push(new URL(m[1], `http://x${p}`).pathname);
+        for (const m of text.matchAll(/\bfrom\s*'([^']+\.m?js)'/g)) next.push(new URL(m[1], `http://x${p}`).pathname);
+        if (first) for (const m of text.matchAll(/\bimport\s*\(\s*'([^']+\.m?js)'/g)) next.push(new URL(m[1], `http://x${p}`).pathname);
       }
       wave = next;
     }
+    first = false;
     return { files: seen.size, statuses };
   };
 }
@@ -210,7 +213,7 @@ for (const [mode, trustProxy] of [['reached directly', 0], ['behind a trusted pr
       const r = await load();
       files = r.files;
       all.push(...r.statuses);
-      // what the page asks the API on a load (a language switch's catalog is among the files counted above)
+      // what the page asks the API on a load
       all.push((await get(port, '/api/config', { agent, headers })).status);
       all.push((await get(port, `/api/account/${Keypair.random().publicKey()}`, { agent, headers })).status);
     }

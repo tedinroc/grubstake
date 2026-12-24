@@ -64,16 +64,21 @@
 // and LIMITER_MAX_KEYS keys, the session tables MAX_SESSIONS each; the request log is rate-limited.
 //
 // XLM price for the fee: env XLM_USD when set; otherwise the midpoint of the Stellar
-// MAINNET order book XLM/USDC (Circle), read-only, cached 5 minutes; a labelled fixed
-// fallback when that read fails. The network fee is quoted per landing (quoteNetworkFee) from the
+// MAINNET order book XLM/USDC (Circle), read-only, cached 5 minutes. When that read fails, a
+// labelled fixed fallback prices the rehearsal only; a Circle deposit is not quoted (503 Busy,
+// limit 'price') until the book can be read again. The network fee is quoted per landing (quoteNetworkFee) from the
 // relayer's recent landings on Horizon (makeCostHistory), see FEE_POLICY_TEXT.
+//
+// Read with this file: settings.mjs (limits, caches, timeouts), fees.mjs (fee policy, XLM price, the quote), costs.mjs
+// (what recent landings cost), parse.mjs (requests and amounts), reads.mjs (RPC and Horizon reads), static.mjs (the
+// page's files), clients.mjs (whose request it is), and fair.mjs, door.mjs, sender.mjs, upstream.mjs, practice.mjs and
+// keeper.mjs named above and below. This one holds the routes and the landing itself (createRelayer: quoteAndPrepare,
+// submit), and starts the process (startRelayer).
 import http from 'node:http';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { isIPv4, isIPv6 } from 'node:net';
-import { dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Account, Keypair, Networks, StrKey, rpc, scValToNative } from '@stellar/stellar-sdk';
 import {
   EXPOSED_WARNING,
@@ -87,7 +92,7 @@ import {
   parseMessage,
   rehearsalLayoutDifference,
 } from '../../packages/sdk/src/message.mjs';
-import { HORIZON_BY_NETWORK, highestMaxFee, readRecentLandings } from '../../packages/sdk/src/history.mjs';
+import { HORIZON_BY_NETWORK } from '../../packages/sdk/src/history.mjs';
 import { LandError, checkSignedEntries, enforceLanding, prepareLanding } from '../../packages/sdk/src/land.mjs';
 import { TOPUP_FAIL_XLM, TOPUP_WARN_XLM, topUp, topUpLevels } from '../../scripts/topup.mjs';
 import { HttpError } from './errors.mjs';
@@ -125,875 +130,99 @@ import {
   budgetedFetch,
   budgetedRpc,
   makeBudgets,
-  retryAfterOf,
-  statusOf,
 } from './upstream.mjs';
 import {
-  DEFAULT_MARGIN_BPS,
-  DEFAULT_MIN_FEE7,
   HORIZON_MAINNET,
   MAX_DOWN_REQUOTES,
   MAX_REQUOTES,
   MAX_TOTAL_REQUOTES,
-  NETWORK_FEE_FLOOR_STROOPS,
-  ORDER_BOOK_PATH,
   PAGE_CAP_PERCENT,
   PAGE_MEASURE_PERCENT,
   RECENT_COST_PERCENT,
   RECENT_LANDINGS,
   RECORDING_DIVISOR,
   hintedNetworkFee,
-  midpointPrice7,
   neededArrivalFor,
-  pageNetworkFeeCap,
-  recentCostPoint,
 } from '../../packages/sdk/src/quote.mjs';
 import { RPC_BY_NETWORK } from '../../packages/sdk/src/measure.mjs';
-import { REHEARSAL_DEFAULT_AMOUNT, rehearsalAmount6 } from '../../packages/sdk/src/page.mjs';
-import { formatPrice7, landingNeeded, parsePrice7, quoteAdvance, quoteFee } from '../../packages/sdk/src/quote.mjs';
+import {
+  ACCOUNT_CACHE_MAX,
+  ACCOUNT_CACHE_MS,
+  ADMISSION_MARGIN_MS,
+  BALANCE_REFRESH_MS,
+  CLOSE_GRACE_MS,
+  DEFAULT_LIMITS,
+  DRAIN_MS,
+  EXPLORER_TESTNET,
+  HORIZON_TESTNET,
+  HTTP_TIMEOUTS,
+  ISSUED_TTL_MS,
+  LOG_LINES_PER_MIN,
+  MAX_ATTESTATION_BYTES,
+  MAX_CONNECTIONS,
+  MAX_CONNECTIONS_PER_CLIENT,
+  MAX_CONNECTIONS_PER_GROUP,
+  MAX_IN_FLIGHT_PER_CLIENT,
+  MAX_IN_FLIGHT_PER_GROUP,
+  MAX_MESSAGE_BYTES,
+  MAX_SESSIONS,
+  MAX_SESSIONS_PER_CLIENT,
+  MAX_SESSIONS_PER_GROUP,
+  MAX_WAITING_PER_GROUP,
+  PRACTICE_DAY,
+  PRACTICE_HOUR,
+  PRACTICE_OWN_DAY,
+  REPLACE_AFTER_MS,
+  REPLAY_MIN_LEFT_MS,
+  RESTARTING_RETRY_SEC,
+  ROOT,
+  RPC_TESTNET,
+  RPC_TIMEOUT_MS,
+  STELLAR_DOMAIN,
+  TOPUP_EVERY_MS,
+  TX_CACHE_MAX,
+  TX_CACHE_RECORDS,
+  VALID_FOR_LEDGERS,
+  VERIFY_CONCURRENCY,
+  upstreamText,
+} from './settings.mjs';
+import { FEE_BPS, FEE_MIN7, FEE_POLICY_TEXT, NETWORK_FEE_FLOOR, PRICE_RETRY_MS, makePriceSource, quoteLanding } from './fees.mjs';
+import { COST_REFRESH_MS, COST_WINDOW_MS, MIN_DOMAIN_LANDINGS, makeCostHistory } from './costs.mjs';
+import {
+  REHEARSAL_AMOUNT6,
+  REHEARSAL_MAX_AMOUNT6,
+  REHEARSAL_MIN_AMOUNT6,
+  cleanHex,
+  format7,
+  parseRehearsalAmount6,
+  readJson,
+  toJson,
+} from './parse.mjs';
+import { defaultSleep, describeAccount, isTransient, makeHorizon, nativeOf, summarizeEffects, withReadRetries } from './reads.mjs';
+import { makeStatic, staticTable } from './static.mjs';
+import { clientIpFrom, clientKeyOf, isLoopback, operatorView, proxyHopsFrom } from './clients.mjs';
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const RPC_TESTNET = RPC_BY_NETWORK.testnet;
-export const HORIZON_TESTNET = 'https://horizon-testnet.stellar.org';
-export const EXPLORER_TESTNET = 'https://stellar.expert/explorer/testnet';
-export const STELLAR_DOMAIN = 27; // CCTP domain id of Stellar
-
-/**
- * Relayer fee policy (quoteFee in packages/sdk/src/quote.mjs): the XLM advance and the
- * network fee valued at the XLM/USD price, plus a flat service fee of 0.05.
- * A landing whose fee would be more than what arrives is refused, never capped.
- *
- * The network fee is quoted per landing (quoteNetworkFee): max(floor, ceil(1.25 x recent cost), an eighth
- * of the estimate), capped by the estimate of the prepare-time recording simulation (the resource fee x 1.2
- * rounded up, plus the inclusion fee, plus the cost of padding the declared disk reads by 1 KB), and lowered
- * to what a wallet page checking the public record accepts when that still covers the recent cost and the
- * eighth. The eighth follows the network's rent rate at once, where the recent cost takes hours: past its
- * state target testnet's rent rate multiplies within minutes (quote.mjs says why an eighth). The recent
- * cost is the upper median of the fees declared by the relayer's successful landings of the last 6 hours
- * on that contract from the same CCTP source domain (at most the newest 10; read from Horizon at start
- * and every few minutes, plus its own confirmed landings since; with fewer than 3 from that domain the
- * lower of theirs and the contract-wide median, with none the contract-wide median: makeCostHistory,
- * recentCostPoint). Only landings count, never a refused ask, and fewer than half of the points cannot
- * move it; a quote that turns out low only costs a re-quote, which is priced on what the network asked
- * for that very landing. The floor is 150,000 stroops on testnet. Testnet rent rises week by week,
- * so no fixed quote holds. The recipient signs the USDC fee priced on that quote; at submit, a
- * transaction that asks for more is never signed: the landing is re-quoted on what the network asked
- * for it (409 Requote with a fresh prepare answer: ceil(1.25 x the asked resource fee) plus the inclusion
- * fee and the padding, capped by the simulation estimate and lowered to the page's history cap while that
- * covers the ask, never the recent cost, at the session's XLM price), at most MAX_REQUOTES times, then
- * 503. A quote above
- * what the wallet measured for the signed landing (its tab caps the network fee at 1.5 x that) is
- * re-quoted downward on that measurement (POST /api/land/requote: ceil(1.25 x the measured resource fee)
- * plus the inclusion fee and the padding, no floor), once per landing (MAX_DOWN_REQUOTES), at the same
- * XLM price; a measurement given too low only brings an upward re-quote at submit.
- */
-export const FEE_MIN7 = DEFAULT_MIN_FEE7;
-export const FEE_BPS = DEFAULT_MARGIN_BPS;
-/** The testnet network-fee floor (stroops). */
-export const NETWORK_FEE_FLOOR = NETWORK_FEE_FLOOR_STROOPS.testnet;
-/**
- * The fixed network-fee estimate scripts/real-run.mjs prices its evidence runs with (the testnet quote
- * of 2026-12-19). The relayer service no longer uses it: it quotes each landing from recent costs.
- */
-export const NETWORK_FEE_STROOPS = 200_000n;
-export const FEE_POLICY_TEXT =
-  "the XLM advance and the network fee (quoted per landing at 1.25 x the median cost of the relayer's recent landings from the same source chain, at least an eighth of what this landing's own recording simulation estimates and at least the published floor of 0.015 XLM; re-quoted at 1.25 x what the network asks for the signed landing if that is more, and re-quoted lower, at 1.25 x what the wallet measured, if the quote is above what the wallet accepts) at the XLM/USD price, plus a flat 0.05; refused, never capped, when that is more than arrives";
-/** How often the relayer's landing costs are read again from Horizon. */
-export const COST_REFRESH_MS = 5 * 60_000;
-
-// ---------------------------------------------------------------- XLM price (mainnet, read-only)
-
-export { HORIZON_MAINNET, MAINNET_USDC_ISSUER, ORDER_BOOK_PATH, MAX_SPREAD_BPS, midpointPrice7 } from '../../packages/sdk/src/quote.mjs';
-/**
- * Used only when the order book cannot be read, and labelled as such. Set above the market
- * (the midpoint was about 0.1185 on 2026-12-19) so a failed read errs toward a larger fee
- * rather than toward the relayer advancing XLM it is not paid for.
- */
-export const XLM_USD_FALLBACK = '0.2500000';
-export const PRICE_TTL_MS = 5 * 60_000;
-export const PRICE_RETRY_MS = 60_000; // after a failed read, the fallback is used this long before trying again
-/** One read of the mainnet order book may take this long (as the Horizon history read: this link took 8-10 s at times). */
-export const PRICE_TIMEOUT_MS = 20_000;
-
-const PRICE_LABELS = {
-  env: 'set by the relayer operator (XLM_USD)',
-  'horizon-mainnet': 'midpoint of the best bid and ask on the Stellar mainnet order book, XLM against Circle USDC',
-  fallback: 'fixed fallback, not a market price: the mainnet order book could not be read',
-};
+// Scripts and tests take everything from this file.
+export * from './settings.mjs';
+export * from './fees.mjs';
+export * from './costs.mjs';
+export * from './parse.mjs';
+export * from './reads.mjs';
+export * from './static.mjs';
+export * from './clients.mjs';
 
 /**
- * Where the fee's XLM price comes from. get() -> { xlmUsd, source, fetchedAt, label }:
- * - source 'env': xlmUsd given (XLM_USD), never fetches; fetchedAt null.
- * - source 'horizon-mainnet': one GET of the mainnet order book (timeoutMs, 20 s, and one retry),
- *   cached ttlMs; fetchedAt ISO time.
- * - source 'fallback': the read failed (after the retry); the fixed price, for retryMs; fetchedAt null.
- * Concurrent callers share one read. Nothing here ever writes to any network.
+ * A 503 Busy for an upstream budget or a request's turn, or because the XLM price could not be read (nothing was signed
+ * or read): the visitor's tokens for it go back.
  */
-export function makePriceSource({
-  xlmUsd = null,
-  fetchImpl = globalThis.fetch,
-  horizonUrl = HORIZON_MAINNET,
-  now = Date.now,
-  sleep = defaultSleep,
-  ttlMs = PRICE_TTL_MS,
-  retryMs = PRICE_RETRY_MS,
-  retries = 1,
-  timeoutMs = PRICE_TIMEOUT_MS,
-  fallback = XLM_USD_FALLBACK,
-  log = () => {},
-} = {}) {
-  const value = (price7, source, fetchedAt = null) => Object.freeze({ xlmUsd: formatPrice7(price7), source, fetchedAt, label: PRICE_LABELS[source] });
-  if (xlmUsd !== null && xlmUsd !== undefined && xlmUsd !== '') {
-    const fixed = value(parsePrice7(String(xlmUsd).trim()), 'env'); // a bad XLM_USD stops the relayer at start
-    return { get: async () => fixed };
-  }
-  const fallbackValue = value(parsePrice7(fallback), 'fallback');
-  let cached = null; // { value, until }
-  let inflight = null;
-
-  async function read() {
-    let last;
-    for (let i = 0; i <= retries; i++) {
-      try {
-        const res = await fetchImpl(`${horizonUrl}${ORDER_BOOK_PATH}`, {
-          method: 'GET',
-          headers: { accept: 'application/json' },
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        if (!res.ok) throw new Error(`mainnet Horizon answered ${res.status}`);
-        const price7 = midpointPrice7(await res.json());
-        const t = now();
-        const v = value(price7, 'horizon-mainnet', new Date(t).toISOString());
-        cached = { value: v, until: t + ttlMs };
-        log(`price: XLM ${v.xlmUsd} USD (mainnet order book midpoint)`);
-        return v;
-      } catch (e) {
-        last = e;
-        if (i < retries) await sleep(500 * 2 ** i);
-      }
-    }
-    cached = { value: fallbackValue, until: now() + retryMs };
-    log(`price: mainnet order book unreadable (${last?.message}); fixed fallback XLM ${fallbackValue.xlmUsd} USD`);
-    return fallbackValue;
-  }
-
-  return {
-    async get() {
-      if (cached && now() < cached.until) return cached.value;
-      inflight ??= read().finally(() => {
-        inflight = null;
-      });
-      return inflight;
-    },
-  };
-}
-
-/**
- * The fee for one landing with everything the page shows: the price, its source, the quoted
- * network fee (and its parts, so a wallet can add them up), and each line of quoteFee.
- * Refused quotes come back with ok = false and the same lines.
- * networkFeeCovered (a practice transfer's landing: the relayer pays its network fee): the network fee and its
- * parts are the real quote all the same, only not part of the fee, and the breakdown says so.
- */
-export function quoteLanding({ arrival7, xlmAdvance7, price, networkFeeStroops, networkFeeParts = null, networkFeeCovered = false }) {
-  const q = quoteFee({ arrival7, xlmAdvance7, xlmUsd: price.xlmUsd, networkFeeStroops, marginBps: FEE_BPS, minFee7: FEE_MIN7, networkFeeCovered });
-  return {
-    q,
-    breakdown: {
-      price: { xlmUsd: price.xlmUsd, source: price.source, fetchedAt: price.fetchedAt, label: price.label },
-      xlmAdvance7,
-      advanceValue7: q.breakdown.advanceValue7,
-      networkFeeStroops,
-      ...(networkFeeParts ? { networkFeeParts } : {}),
-      networkFee7: q.breakdown.networkFee7,
-      ...(networkFeeCovered ? { networkFeeCovered: true } : {}),
-      margin7: q.breakdown.margin7,
-      marginBps: FEE_BPS,
-      minFee7: FEE_MIN7,
-      coversCost: q.coversCost,
-      keep7: q.keep7,
-      shortfall7: q.shortfall7,
-    },
-  };
-}
-
-// ---------------------------------------------------------------- recent landing costs
-
-// recentCostPoint (packages/sdk/src/quote.mjs): the upper median of the newest points; re-exported here.
-export { recentCostPoint };
-
-/** A cost point older than this no longer counts toward the recent cost (it still bounds the ceiling, as a page reading Horizon sees it). */
-export const COST_WINDOW_MS = 6 * 3_600_000;
-/**
- * A source domain with fewer landings than this in the window is quoted on the lower of its own upper
- * median and the contract-wide one: one landing that paid Circle's extension of that domain's entries
- * (a one-off: the next landing from there reads them extended) must not price the next visitor out of
- * what its tab accepts. With this many, its own upper median ignores one such landing.
- */
-export const MIN_DOMAIN_LANDINGS = 3;
-
-/**
- * The relayer's recent landing costs, per contract and CCTP source domain, the basis of its
- * network-fee quote. Only transactions that landed count: what the relayer's successful landings
- * declared (Horizon max_fee), read from Horizon (readRecentLandings, its last 4 x RECENT_LANDINGS per
- * contract) when the relayer starts and again when a quote needs it and the last read is older than
- * refreshMs (a failed read keeps what was read before and is tried again after retryMs), and the
- * relayer's own confirmed landings as they happen (landed(), with the hash so the Horizon copy is not
- * counted twice). An ask the relayer refused above its quote never enters it: a message that never
- * lands cannot move any later quote.
- *
- * Why per source domain: Circle's TokenMessengerMinter reads two entries per source domain
- * (RemoteTokenMessenger, RemoteTokenToLocal) and extends or restores them on the landing's account
- * when they run low, so a message from a chain whose entries are stale costs the network several times
- * an ordinary landing (testnet, 2026-12-20: ~617,000 stroops from Avalanche Fuji against ~161,500
- * from Base Sepolia). Keyed by (contract, source domain), such landings only price landings from that
- * chain.
- *
- * quoteInputs(contract, sourceDomain) never throws and returns
- *   { floor, recentCost, recentSource, scope, sourceDomain, domainLandings, instanceLandings, windowMs,
- *     ceiling, ceilingBasis, landings, highestLanded, readAt, readError }:
- *   recentCost: from the landings of the last windowMs (6 h), newest RECENT_LANDINGS first:
- *               - scope 'domain': at least MIN_DOMAIN_LANDINGS of them from `sourceDomain`: their upper
- *                 median (recentCostPoint);
- *               - scope 'domain-capped': 1 or 2 from `sourceDomain`: the lower of their upper median and
- *                 the contract-wide one;
- *               - scope 'instance': none from `sourceDomain`: the contract-wide upper median (the quote
- *                 is then the higher of 1.25 x that and the floor; a re-quote covers the rest);
- *               - 0 (scope null) with no landing in the window;
- *   recentSource: 'landing' when there is a recent cost, else null;
- *   ceiling:    what a wallet page checking the same public landings accepts (pageNetworkFeeCap over the
- *               newest RECENT_LANDINGS landings on the contract, any domain and age, as the page reads
- *               them), so a quote never goes above that while it still covers recentCost.
- */
-export function makeCostHistory({
-  horizonUrl,
-  relayer,
-  contracts,
-  networkPassphrase,
-  floor,
-  fetchImpl = globalThis.fetch,
-  now = Date.now,
-  refreshMs = COST_REFRESH_MS,
-  retryMs = 60_000,
-  n = RECENT_LANDINGS,
-  windowMs = COST_WINDOW_MS,
-  minDomain = MIN_DOMAIN_LANDINGS,
-  log = () => {},
-}) {
-  const fromHorizon = new Map(contracts.map((c) => [c, []]));
-  const own = new Map(contracts.map((c) => [c, []])); // the relayer's own confirmed landings: { ledger, maxFee, hash, sourceDomain, at }
-  let readAt = null;
-  let readError = null;
-  let until = 0;
-  let inflight = null;
-
-  async function read() {
-    try {
-      const r = await readRecentLandings({ horizonUrl, relayer, contracts, networkPassphrase, n: 4 * n, fetchImpl });
-      for (const c of contracts) fromHorizon.set(c, r.byContract[c]);
-      readAt = new Date(now()).toISOString();
-      readError = null;
-      until = now() + refreshMs;
-      log(`costs: ${contracts.map((c) => `${c.slice(0, 6)}: ${r.byContract[c].length} landings, highest declared ${highestMaxFee(r.byContract[c]) ?? '-'}`).join('; ')}`);
-    } catch (e) {
-      readError = e.message;
-      until = now() + retryMs;
-      log(`costs: the relayer's landings could not be read from Horizon (${e.message}); using what was read before`);
-    }
-  }
-  const fresh = () => {
-    if (now() < until) return Promise.resolve();
-    inflight ??= read().finally(() => {
-      inflight = null;
-    });
-    return inflight;
-  };
-
-  /** Every landing known on `contract`, newest first by ledger: Horizon's, and the relayer's own not yet listed there. */
-  function points(contract) {
-    const out = [];
-    const seen = new Set();
-    for (const l of fromHorizon.get(contract) ?? []) {
-      seen.add(l.hash);
-      out.push({ ledger: l.ledger, maxFee: l.maxFee, hash: l.hash, sourceDomain: l.sourceDomain ?? null, at: l.at ?? null, landed: true });
-    }
-    for (const p of own.get(contract) ?? []) if (!seen.has(p.hash)) out.push({ ...p, landed: true });
-    return out.sort((a, b) => b.ledger - a.ledger);
-  }
-
-  return {
-    /** Reads Horizon now (start-up and the periodic refresh). */
-    refresh() {
-      until = 0;
-      return fresh();
-    },
-    /**
-     * One of the relayer's own confirmed landings: { ledger, maxFee (what it declared), hash, sourceDomain }.
-     * Anything without a transaction hash or a declared fee is not a landing and is ignored.
-     */
-    landed(contract, { ledger, maxFee, hash, sourceDomain = null }) {
-      const list = own.get(contract);
-      if (!list || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) return false;
-      const fee = BigInt(maxFee);
-      if (fee <= 0n) return false;
-      list.push({ ledger: Number(ledger) || 0, maxFee: fee, hash, sourceDomain: Number.isInteger(sourceDomain) ? sourceDomain : null, at: now() });
-      list.sort((a, b) => b.ledger - a.ledger);
-      if (list.length > 4 * n) list.length = 4 * n;
-      return true;
-    },
-    /**
-     * The newest landing known on `contract` (Horizon's and the relayer's own, as quoteInputs reads them; Horizon is
-     * read again only when due): { at (ms, null when there is none), hash, ledger, known (whether the history was
-     * ever read or holds a landing of the relayer's own), readAt, readError }. The rehearsal keeper looks at it.
-     */
-    async newest(contract) {
-      await fresh();
-      let best = null;
-      for (const p of points(contract)) if (p.at !== null && (best === null || p.at > best.at)) best = p;
-      return { at: best?.at ?? null, hash: best?.hash ?? null, ledger: best?.ledger ?? null, known: readAt !== null || (own.get(contract)?.length ?? 0) > 0, readAt, readError };
-    },
-    async quoteInputs(contract, sourceDomain = null) {
-      await fresh();
-      const all = points(contract);
-      const t = now();
-      const recent = all.filter((p) => p.at !== null && p.at > t - windowMs);
-      const instanceWide = recent.slice(0, n);
-      const mine = Number.isInteger(sourceDomain) ? recent.filter((p) => p.sourceDomain === sourceDomain).slice(0, n) : [];
-      const wide = recentCostPoint(instanceWide);
-      let top = wide;
-      let scope = wide ? 'instance' : null;
-      if (mine.length >= minDomain) {
-        top = recentCostPoint(mine);
-        scope = 'domain';
-      } else if (mine.length) {
-        const domainTop = recentCostPoint(mine);
-        top = domainTop.maxFee <= wide.maxFee ? domainTop : wide;
-        scope = 'domain-capped';
-      }
-      const recentCost = top && top.maxFee > 0n ? top.maxFee : 0n;
-      const landed = all.slice(0, n);
-      const highestLanded = highestMaxFee(landed);
-      const page = pageNetworkFeeCap({ floor, highest: highestLanded });
-      return {
-        floor,
-        recentCost,
-        recentSource: recentCost > 0n ? 'landing' : null,
-        scope: recentCost > 0n ? scope : null,
-        sourceDomain: Number.isInteger(sourceDomain) ? sourceDomain : null,
-        domainLandings: mine.length,
-        instanceLandings: instanceWide.length,
-        windowMs,
-        ceiling: page.cap,
-        ceilingBasis: page.basis,
-        landings: landed.length,
-        highestLanded,
-        readAt,
-        readError,
-      };
-    },
-  };
-}
-
-/**
- * Amount the rehearsal sends (6 decimals, like CCTP): 100 TESTUSD unless the visitor chooses another
- * amount between the bounds. Network costs on testnet rise as its live state grows, so a small amount
- * can come back ArrivalTooSmall; the refusal says how much is needed.
- */
-export const REHEARSAL_AMOUNT6 = rehearsalAmount6(REHEARSAL_DEFAULT_AMOUNT);
-export const REHEARSAL_MIN_AMOUNT6 = 100_000n; // 0.10
-export const REHEARSAL_MAX_AMOUNT6 = 1_000_000_000n; // 1,000
-
-/** A rehearsal amount as the visitor typed it ("100", "12.5", at most 6 decimals) -> 6-decimal bigint, within the bounds. */
-export function parseRehearsalAmount6(v) {
-  if (v === undefined || v === null || v === '') return REHEARSAL_AMOUNT6;
-  if (typeof v !== 'string' || !/^\d{1,10}(\.\d{1,6})?$/.test(v.trim())) {
-    throw new HttpError(400, 'BadAmount', 'amount must be a decimal string with at most 6 decimals, e.g. "100" or "12.5"');
-  }
-  const [whole, frac = ''] = v.trim().split('.');
-  const a6 = BigInt(whole) * 1_000_000n + BigInt(frac.padEnd(6, '0'));
-  if (a6 < REHEARSAL_MIN_AMOUNT6 || a6 > REHEARSAL_MAX_AMOUNT6) {
-    throw new HttpError(400, 'BadAmount', `the rehearsal amount must be between ${format6(REHEARSAL_MIN_AMOUNT6)} and ${format6(REHEARSAL_MAX_AMOUNT6)}`);
-  }
-  return a6;
-}
-const format6 = (v) => `${v / 1_000_000n}.${(v % 1_000_000n).toString().padStart(6, '0')}`.replace(/\.?0+$/, '');
-
-const HOUR = 3_600_000;
-/** The practice transfers of everyone together, in the hour and in the day, and a visitor's in the day (limiter buckets). */
-const PRACTICE_HOUR = 'practice:hour';
-const PRACTICE_DAY = 'practice:day';
-const PRACTICE_OWN_DAY = 'practice:dayOwn';
-/**
- * Hourly limits ([count, windowMs]). A visitor is an IPv4 address or an IPv6 /64 (clientKeyOf); its group is
- * its IPv6 /48, or for IPv4 the address itself (fair.mjs groupOf). Every per-visitor limit has a per-/48
- * limit beside it (an IPv4 visitor is its own group, so only the per-visitor one applies to it):
- * - landPerIp / landPer48: landings per visitor / per /48, taken when a landing joins the send queue (after
- *   every check and the enforcing simulation), so a refused submission costs no landing;
- * - landGlobal: landings per instance for everyone together, a safety valve on the relayer's XLM only. It is
- *   at the send queue's own throughput (one transaction per ledger per relayer account: 720 an hour at 5 s),
- *   so nobody can use it up faster than the queue sends; 16 IPv4 addresses and four /48s at the limits above
- *   make at most 16 x 5 + 4 x 10 = 120 an hour;
- * - refusedPerIp / refusedPer48: submissions of a known session that ended without a transaction (refused,
- *   re-quoted); only that visitor or /48 is held back (on that instance);
- * - badSubmitPerIp / badSubmitPer48: submissions that name no open session or are malformed (both instances
- *   together); past them a submission is answered 429 before its body is read, and nothing more is stored;
- * - preparePerIp/Per48, rehearsalPerIp/Per48 (rehearsal messages), readPerIp/Per48 (account and transaction
- *   reads; a read the relayer has answered lately comes from its cache);
- * - practicePerIp/Per48, practiceDayPerIp/Per48, practiceGlobal, practiceDay: practice transfers (POST /api/practice),
- *   counted only for burns made: each costs the demo 1 test USDC and the network fee of its landing, so everyone together
- *   has a limit for the hour and one for the day, and a visitor for both too (else one address could take the whole day's).
- *   Asking again for an address that has its burn takes none.
- * What these ask of Horizon and the RPC is counted apart, under the upstream budgets (upstream.mjs): every
- * request the relayer makes to them, its own and its visitors', in any hour, with each group's share of what
- * visitors may use (upstreamText).
- * prepare checks the landing and refusal limits without taking anything, so a visitor is told before signing
- * when a landing could not be sent now.
- */
-export const DEFAULT_LIMITS = Object.freeze({
-  landPerIp: [5, HOUR],
-  landPer48: [10, HOUR],
-  landGlobal: [720, HOUR],
-  refusedPerIp: [20, HOUR],
-  refusedPer48: [40, HOUR],
-  badSubmitPerIp: [20, HOUR],
-  badSubmitPer48: [40, HOUR],
-  preparePerIp: [30, HOUR],
-  preparePer48: [60, HOUR],
-  rehearsalPerIp: [30, HOUR],
-  rehearsalPer48: [60, HOUR],
-  readPerIp: [60, HOUR],
-  readPer48: [120, HOUR],
-  practicePerIp: [2, HOUR],
-  practicePer48: [4, HOUR],
-  practiceDayPerIp: [4, 24 * HOUR],
-  practiceDayPer48: [8, 24 * HOUR],
-  practiceGlobal: [10, HOUR],
-  practiceDay: [40, 24 * HOUR],
-});
-/**
- * How long a recipient's account, as Horizon answered it, is reused (for the account read and the prepare's
- * lookup, keyed by the address). Short: what a landing needs (an advance, a trustline) follows the account.
- */
-export const ACCOUNT_CACHE_MS = 5_000;
-/** The RPC client's timeout (startRelayer): a request never holds its place in flight longer (upstream.mjs turn). */
-export const RPC_TIMEOUT_MS = 30_000;
-/** A visitor asking again for a message it has an open session of gets that session while this much of it is left. */
-export const REPLAY_MIN_LEFT_MS = 120_000;
-/** Accounts kept in that cache at most. */
-export const ACCOUNT_CACHE_MAX = 10_000;
-/** Transactions whose effects are kept (a transaction's effects never change once Horizon has it). */
-export const TX_CACHE_MAX = 2_000;
-/** Effect records kept in that cache in all, trimmed to what the summary reads (a few hundred bytes each). */
-export const TX_CACHE_RECORDS = 20_000;
-/** A 503 Busy for an upstream budget or a request's turn (nothing was signed or read): the visitor's tokens for it go back. */
-const upstreamBusy = (e) => e instanceof HttpError && e.status === 503 && e.extra?.limit === 'upstream';
+const upstreamBusy = (e) => e instanceof HttpError && e.status === 503 && ['upstream', 'price'].includes(e.extra?.limit);
 export { HORIZON_BUDGET, RPC_BUDGET, MAINNET_HORIZON_BUDGET, GROUP_SHARE_DIVISOR, LANDING_RPC_AFTER, PREPARE_RPC, PREPARES_IN_PROGRESS_PER_GROUP, PUBLIC_HORIZON_PER_HOUR, PUBLIC_HORIZON_BURST, UpstreamBudget };
-/** What the upstream budgets are, in words (the config's limits). */
-export function upstreamText(budgets) {
-  const h = budgets.horizon;
-  const r = budgets.rpc;
-  const rate = (b) => `${Math.round(b.perSec * 100) / 100} a second with bursts of ${b.burst}`;
-  return (
-    `The relayer makes at most ${h.perHour} requests an hour to testnet Horizon, paced at ${rate(h)} (public Horizon allows ${PUBLIC_HORIZON_PER_HOUR} an hour an address, one a second with bursts of ${PUBLIC_HORIZON_BURST}), ` +
-    `and ${r.perHour} to the testnet RPC, paced at ${rate(r)}, its own included; visitors' work may use ${h.visitorCap} and ${r.visitorCap} of them, each network (an IPv4 address or an IPv6 /48) at most ${h.perGroup} and ${r.perGroup}. ` +
-    'Requests wait for their turn, the network that used a service least this hour first. Past a share, after a long wait, or while a service asks the relayer to slow down, prepare and reads answer 503 Busy with a wait, before anything is signed'
-  );
-}
-/**
- * The rehearsal instance lands only rehearsal messages this relayer issued, for this long after issuing them,
- * and only in the rehearsal layout (464 bytes). A visitor's own oversized message would otherwise cost more to
- * land and, through the recent cost, raise every later visitor's quote. Nothing is remembered per message:
- * the message's nonce carries when it was issued and a MAC of that, the recipient and the amount under a key
- * this relayer process made at start (issuedNonce), so a flood of rehearsal messages cannot push anyone's out.
- */
-export const ISSUED_TTL_MS = 60 * 60_000;
-
-const BODY_LIMIT = 16 * 1024;
-const MAX_MESSAGE_BYTES = 4096;
-const MAX_ATTESTATION_BYTES = 2048;
-/**
- * Open landing sessions (prepare answers, signed or not, until they land or expire), per instance: at most
- * MAX_SESSIONS_PER_CLIENT per visitor, MAX_SESSIONS_PER_GROUP per /48 and MAX_SESSIONS in all; when one is full
- * the oldest session not being submitted goes (the visitor's own, the /48's own, or, with the table full, that
- * of the group holding the most: fair.mjs SessionTable). A session holds the message, the recorded entries and
- * the quote: a few KB, at most about 10 KB, so 1,000 per instance is about 10 MB. Admission (admit) keeps the
- * sessions not yet submitted to MAX_WAITING_PER_GROUP per group, so these caps only bind for sessions already
- * submitted and refused (kept until they expire, so a second submission is told it was used).
- */
-export const MAX_SESSIONS = 1_000;
-export const MAX_SESSIONS_PER_CLIENT = 5;
-export const MAX_SESSIONS_PER_GROUP = 20;
-/**
- * Landings a group may have waiting at once (prepares being answered, sessions not yet submitted, submissions
- * in verification or the queue), per instance. A group's k-th waits at most k rounds of the queue, so this
- * sets how many groups fit (capacity in createRelayer). A visitor's new prepare past it replaces that visitor's
- * own oldest session not yet submitted; otherwise 503 Busy for that group only.
- */
-export const MAX_WAITING_PER_GROUP = 2;
-/**
- * A visitor's session not yet submitted is replaced by its newer prepare only once it is this old: the page
- * signs and submits within seconds of its prepare, so a younger one may be another tab's about to be signed.
- */
-export const REPLACE_AFTER_MS = 30_000;
-/** Entries a visitor / a /48 may have between submit and the network accepting them (verifying or queued). */
-export const MAX_IN_FLIGHT_PER_CLIENT = 1;
-export const MAX_IN_FLIGHT_PER_GROUP = 2;
-/** Enforcing simulations of submitted entries running at once, per instance (shared fairly between groups). */
-export const VERIFY_CONCURRENCY = 6;
-/**
- * The recipient's signature window, in ledgers (15 minutes at 5 s; it was 60, then 120). Why it is bounded at
- * all: the network charges rent on the recipient's nonce entry until the signature expires, and a signed entry
- * is an authorization the relayer holds until then. Both still hold at 180: the nonce entry is one small
- * temporary entry, so 60 more ledgers of its rent are a few stroops (the quote follows what landings cost);
- * the entry names this relayer, this message, the fee and the XLM advance, so holding it longer lets nobody
- * else use it and changes nothing it pays; a Fast transfer's message must outlive it (checked at prepare);
- * the relayer refuses a signature that expires later than prepared (ExpiryTooLong) and the page refuses more
- * than 200 ledgers. The longer window is what lets a public queue promise to send every landing it admits:
- * two rounds of about 50 groups fit after 4 minutes to sign and a minute's margin (capacity).
- */
-export const VALID_FOR_LEDGERS = 180;
-/** At prepare, the longest wait to be sent must fit in the signature window less the session lifetime and this margin. */
-export const ADMISSION_MARGIN_MS = 60_000;
 /** Each relayer account: top-up under TOPUP_WARN_XLM, landings stop (503) under TOPUP_FAIL_XLM; both follow the cost of a landing once it is high (topUpLevels). */
 export { TOPUP_WARN_XLM, TOPUP_FAIL_XLM };
-/** At most one automatic top-up per relayer account in this long. */
-export const TOPUP_EVERY_MS = 10 * 60_000;
-/** How often the relayer accounts' balances are read from Horizon. */
-export const BALANCE_REFRESH_MS = 60_000;
-/**
- * Open connections per visitor, per group and in all, when clients reach the relayer directly (no proxy); new
- * connections and requests per visitor and per group ([burst, per second]), and API requests in progress
- * (door.mjs: past a request rate the visitor or /48 is blocked for a while and its connection closed).
- */
-export const MAX_CONNECTIONS_PER_CLIENT = 16;
-export const MAX_CONNECTIONS_PER_GROUP = 32;
-export const MAX_CONNECTIONS = 1_024;
 export { CONNECT_RATE_PER_CLIENT, CONNECT_RATE_PER_GROUP, REQUEST_RATE_PER_CLIENT, REQUEST_RATE_PER_GROUP, STATIC_RATE_PER_CLIENT, STATIC_RATE_PER_GROUP, IN_PROGRESS_PER_CLIENT, IN_PROGRESS_PER_GROUP };
-/** SIGTERM: how long landings already taken in may take to finish before the relayer exits anyway. */
-export const DRAIN_MS = 90_000;
-/** SIGTERM: after the landings, how long answers still being written may take before connections are closed. */
-export const CLOSE_GRACE_MS = 5_000;
-/** The answer to what a draining relayer no longer takes in. */
-export const RESTARTING_RETRY_SEC = 30;
-/**
- * The HTTP server's timeouts (startRelayer). KEEP_ALIVE_MS: how long an idle kept-alive connection stays open. A
- * browser reuses its connections for reloads within that; after it, a reload opens new ones (about 6), and by then
- * the visitor's new-connection rate (CONNECT_RATE_PER_CLIENT: 0.5 a second) has given them back. Under the header
- * timeout, so an idle connection is held no longer than one that never finishes its headers.
- */
-export const HTTP_TIMEOUTS = Object.freeze({ headersTimeout: 20_000, requestTimeout: 120_000, keepAliveTimeout: 15_000, connectionsCheckingInterval: 30_000 });
 export { Penalties, RequestGuard, TokenBuckets, frontDoor };
-/** Request log lines a minute at most (one line a minute then says how many were left out). */
-export const LOG_LINES_PER_MIN = 600;
 export { LEDGER_MS, TAL_RETRY_MS, Sender };
 export { FairScheduler, SessionTable, SlotGate, RateLimiter, LIMITER_MAX_KEYS, groupOf, HttpError };
-
-// ---------------------------------------------------------------- small helpers
-
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** JSON with bigints as decimal strings and bytes as hex. */
-export const toJson = (v) =>
-  JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x instanceof Uint8Array ? hex(x) : x));
-
-/** Horizon decimal string ("12.3400000") -> 7-decimal bigint. */
-export function parseAmount7(s) {
-  if (typeof s !== 'string' || !/^\d+(\.\d{1,7})?$/.test(s)) throw new Error(`not a Stellar amount: ${s}`);
-  const [i, f = ''] = s.split('.');
-  return BigInt(i) * 10_000_000n + BigInt((f + '0000000').slice(0, 7));
-}
-
-export function format7(v) {
-  const n = BigInt(v);
-  const sign = n < 0n ? '-' : '';
-  const a = n < 0n ? -n : n;
-  return `${sign}${a / 10_000_000n}.${(a % 10_000_000n).toString().padStart(7, '0')}`;
-}
-
-function cleanHex(value, what, maxBytes) {
-  if (typeof value !== 'string') throw new HttpError(400, 'BadRequest', `${what} must be a hex string`);
-  const h = value.trim().replace(/^0x/i, '').toLowerCase();
-  if (!h || h.length % 2 !== 0 || /[^0-9a-f]/.test(h)) throw new HttpError(400, 'BadHex', `${what} is not hex`);
-  if (h.length / 2 > maxBytes) throw new HttpError(400, 'TooLarge', `${what} is longer than ${maxBytes} bytes`);
-  return h;
-}
-
-function isTransient(e) {
-  if (!e) return false;
-  const status = e.response?.status ?? e.status;
-  if (status === 429 || (status >= 500 && status < 600)) return true;
-  const codes = ['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'ECONNABORTED', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE', 'EPROTO', 'ERR_NETWORK', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'];
-  if (codes.includes(e.code) || codes.includes(e.cause?.code)) return true;
-  if (e.name === 'TimeoutError' || e.cause?.name === 'TimeoutError') return true;
-  return TRANSIENT_WORDS.test(`${e.message} ${e.cause?.message ?? ''}`);
-}
-/**
- * Whole words only: not letters inside an account ID, a hash or base64 ("Account not found: G...SSL...",
- * "AAAA+tls/ssl=" are answers, not network trouble), so a word counts only between characters that cannot
- * be part of base64 or an identifier.
- */
-export const TRANSIENT_WORDS = /(?<![A-Za-z0-9_+/=])(?:socket|network|tls|ssl|timeout|timed out|fetch failed|hang up|ECONNRESET|EAI_AGAIN|aborted)(?![A-Za-z0-9_+/=])/i;
-export { isTransient };
-
-/**
- * Wraps an rpc.Server so read calls retry on dropped connections (never on a 429: the relayer's upstream budget
- * pauses that service instead). sendTransaction is
- * passed through untouched: the send queue (sender.mjs) decides when the same envelope may go again.
- * `mustExist`: accounts known to exist (the relayer's own). The public testnet RPC is several nodes
- * behind one address and one may lag the ledger by a few seconds (seen right after Friendbot created an
- * account), so "Account not found" for one of these is read again rather than taken as the answer.
- */
-export function withReadRetries(server, { retries = 4, sleep = defaultSleep, baseDelayMs = 500, log = () => {}, mustExist = [] } = {}) {
-  const known = new Set(mustExist);
-  const READS = new Set(['getAccount', 'simulateTransaction', 'getTransaction', 'getLatestLedger', 'getLedgerEntries', 'getNetwork', 'getHealth']);
-  return new Proxy(server, {
-    get(target, prop) {
-      const v = Reflect.get(target, prop, target);
-      if (typeof v !== 'function') return v;
-      if (!READS.has(prop)) return v.bind(target);
-      return async (...args) => {
-        for (let i = 0; ; i++) {
-          try {
-            return await v.apply(target, args);
-          } catch (e) {
-            // a 429 (the service asks to slow down), a refusal of the relayer's own budget or an answer for a
-            // visitor: never retried at once (upstream.mjs pauses the service after a 429)
-            if (statusOf(e) === 429 || e instanceof HttpError || e instanceof BudgetError) throw e;
-            const lagging = prop === 'getAccount' && known.has(args[0]) && /Account not found/.test(e?.message ?? '');
-            if (i >= retries || !(isTransient(e) || lagging)) throw e;
-            log(`rpc ${String(prop)} failed (${e.message}); retry ${i + 1}/${retries}`);
-            await sleep(baseDelayMs * 2 ** i);
-          }
-        }
-      };
-    },
-  });
-}
-
-// ---------------------------------------------------------------- Horizon
-
-/**
- * GET on testnet Horizon. Each attempt waits for its turn on the budget as `via` says (a visitor's Ticket.via(),
- * or by default the relayer's own request: UpstreamBudget.turn; it may be refused, and then nothing is asked).
- * Dropped connections and 5xx are tried again (at most `retries` more); a 429 pauses the budget (Retry-After)
- * and is answered 503 Busy at once, never retried; `after` says what was not done.
- */
-function makeHorizon({ base, fetchImpl, sleep, budget, retries = 3, timeoutMs = 10_000, log }) {
-  return async function horizonGet(path, { via = budget.ownVia(), after = 'nothing was done' } = {}) {
-    let last;
-    for (let i = 0; i <= retries; i++) {
-      let slot = null;
-      try {
-        slot = await budget.turn({ after, ...via });
-        const res = await fetchImpl(`${base}${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
-        if (res.status === 404) return { status: 404, body: null };
-        if (res.ok) return { status: res.status, body: await res.json() };
-        if (res.status === 429) {
-          const ms = budget.throttled(retryAfterOf(res), slot.startedAt);
-          const retryAfterSec = Math.max(1, Math.ceil(ms / 1000));
-          throw new HttpError(503, 'Busy', `testnet Horizon asked the relayer to slow down: ${after}; try again in ${retryAfterSec}s`, { retryAfterSec, limit: 'upstream', upstream: budget.name });
-        }
-        if (res.status < 500) throw new HttpError(502, 'Upstream', `Horizon answered ${res.status}`);
-        last = new Error(`Horizon answered ${res.status}`);
-      } catch (e) {
-        if (e instanceof HttpError || e instanceof BudgetError) throw e;
-        last = e;
-      } finally {
-        slot?.done();
-      }
-      if (i < retries) {
-        log(`horizon ${path.split('?')[0]} failed (${last.message}); retry ${i + 1}/${retries}`);
-        await sleep(400 * 2 ** i);
-      }
-    }
-    throw new HttpError(502, 'Upstream', `Horizon unreachable (${last?.message})`);
-  };
-}
-
-const assetKey = (b) => `${b.asset_code}:${b.asset_issuer}`;
-
-/** Horizon account JSON (or null for a 404) -> what the API reports for each landing instance. */
-export function describeAccount(address, account, instances) {
-  const out = { address, exists: account !== null, horizonStatus: account === null ? 404 : 200, xlm: null, trustlines: {}, instances: {} };
-  let native = null;
-  const lines = new Map();
-  if (account) {
-    for (const b of account.balances ?? []) {
-      if (b.asset_type === 'native') native = b;
-      else lines.set(assetKey(b), b);
-    }
-    out.xlm = native ? native.balance : '0.0000000';
-    out.subentries = account.subentry_count ?? 0;
-  }
-  for (const inst of Object.values(instances)) {
-    const line = lines.get(inst.asset) ?? null;
-    const code = inst.asset.split(':')[0];
-    out.trustlines[code] = line ? { balance: line.balance, authorized: line.is_authorized !== false } : null;
-    const state = account
-      ? {
-          balance: parseAmount7(out.xlm),
-          subentries: account.subentry_count ?? 0,
-          sponsoring: account.num_sponsoring ?? 0,
-          sponsored: account.num_sponsored ?? 0,
-          sellingLiabilities: native?.selling_liabilities ? parseAmount7(native.selling_liabilities) : 0n,
-          hasTrustline: line !== null,
-        }
-      : null;
-    out.instances[inst.name] = {
-      asset: inst.asset,
-      hasTrustline: line !== null,
-      landingNeeded: landingNeeded(state),
-      quoteAdvance: quoteAdvance(state),
-    };
-  }
-  return out;
-}
-
-/** Reads one transaction's Horizon effects as the steps of a landing. */
-export function summarizeEffects(records, { recipient, relayer, asset }) {
-  const [code, issuer] = asset.split(':');
-  const isToken = (r) => r.asset_code === code && r.asset_issuer === issuer;
-  const find = (pred) => records.find(pred) ?? null;
-  const created = find((r) => r.type === 'account_created' && r.account === recipient);
-  const xlmIn = find((r) => r.type === 'account_credited' && r.account === recipient && r.asset_type === 'native');
-  const trust = find((r) => r.type === 'trustline_created' && r.account === recipient && isToken(r));
-  const credited = find((r) => r.type === 'account_credited' && r.account === recipient && isToken(r));
-  const feeOut = find((r) => r.type === 'account_debited' && r.account === recipient && isToken(r));
-  const feeIn = find((r) => r.type === 'account_credited' && r.account === relayer && isToken(r));
-  const steps = [
-    created
-      ? { key: 'account', done: true, title: 'Account created', detail: `starting balance ${created.starting_balance} XLM, advanced by the relayer`, amount: created.starting_balance, asset: 'XLM', account: recipient }
-      : xlmIn
-        ? { key: 'account', done: true, title: 'XLM advanced to the existing account', detail: `${xlmIn.amount} XLM from the relayer`, amount: xlmIn.amount, asset: 'XLM', account: recipient }
-        : { key: 'account', done: false, title: 'Account created', detail: 'no account or XLM effect in this transaction', account: recipient },
-    { key: 'trustline', done: !!trust, title: `${code} trustline opened`, detail: trust ? `for ${code} issued by ${issuer}` : 'no trustline effect in this transaction', asset: code, account: recipient },
-    { key: 'credited', done: !!credited, title: `${code} credited`, detail: credited ? `${credited.amount} ${code} delivered by the forwarder` : `no ${code} credit to the recipient`, amount: credited?.amount, asset: code, account: recipient },
-    { key: 'fee', done: !!(feeOut && feeIn), title: 'Fee paid to the relayer', detail: feeIn ? `${feeIn.amount} ${code} from the recipient to the relayer` : 'no fee transfer', amount: feeIn?.amount, asset: code, account: relayer },
-  ];
-  const effects = records.map((r) => ({
-    type: r.type,
-    account: r.account,
-    asset: r.asset_type === 'native' ? 'XLM' : r.asset_code ?? undefined,
-    amount: r.amount ?? r.starting_balance ?? undefined,
-    contract: r.contract ?? undefined,
-  }));
-  return { steps, effects };
-}
-
-// ---------------------------------------------------------------- static files
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.txt': 'text/plain; charset=utf-8',
-  '.woff2': 'font/woff2',
-};
-/** Compressed already: brotli or gzip would spend time and save nothing. */
-const PACKED = new Set(['.woff2', '.png']);
-const CSP =
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://horizon.stellar.org https://horizon-testnet.stellar.org ${RPC_BY_NETWORK.testnet}; ` +
-  "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
-
-/**
- * The only files this server will ever send: apps/web/* (one level), the SDK and
- * wallet browser bundles, and the dependency-free SDK modules the page signs with.
- * Anything else is a 404, whatever the path says. `pinFile` (npm run demo: a local pin for a relayer key
- * made on this machine, marked local) is served as /deployment.mjs instead of apps/web/deployment.mjs.
- */
-export function staticTable(root = ROOT, { pinFile = null } = {}) {
-  const table = new Map();
-  const web = join(root, 'apps/web');
-  for (const name of readdirSync(web)) {
-    const file = join(web, name);
-    if (!MIME[extname(name)] || !statSync(file).isFile()) continue;
-    // the page's fonts never change under their name: a day in the browser's cache, as the vendor bundles
-    table.set(`/${name}`, extname(name) === '.woff2' ? { file, immutable: true } : { file });
-  }
-  if (table.has('/index.html')) table.set('/', table.get('/index.html'));
-  if (pinFile) table.set('/deployment.mjs', { file: pinFile });
-  // The UMD bundle defines globalThis.StellarSdk; the shim re-exports it as a module.
-  table.set('/vendor/stellar-sdk.min.js', { file: join(root, 'node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js'), immutable: true });
-  table.set('/sdk/stellar-sdk.mjs', { file: join(web, 'stellar-sdk-shim.mjs') });
-  // The Varial wallet's own client, also UMD: defines globalThis.freighterApi (packages/sdk/src/wallet-signer.mjs).
-  table.set('/vendor/varial-sdk.min.js', { file: join(root, 'node_modules/@stellar/varial-sdk/build/index.min.js'), immutable: true });
-  for (const m of ['circle.mjs', 'deposit-wallet.mjs', 'history.mjs', 'land.mjs', 'measure.mjs', 'message.mjs', 'page.mjs', 'quote.mjs', 'receipt.mjs', 'strkey.mjs', 'wallet-signer.mjs', 'wallet.mjs']) {
-    table.set(`/sdk/${m}`, { file: join(root, 'packages/sdk/src', m), rewriteImports: true });
-  }
-  return table;
-}
-
-/**
- * Brotli quality 9: the SDK bundle (about 840 KB) compresses in about 20 ms, once per process (quality 11 took
- * about 0.7 s, all of it on the event loop, for 9% less).
- */
-const BROTLI_OPTIONS = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9 } };
-
-/**
- * If-None-Match against this file's ETag, by weak comparison (RFC 9110 13.1.2): `W/"x"` matches `"x"` (a CDN that
- * re-encodes a body weakens its ETag), a list matches when any entry does, and `*` matches.
- */
-export function etagMatches(header, etag) {
-  if (typeof header !== 'string' || !header) return false;
-  const want = etag.replace(/^W\//, '');
-  return header.split(',').some((t) => {
-    const v = t.trim();
-    return v === '*' || v.replace(/^W\//, '') === want;
-  });
-}
-
-function makeStatic(table) {
-  const cache = new Map();
-  return function serve(req, res, pathname) {
-    const entry = table.get(pathname);
-    if (!entry || (req.method !== 'GET' && req.method !== 'HEAD')) return null;
-    const st = statSync(entry.file);
-    const key = `${entry.file}|${st.mtimeMs}|${st.size}`;
-    let c = cache.get(entry.file);
-    if (!c || c.key !== key) {
-      let body = readFileSync(entry.file);
-      if (entry.rewriteImports) {
-        body = Buffer.from(body.toString('utf8').replaceAll("from '@stellar/stellar-sdk'", "from './stellar-sdk.mjs'"));
-      }
-      c = { key, body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 20)}"`, gz: null, br: null };
-      cache.set(entry.file, c);
-    }
-    const type = MIME[extname(entry.file)] ?? 'application/octet-stream';
-    const headers = {
-      'content-type': type,
-      etag: c.etag,
-      'cache-control': entry.immutable ? 'public, max-age=86400' : 'no-cache',
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer',
-      vary: 'accept-encoding',
-    };
-    if (type.startsWith('text/html')) headers['content-security-policy'] = CSP;
-    if (etagMatches(req.headers['if-none-match'], c.etag)) {
-      res.writeHead(304, headers);
-      res.end();
-      return 304;
-    }
-    let body = c.body;
-    const accept = PACKED.has(extname(entry.file)) ? '' : String(req.headers['accept-encoding'] ?? '');
-    if (body.length > 1024 && /\bbr\b/.test(accept)) {
-      c.br ??= brotliCompressSync(c.body, BROTLI_OPTIONS);
-      body = c.br;
-      headers['content-encoding'] = 'br';
-    } else if (body.length > 1024 && /\bgzip\b/.test(accept)) {
-      c.gz ??= gzipSync(c.body, { level: 9 });
-      body = c.gz;
-      headers['content-encoding'] = 'gzip';
-    }
-    headers['content-length'] = body.length;
-    res.writeHead(200, headers);
-    res.end(req.method === 'HEAD' ? undefined : body);
-    return 200;
-  };
-}
 
 // ---------------------------------------------------------------- the app
 
@@ -1035,12 +264,6 @@ function instancesFrom(d) {
       forwarder: d.mock_rehearsal.mock_forwarder,
     },
   };
-}
-
-/** Horizon account JSON -> its XLM in stroops (null without a native balance). */
-function nativeOf(account) {
-  const b = (account?.balances ?? []).find((x) => x.asset_type === 'native');
-  return b ? parseAmount7(b.balance) : null;
 }
 
 /**
@@ -1942,7 +1165,7 @@ export function createRelayer({
     };
   }
 
-  /** An upstream service asked the relayer to slow down mid-prepare (503 Busy, nothing signed): its prepare tokens go back. */
+  /** An upstream service could not be read, or asked for a pause, mid-prepare (503 Busy, nothing signed): its prepare tokens go back. */
   function giveBackIfBusy(e, tokens) {
     if (upstreamBusy(e)) for (const [bucket, key] of tokens) limiter.unhit(bucket, key);
   }
@@ -2063,6 +1286,16 @@ export function createRelayer({
     }
     const xlm = forInst.quoteAdvance;
     const price = fixedPrice ?? (await priceSource.get());
+    if (inst.name === 'circle' && price.source === 'fallback') {
+      // the fixed price is a stand-in for test tokens; nobody signs a fee in USDC on it
+      const retryAfterSec = PRICE_RETRY_MS / 1000;
+      throw new HttpError(
+        503,
+        'Busy',
+        `the XLM price could not be read from the mainnet order book, and a Circle deposit is quoted only on a market price: nothing to sign yet; try again in ${retryAfterSec}s`,
+        { retryAfterSec, limit: 'price' },
+      );
+    }
     const code = inst.asset.split(':')[0];
     // a practice transfer (this relayer's own wallet burned it): the demo pays its network fee. The sender is only
     // read here; a message that forges it has no attestation of Circle's, and its simulation fails before any quote
@@ -2584,7 +1817,7 @@ export function createRelayer({
     let match;
     if ((match = /^\/api\/account\/([^/]+)$/.exec(p))) {
       if (m !== 'GET') throw new HttpError(405, 'MethodNotAllowed', 'use GET');
-      return getAccount(decodeURIComponent(match[1]), ip);
+      return getAccount(match[1], ip); // as it is in the path: a G address has nothing to decode
     }
     if ((match = /^\/api\/tx\/([^/]+)$/.exec(p))) {
       if (m !== 'GET') throw new HttpError(405, 'MethodNotAllowed', 'use GET');
@@ -2781,13 +2014,15 @@ export function createRelayer({
       // page's files from the page buckets, everything else (the API, unknown paths) from the request buckets
       let kind = 'api';
       try {
-        if (isPageFile(req.method, new URL(req.url, 'http://localhost').pathname)) kind = 'static';
+        url = new URL(req.url, 'http://localhost');
+        if (isPageFile(req.method, url.pathname)) kind = 'static';
       } catch {
-        // not a path: an API request (and refused below)
+        // not a path ("//"): an API request (and refused below)
       }
       const over = guard.request(ip, group, kind);
       if (over) {
         status = 429;
+        url = null; // no log line: a flood would take the minute's lines from everybody else
         if (!proxyHops) {
           // reached directly: the connection goes, with whatever it pipelined behind this request, and the front
           // door closes that address's new connections while it is blocked
@@ -2798,7 +2033,7 @@ export function createRelayer({
         sendJson(res, 429, { error: `too many requests from ${who}: nothing was done; try again in ${over.retryAfterSec}s`, code: 'RateLimited', limit: 'requests', retryAfterSec: over.retryAfterSec }, { 'retry-after': String(over.retryAfterSec) });
         return;
       }
-      url = new URL(req.url, 'http://localhost');
+      if (!url) throw new HttpError(400, 'BadRequest', 'the request names no path');
       if (url.pathname.startsWith('/api/')) {
         let out;
         if (url.pathname === '/api/config' && req.method === 'GET') {
@@ -2941,23 +2176,6 @@ export function createRelayer({
   };
 }
 
-/** Whether a socket address is this machine's own (IPv4 127.0.0.0/8, IPv6 ::1, or 127.x mapped into IPv6). */
-export function isLoopback(address) {
-  const a = String(address ?? '');
-  return a === '::1' || /^(::ffff:)?127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/i.test(a);
-}
-
-/**
- * Whether a /healthz request is the operator's, who also sees its operator parts (the rehearsal keeper's status).
- * Behind trusted proxies (`hops`, TRUST_PROXY 1 or more): a request with no X-Forwarded-For at all, which only the
- * proxy itself sends (on the public demo the Durable Object's status and readiness requests; every visitor's
- * request passes the Pages Function, which writes the header, and the Worker, which refuses one without it). With
- * no proxy: a request from this machine (a loopback socket address). Anything else is a visitor's.
- */
-export function operatorView(remoteAddress, forwardedFor, hops = 0) {
-  return hops ? forwardedFor === undefined : isLoopback(remoteAddress);
-}
-
 /**
  * `log` at most `perMin` lines a minute: past that, lines are counted and the first line of a later minute says
  * how many were left out (a flood of requests cannot fill the log). Returns the limited log function.
@@ -2993,156 +2211,6 @@ export function rateLimitedLog(log, { perMin = LOG_LINES_PER_MIN, now = Date.now
  */
 export function openFrontDoor(httpServer, { penalties, trustProxy = false, perClient = MAX_CONNECTIONS_PER_CLIENT, perGroup = MAX_CONNECTIONS_PER_GROUP, max = MAX_CONNECTIONS, log = () => {}, now = Date.now, ...rest } = {}) {
   return frontDoor(httpServer, { keyOf: clientKeyOf, groupOf, penalties, trustProxy, perClient, perGroup, max, now, log: rateLimitedLog(log, { perMin: 60, now }), ...rest });
-}
-
-/**
- * How many reverse proxies in front of the relayer are trusted to append to X-Forwarded-For: TRUST_PROXY
- * unset or '0' -> 0 (the socket address is the client), '1' -> one (the usual single proxy), up to 5.
- * true counts as 1. Anything else is refused at start rather than guessed.
- */
-export function proxyHopsFrom(v) {
-  if (v === undefined || v === null || v === false || v === '' || v === 0 || v === '0') return 0;
-  if (v === true) return 1;
-  const n = typeof v === 'number' ? v : /^\d+$/.test(String(v)) ? Number(v) : NaN;
-  if (!Number.isInteger(n) || n < 0 || n > 5) throw new Error(`TRUST_PROXY must be the number of trusted proxies (0-5), got ${JSON.stringify(v)}`);
-  return n;
-}
-
-/**
- * The client address a per-IP limit counts: with `hops` trusted proxies, the entry the outermost trusted
- * proxy appended to X-Forwarded-For, the hops-th from the right (each proxy appends the address it was
- * reached from, so everything to the left of it is whatever the client sent and is never trusted). With
- * no trusted proxy, or a header shorter than the trusted chain (a request that did not pass through
- * them all), the socket address.
- */
-export function clientIpFrom(remoteAddress, forwardedFor, hops = 0) {
-  const socket = remoteAddress ?? 'unknown';
-  if (!hops) return socket;
-  const list = (Array.isArray(forwardedFor) ? forwardedFor.join(',') : String(forwardedFor ?? ''))
-    .split(',')
-    .map((x) => x.trim());
-  // a header shorter than the trusted chain (the request did not pass through every proxy), or an empty
-  // entry where the outermost proxy's should be: the socket address
-  return list[list.length - hops] || socket;
-}
-
-/**
- * An IPv4 address in any spelling inet_aton accepts ("192.0.2.1", "192.000.002.001", "0xc0.0.2.1",
- * "3221225985", "192.0.513") -> its dotted-decimal form, or null. A leading zero makes a part octal, as
- * inet_aton reads it.
- */
-export function canonicalIPv4(s) {
-  const parts = String(s).split('.');
-  if (parts.length < 1 || parts.length > 4) return null;
-  const nums = [];
-  for (const p of parts) {
-    let n;
-    if (/^0x[0-9a-f]+$/i.test(p)) n = parseInt(p.slice(2), 16);
-    else if (/^0[0-7]*$/.test(p)) n = parseInt(p, 8);
-    else if (/^[1-9]\d*$/.test(p)) n = Number(p);
-    else return null;
-    if (!Number.isSafeInteger(n)) return null;
-    nums.push(n);
-  }
-  const last = nums.pop();
-  if (nums.some((n) => n > 255) || last >= 2 ** (8 * (4 - nums.length))) return null;
-  let v = 0;
-  for (const n of nums) v = v * 256 + n;
-  v = v * 2 ** (8 * (4 - nums.length)) + last;
-  return [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join('.');
-}
-
-/**
- * The key a client's limits are counted under (a visitor): an IPv4 address in dotted-decimal form; an IPv6
- * address by its /64 ("2001:db8:1:2::/64"), since one host commonly holds a whole /64 and could otherwise
- * take a new address for each request; an IPv6 address that carries an IPv4 address (IPv4-mapped
- * "::ffff:192.0.2.1", how a dual-stack socket reports an IPv4 client; IPv4-translated "::ffff:0:192.0.2.1";
- * IPv4-compatible "::192.0.2.1"), and a 6to4 address (2002:c000:0201::/48, the /48 that belongs to 192.0.2.1)
- * or a Teredo address (2001:0::/32, whose last 32 bits are the client's public IPv4 address inverted), as that
- * IPv4 address, so one IPv4 client is one visitor however it is spelled or tunnelled. A zone ("%eth0"), brackets and a port some proxies append ("[v6]:443", "v4:5678") are dropped.
- * Anything that is not an address is "?" and the first 60 characters (all of them one group, "?": groupOf).
- */
-export function clientKeyOf(address) {
-  let a = String(address ?? '').trim();
-  let m;
-  if ((m = /^\[([^\]]+)\](?::\d{1,5})?$/.exec(a))) a = m[1];
-  else if ((m = /^([0-9a-fx.]+):\d{1,5}$/i.exec(a))) a = m[1];
-  const zone = a.indexOf('%');
-  if (zone > 0 && isIPv6(a.slice(0, zone))) a = a.slice(0, zone);
-  if (isIPv6(a)) {
-    const g = ipv6Groups(a);
-    const v4 = () => `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
-    const zero = (from, to) => g.slice(from, to).every((x) => x === 0);
-    if (zero(0, 5) && g[5] === 0xffff) return v4(); // ::ffff:a.b.c.d (IPv4-mapped)
-    if (zero(0, 4) && g[4] === 0xffff && g[5] === 0) return v4(); // ::ffff:0:a.b.c.d (IPv4-translated)
-    if (zero(0, 6) && g[6] >= 0x0100) return v4(); // ::a.b.c.d (IPv4-compatible; not :: or ::1)
-    if (g[0] === 0x2002) return `${g[1] >> 8}.${g[1] & 255}.${g[2] >> 8}.${g[2] & 255}`; // 6to4: 2002:AABB:CCDD::/48
-    if (g[0] === 0x2001 && g[1] === 0) {
-      const [a, b] = [g[6] ^ 0xffff, g[7] ^ 0xffff]; // Teredo: the client's public address, inverted
-      return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
-    }
-    return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
-  }
-  const v4 = /^[0-9a-fx.]+$/i.test(a) ? canonicalIPv4(a) : null;
-  if (v4) return v4;
-  return `?${a.slice(0, 60) || 'unknown'}`;
-}
-
-/** A valid IPv6 address (isIPv6, no zone) -> its eight 16-bit groups. */
-function ipv6Groups(a) {
-  let s = a.toLowerCase();
-  const v4 = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
-  if (v4) {
-    const [b0, b1, b2, b3] = v4.slice(1).map(Number);
-    s = `${s.slice(0, v4.index)}${((b0 << 8) | b1).toString(16)}:${((b2 << 8) | b3).toString(16)}`;
-  }
-  const [head, tail] = s.includes('::') ? s.split('::') : [s, null];
-  const h = head ? head.split(':') : [];
-  const t = tail ? tail.split(':') : [];
-  const groups = tail === null ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
-  return groups.map((x) => parseInt(x, 16));
-}
-
-/** Reads a JSON body of at most BODY_LIMIT bytes. */
-export function readJson(req, limit = BODY_LIMIT) {
-  return new Promise((resolveBody, reject) => {
-    const type = String(req.headers['content-type'] ?? '');
-    if (!/^application\/json\b/i.test(type)) {
-      req.resume();
-      reject(new HttpError(415, 'UnsupportedMediaType', 'send application/json'));
-      return;
-    }
-    if (Number(req.headers['content-length']) > limit) {
-      req.resume();
-      reject(new HttpError(413, 'TooLarge', `body over ${limit} bytes`));
-      return;
-    }
-    const chunks = [];
-    let size = 0;
-    let over = false;
-    req.on('data', (c) => {
-      if (over) return;
-      size += c.length;
-      if (size > limit) {
-        over = true;
-        chunks.length = 0;
-        reject(new HttpError(413, 'TooLarge', `body over ${limit} bytes`));
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('end', () => {
-      if (over) return;
-      try {
-        const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
-        resolveBody(v);
-      } catch {
-        reject(new HttpError(400, 'BadJson', 'the body is not a JSON object'));
-      }
-    });
-    req.on('error', reject);
-  });
 }
 
 // ---------------------------------------------------------------- main
