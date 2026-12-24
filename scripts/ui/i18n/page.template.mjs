@@ -119,6 +119,15 @@ export function render(EN) {
   /** Two elements for one place: the rehearsal's and Circle's; app.js shows the open tab's. */
   const either = (rehearsal, circle) => `${rehearsal('class="mode-only" data-only="rehearsal"')}${circle('class="mode-only" data-only="circle" hidden')}`;
 
+  /** Two texts for one place: without the "Sign first" tab and with it. app.js shows the second when the relayer and the pin have that tab. */
+  const OFF = 'data-sign="off"';
+  const ON = 'data-sign="on" hidden';
+
+  /** A word's meaning; the address's also says where the key is kept, which the "Sign first" tab does its own way. */
+  const define = (tag, term, attrs = '') => (Object.hasOwn(EN, `gl.${term}.defSign`)
+    ? n(tag, `gl.${term}.def`, {}, `${attrs} ${OFF}`.trim()) + n(tag, `gl.${term}.defSign`, {}, `${attrs} ${ON}`.trim())
+    : n(tag, `gl.${term}.def`, {}, attrs));
+
   const stepHead = (i, key) => {
     const state = i === 1 ? 'working' : 'upcoming'; // until the script knows the address's account
     return `<header class="step-head"><span class="step-num" aria-hidden="true">${i}</span><h3 id="step-${i}-title" class="step-title"><span class="vh">${i}. </span>${t('span', key, `id="step-${i}-name"`)}</h3>${t('span', `step.state.${state}`, `class="step-badge" id="step-${i}-badge" data-state="${state}"`)}</header>`;
@@ -136,7 +145,7 @@ export function render(EN) {
     `<tr role="row">${rowHead(t('span', whatKey))}${cellOn('Base Sepolia', burn(burnHash))}${cellOn('Stellar', tx(landHash))}${cell('ev.colLedger', `<span translate="no">${ledger}</span>`)}${cell('ev.colArrived', `<span translate="no">${arrived}</span>`, 'num')}${cell('ev.colFee', `<span translate="no">${fee}</span>`, 'num')}</tr>`;
   const refusal = (key, hashes) =>
     `<tr role="row">${rowHead(t('span', `ev.r${key}`))}${cell('ev.colTx', `<span class="hash-list">${hashes.map(tx).join('')}</span>`)}${cell('ev.colBy', t('span', `ev.r${key}By`))}${cell('ev.colShows', t('span', `ev.r${key}Shows`))}</tr>`;
-  const contractRow = (key, html, warn = false) => `<tr role="row">${rowHead(`${t('span', key)}${warn ? t('span', 'ev.never', 'class="never"') : ''}`)}${cell('ev.colId', html)}</tr>`;
+  const contractRow = (key, html, warn = false, attrs = '') => `<tr role="row"${at(attrs)}>${rowHead(`${t('span', key)}${warn ? t('span', 'ev.never', 'class="never"') : ''}`)}${cell('ev.colId', html)}</tr>`;
   /** A table in a named region keyboard users can scroll, should it ever be wider than the page (narrow screens stack it). */
   const tableWrap = (labelKey, html) => `<div class="table-wrap" tabindex="0" role="region" ${a({ 'aria-label': labelKey })}>${html}</div>`;
   const attempt = (time, outcomeKey, whatKey, kept, hash) => `<li class="attempt">
@@ -176,6 +185,7 @@ export function render(EN) {
       <noscript>${t('p', 'banner.noscript', 'class="banner"')}</noscript>
       <p id="pin-note" class="banner" role="note" hidden></p>
       <p id="page-alert" class="banner banner-alert" role="alert" hidden></p>
+      <p id="sign-banner" class="banner" role="status" hidden></p>
     </div>
 
     <section class="hero" id="top" aria-labelledby="hero-title">
@@ -183,7 +193,7 @@ export function render(EN) {
       <div class="lead">
         <div class="lede">
           ${n('p', 'hero.plain', { trustline: word('trustline') })}
-          ${t('p', 'hero.who', 'class="for-whom"')}
+          <p class="for-whom">${t('span', 'hero.who')}<span ${ON}>${SP}${t('span', 'hero.whoSign')}</span></p>
         </div>
         <div class="go">
           ${t('a', 'hero.try', 'id="hero-try" class="btn btn-primary" href="#try"')}
@@ -234,7 +244,8 @@ export function render(EN) {
       <div class="two-up others">
         <div>
           ${t('h3', 'why.sponsorTitle', 'class="mid"')}
-          ${t('p', 'why.sponsor')}
+          ${t('p', 'why.sponsor', OFF)}
+          ${t('p', 'why.sponsorSign', ON)}
         </div>
         <div>
           ${t('h3', 'why.contractTitle', 'class="mid"')}
@@ -257,12 +268,15 @@ export function render(EN) {
       <header class="try-head">
         ${t('h2', 'try.title', 'id="try-title" class="big biggest"')}
         ${either((c) => t('p', 'try.lede', c), (c) => t('p', 'try.ledeCircle', `id="circle-lede" ${c}`))}
+        ${n('p', 'sign.lede', { relayer: word('relayer') }, 'id="sign-lede" hidden')}
+        ${n('p', 'sign.hint', { link: `<a data-var="link" href="#tab-sign">${t('span', 'sign.hint.link')}</a>` }, 'id="sign-hint" hidden')}
       </header>
       <div class="choice">
         ${t('p', 'try.tabs', 'class="l" id="tabs-label"')}
         <div class="tabs" role="tablist" aria-labelledby="tabs-label">
           ${t('button', 'try.tab.circle', 'role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1"')}
           ${t('button', 'try.tab.rehearsal', 'role="tab" type="button" id="tab-rehearsal" class="tab" data-mode="rehearsal" aria-controls="try-panel" aria-selected="true"')}
+          ${t('button', 'sign.tab', 'role="tab" type="button" id="tab-sign" class="tab" data-mode="sign" aria-controls="sign-panel" aria-selected="false" tabindex="-1" hidden')}
         </div>
       </div>
       <div id="try-panel" class="try-panel" role="tabpanel" aria-labelledby="tab-rehearsal" data-mode="rehearsal">
@@ -523,6 +537,7 @@ export function render(EN) {
               <div id="result" class="result" tabindex="-1" hidden></div>
         </article>
       </div>
+      <div id="sign-panel" class="try-panel" role="tabpanel" aria-labelledby="tab-sign" hidden></div>
     </section>
 
     <section id="how" class="section how" aria-labelledby="how-title">
@@ -568,6 +583,7 @@ export function render(EN) {
             <div>${t('dt', 'terms.fee', 'class="l"')}<dd class="box" translate="no">0.3190285 USDC</dd></div>
             <div>${t('dt', 'terms.advance', 'class="l"')}<dd class="box" translate="no">1.6 XLM</dd></div>
           </dl>
+          ${t('p', 'how.signFirst', ON)}
           ${t('p', 'how.circle')}
         </div>
         <div>
@@ -580,7 +596,10 @@ export function render(EN) {
     <section class="section limits" aria-labelledby="limits-title">
       ${t('h2', 'how.limitsTitle', 'id="limits-title" class="ref"')}
       <ul class="limit-list">
-        ${['how.limit1', 'how.stood', 'how.limit3', 'how.limit4'].map((k) => t('li', k)).join('\n        ')}
+        ${['how.limit1', 'how.stood'].map((k) => t('li', k)).join('\n        ')}
+        <li>${t('span', 'how.limit3')}<span ${ON}>${SP}${t('span', 'how.limit3Sign')}</span></li>
+        ${t('li', 'how.limit4')}
+        ${t('li', 'how.limit5', ON)}
       </ul>
     </section>
 
@@ -636,6 +655,9 @@ export function render(EN) {
               ${contractRow('ev.cCircle', idLink('contract', 'CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG'), true)}
               ${contractRow('ev.cRehearsal', idLink('contract', 'CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62'), true)}
               ${contractRow('ev.cWasm', plainId('1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33'))}
+              ${contractRow('ev.cSignCircle', idLink('contract', 'CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ'), true, ON)}
+              ${contractRow('ev.cSignRehearsal', idLink('contract', 'CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX'), true, ON)}
+              ${contractRow('ev.cSignWasm', plainId('25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82'), false, ON)}
               ${contractRow('ev.cUsdc', idLink('contract', 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'))}
               ${contractRow('ev.cForwarder', idLink('contract', 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ'))}
               ${contractRow('ev.cTestusd', idLink('contract', 'CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB'))}
@@ -644,7 +666,8 @@ export function render(EN) {
               ${contractRow('ev.cRelayerRehearsal', idLink('account', 'GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY'))}
             </tbody>
           </table>`)}
-        ${t('p', 'ev.wasmNote', 'class="note"')}
+        ${t('p', 'ev.wasmNote', `class="note" ${OFF}`)}
+        ${t('p', 'ev.wasmNoteSign', `class="note" ${ON}`)}
       </details>
 
       <details class="fold">
@@ -683,7 +706,7 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
           <details class="fold" data-fold="glossary">
             <summary>${t('h2', 'gl.title', 'id="gl-title"')}</summary>
             <dl class="glossary">
-              ${TERMS.map((term) => `<div class="gl-item" id="g-${term}">${t('dt', `gl.${term}`)}${n('dd', `gl.${term}.def`, {})}</div>`).join('\n            ')}
+              ${TERMS.map((term) => `<div class="gl-item" id="g-${term}">${t('dt', `gl.${term}`)}${define('dd', term)}</div>`).join('\n            ')}
             </dl>
           </details>
         </section>
@@ -755,7 +778,7 @@ npm run demo</code></pre>${copyBtn('git clone REPO_URL\ncd REPO_NAME\nnpm ci\nnp
 
   // one popover for each word a sentence above links
   const popovers = TERMS.filter((term) => linked.has(term)).map(
-    (term) => `<div id="tip-${term}" class="tip" popover>${t('p', `gl.${term}`, 'class="tip-term"')}${n('p', `gl.${term}.def`, {}, 'class="tip-def"')}<p class="tip-more"><a href="#g-${term}" data-close-tip>${t('span', 'gl.more')}</a><button type="button" class="btn btn-ghost" popovertarget="tip-${term}" popovertargetaction="hide">${t('span', 'toast.close')}</button></p></div>`,
+    (term) => `<div id="tip-${term}" class="tip" popover>${t('p', `gl.${term}`, 'class="tip-term"')}${define('p', term, 'class="tip-def"')}<p class="tip-more"><a href="#g-${term}" data-close-tip>${t('span', 'gl.more')}</a><button type="button" class="btn btn-ghost" popovertarget="tip-${term}" popovertargetaction="hide">${t('span', 'toast.close')}</button></p></div>`,
   ).join('\n  ');
 
   const font = (file) => `<link rel="preload" href="/${file}.woff2" as="font" type="font/woff2" crossorigin>`;

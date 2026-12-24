@@ -65,6 +65,7 @@
       <noscript><p data-i18n="banner.noscript" class="banner">This page signs in your browser and needs JavaScript. You can still read what happens in the transaction and look at the transactions below.</p></noscript>
       <p id="pin-note" class="banner" role="note" hidden></p>
       <p id="page-alert" class="banner banner-alert" role="alert" hidden></p>
+      <p id="sign-banner" class="banner" role="status" hidden></p>
     </div>
 
     <section class="hero" id="top" aria-labelledby="hero-title">
@@ -72,7 +73,7 @@
       <div class="lead">
         <div class="lede">
           <p data-i18n="hero.plain" data-i18n-nodes>Circle can only deliver to a user’s Stellar address (G…) if it already has an account and a USDC <button type="button" class="word" data-var="trustline" popovertarget="tip-trustline"><span data-i18n="word.trustline">trustline</span></button>. Grubstake opens both in the transaction that delivers the money, and the deposit pays for it.</p>
-          <p data-i18n="hero.who" class="for-whom">For wallets whose users receive USDC from another chain.</p>
+          <p class="for-whom"><span data-i18n="hero.who">For wallets whose users receive USDC from another chain.</span><span data-sign="on" hidden><span class="sp"> </span><span data-i18n="hero.whoSign">Users can sign before the money is sent, and be offline when it arrives.</span></span></p>
         </div>
         <div class="go">
           <a data-i18n="hero.try" id="hero-try" class="btn btn-primary" href="#try">Try it on testnet</a>
@@ -123,7 +124,8 @@
       <div class="two-up others">
         <div>
           <h3 data-i18n="why.sponsorTitle" class="mid">Why not sponsor the account?</h3>
-          <p data-i18n="why.sponsor">A wallet can pay for the account itself. That locks 1.5 XLM for each user until the account closes or covers its own reserve, and it takes a separate transaction before the deposit. It costs less, and it is the better choice when the wallet is happy to pay, or when the user will be offline as the money arrives. Grubstake is for when the deposit should pay, and nothing should be opened for money that never comes.</p>
+          <p data-i18n="why.sponsor" data-sign="off">A wallet can pay for the account itself. That locks 1.5 XLM for each user until the account closes or covers its own reserve, and it takes a separate transaction before the deposit. It costs less, and it is the better choice when the wallet is happy to pay, or when the user will be offline as the money arrives. Grubstake is for when the deposit should pay, and nothing should be opened for money that never comes.</p>
+          <p data-i18n="why.sponsorSign" data-sign="on" hidden>A wallet can pay for the account itself. That locks 1.5 XLM for each user until the account closes or covers its own reserve, and it takes a separate transaction before the deposit. It costs less, and it is the better choice when the wallet is happy to pay, or when nobody knows yet how much will come and when. Grubstake is for when the deposit should pay, and nothing should be opened for money that never comes. A user who will be offline as the money arrives can sign first.</p>
         </div>
         <div>
           <h3 data-i18n="why.contractTitle" class="mid">Why not a contract account?</h3>
@@ -161,12 +163,15 @@
       <header class="try-head">
         <h2 data-i18n="try.title" id="try-title" class="big biggest">Now make your own deposit</h2>
         <p data-i18n="try.lede" class="mode-only" data-only="rehearsal">There is nothing to install. This tab makes a new address, gets it a test deposit and shows you what arrived.</p><p data-i18n="try.ledeCircle" id="circle-lede" class="mode-only" data-only="circle" hidden>Get Circle’s testnet USDC at an address that has no account yet.</p>
+        <p data-i18n="sign.lede" data-i18n-nodes id="sign-lede" hidden>Sign now, and you can be away when the deposit arrives. A new Stellar address needs its owner’s signature before it can receive USDC. In this tab you give it before the money is sent, and the <button type="button" class="word" data-var="relayer" popovertarget="tip-relayer"><span data-i18n="word.relayer">relayer</span></button> uses it to deliver the deposit.</p>
+        <p data-i18n="sign.hint" data-i18n-nodes id="sign-hint" hidden>Can’t stay until it arrives? <a data-var="link" href="#tab-sign"><span data-i18n="sign.hint.link">Sign first, and be away when it arrives</span></a></p>
       </header>
       <div class="choice">
         <p data-i18n="try.tabs" class="l" id="tabs-label">What to deposit</p>
         <div class="tabs" role="tablist" aria-labelledby="tabs-label">
           <button data-i18n="try.tab.circle" role="tab" type="button" id="tab-circle" class="tab" data-mode="circle" aria-controls="try-panel" aria-selected="false" tabindex="-1">Test USDC from Circle</button>
           <button data-i18n="try.tab.rehearsal" role="tab" type="button" id="tab-rehearsal" class="tab" data-mode="rehearsal" aria-controls="try-panel" aria-selected="true">Rehearsal token</button>
+          <button data-i18n="sign.tab" role="tab" type="button" id="tab-sign" class="tab" data-mode="sign" aria-controls="sign-panel" aria-selected="false" tabindex="-1" hidden>Sign first</button>
         </div>
       </div>
       <div id="try-panel" class="try-panel" role="tabpanel" aria-labelledby="tab-rehearsal" data-mode="rehearsal">
@@ -454,6 +459,7 @@
               <div id="result" class="result" tabindex="-1" hidden></div>
         </article>
       </div>
+      <div id="sign-panel" class="try-panel" role="tabpanel" aria-labelledby="tab-sign" hidden></div>
     </section>
 
     <section id="how" class="section how" aria-labelledby="how-title">
@@ -499,6 +505,7 @@
             <div><dt data-i18n="terms.fee" class="l">Fee</dt><dd class="box" translate="no">0.3190285 USDC</dd></div>
             <div><dt data-i18n="terms.advance" class="l">XLM advance</dt><dd class="box" translate="no">1.6 XLM</dd></div>
           </dl>
+          <p data-i18n="how.signFirst" data-sign="on" hidden>If you sign first, there is no transfer yet. Your signature then names the least that must arrive in place of the CCTP nonce.</p>
           <p data-i18n="how.circle">Circle’s own checks still apply: its contract verifies the attestation and refuses a message that was already used.</p>
         </div>
         <div>
@@ -513,8 +520,9 @@
       <ul class="limit-list">
         <li data-i18n="how.limit1">There is no mainnet deployment, and the code has not been audited.</li>
         <li data-i18n="how.stood">The rehearsal uses a test token (TESTUSD) and this project’s mock forwarder, not Circle, so you can try the page without burning any USDC.</li>
-        <li data-i18n="how.limit3">You can sign with a key made in this tab or with a Varial wallet. The Varial option has only been tested with a simulated extension.</li>
+        <li><span data-i18n="how.limit3">You can sign with a key made in this tab or with a Varial wallet. The Varial option has only been tested with a simulated extension.</span><span data-sign="on" hidden><span class="sp"> </span><span data-i18n="how.limit3Sign">“Sign first” has no wallet option yet.</span></span></li>
         <li data-i18n="how.limit4">This page can’t burn your own USDC. Use Circle’s tools or this repository’s burn script.</li>
+        <li data-i18n="how.limit5" data-sign="on" hidden>If you sign first, you can’t take the signature back, and the relayer has to be running when the deposit comes. If it restarts before that, you have to open this page again. If costs rise above the fee you signed, nothing is delivered until you open it again and sign a new quote.</li>
       </ul>
     </section>
 
@@ -570,6 +578,9 @@
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cCircle">Grubstake contract, Circle USDC</span><span data-i18n="ev.never" class="never">Don’t send funds here. They can’t be recovered.</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG" target="_blank" rel="noopener noreferrer" title="CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG" translate="no">CCV6…TKIG</a><button type="button" class="copy" data-copy="CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cRehearsal">Grubstake contract, rehearsal</span><span data-i18n="ev.never" class="never">Don’t send funds here. They can’t be recovered.</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62" target="_blank" rel="noopener noreferrer" title="CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62" translate="no">CCTU…ES62</a><button type="button" class="copy" data-copy="CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cWasm">Wasm hash of both (sha256)</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><code title="1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33" translate="no">1a6f41c7…0717b33</code><button type="button" class="copy" data-copy="1a6f41c743ad256e7332056e47eb78dfd67367abf555ffd31cf02124a0717b33" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
+              <tr role="row" data-sign="on" hidden><th scope="row" role="rowheader"><span data-i18n="ev.cSignCircle">Grubstake contract for signing first, Circle USDC</span><span data-i18n="ev.never" class="never">Don’t send funds here. They can’t be recovered.</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ" target="_blank" rel="noopener noreferrer" title="CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ" translate="no">CCKO…KXZQ</a><button type="button" class="copy" data-copy="CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
+              <tr role="row" data-sign="on" hidden><th scope="row" role="rowheader"><span data-i18n="ev.cSignRehearsal">Grubstake contract for signing first, rehearsal</span><span data-i18n="ev.never" class="never">Don’t send funds here. They can’t be recovered.</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX" target="_blank" rel="noopener noreferrer" title="CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX" translate="no">CC27…ENFX</a><button type="button" class="copy" data-copy="CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
+              <tr role="row" data-sign="on" hidden><th scope="row" role="rowheader"><span data-i18n="ev.cSignWasm">Wasm hash of these two (sha256)</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><code title="25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82" translate="no">25f97547…c53ed82</code><button type="button" class="copy" data-copy="25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cUsdc">Circle’s testnet USDC (Stellar asset contract)</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" target="_blank" rel="noopener noreferrer" title="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" translate="no">CBIE…DAMA</a><button type="button" class="copy" data-copy="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cForwarder">Circle’s testnet CctpForwarder</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ" target="_blank" rel="noopener noreferrer" title="CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ" translate="no">CA66…4VSZ</a><button type="button" class="copy" data-copy="CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cTestusd">TESTUSD (rehearsal test token)</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/contract/CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB" target="_blank" rel="noopener noreferrer" title="CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB" translate="no">CBEF…6TKB</a><button type="button" class="copy" data-copy="CBEFMLDD6E6VZU5MIYF46ASHPTJOSMUZP6JO5NAMPVVD7NQSQCR66TKB" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
@@ -578,7 +589,8 @@
               <tr role="row"><th scope="row" role="rowheader"><span data-i18n="ev.cRelayerRehearsal">Relayer for rehearsals (also the second relayer above)</span></th><td role="cell" data-label="Id" data-i18n-attr="data-label=ev.colId"><span class="hash"><a href="https://stellar.expert/explorer/testnet/account/GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY" target="_blank" rel="noopener noreferrer" title="GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY" translate="no">GAYB…LWXY</a><button type="button" class="copy" data-copy="GAYBJQX456YNPMHEME6XL7KKBP6KDNHDOLCKEHP7JIWQ3DLKGBMZLWXY" aria-label="Copy the full value" data-i18n-attr="aria-label=a11y.copyValue"><span data-i18n="recipient.copy" class="btn-label">Copy</span></button></span></td></tr>
             </tbody>
           </table></div>
-        <p data-i18n="ev.wasmNote" class="note">CI rebuilds the 7,048-byte Wasm and compares it byte for byte. Both testnet contracts run it.</p>
+        <p data-i18n="ev.wasmNote" class="note" data-sign="off">CI rebuilds the 7,048-byte Wasm and compares it byte for byte. Both testnet contracts run it.</p>
+        <p data-i18n="ev.wasmNoteSign" class="note" data-sign="on" hidden>CI rebuilds both Wasm files (7,048 and 8,006 bytes) and compares them byte for byte. The testnet contracts run them.</p>
       </details>
 
       <details class="fold">
@@ -641,7 +653,7 @@ const { route, landed } = await receiveWithWallet({
           <details class="fold" data-fold="glossary">
             <summary><h2 data-i18n="gl.title" id="gl-title">Words on this page</h2></summary>
             <dl class="glossary">
-              <div class="gl-item" id="g-address"><dt data-i18n="gl.address">Address (G…)</dt><dd data-i18n="gl.address.def" data-i18n-nodes>A Stellar public key: 56 characters starting with G. Anyone can send to it; only the holder of its secret key can sign for it. Here the key is made in your browser and kept only in this tab (sessionStorage).</dd></div>
+              <div class="gl-item" id="g-address"><dt data-i18n="gl.address">Address (G…)</dt><dd data-i18n="gl.address.def" data-i18n-nodes data-sign="off">A Stellar public key: 56 characters starting with G. Anyone can send to it; only the holder of its secret key can sign for it. Here the key is made in your browser and kept only in this tab (sessionStorage).</dd><dd data-i18n="gl.address.defSign" data-i18n-nodes data-sign="on" hidden>A Stellar public key: 56 characters starting with G. Anyone can send to it; only the holder of its secret key can sign for it. Here the key is made in your browser and never sent. The first two choices keep it only in this tab (sessionStorage). “Sign first” keeps it in this browser until you delete it (localStorage).</dd></div>
             <div class="gl-item" id="g-account"><dt data-i18n="gl.account">Account</dt><dd data-i18n="gl.account.def" data-i18n-nodes>An address becomes an account when it is funded on the network with at least the minimum XLM reserve. Until then the network has no record of it.</dd></div>
             <div class="gl-item" id="g-trustline"><dt data-i18n="gl.trustline">Trustline</dt><dd data-i18n="gl.trustline.def" data-i18n-nodes>An account’s opt-in to hold one specific token, such as Circle’s USDC. Without it the account cannot receive that token. Each trustline needs 0.5 XLM of reserve.</dd></div>
             <div class="gl-item" id="g-reserve"><dt data-i18n="gl.reserve">XLM reserve</dt><dd data-i18n="gl.reserve.def" data-i18n-nodes>XLM the network requires an account to keep: two base reserves (2 × 0.5 XLM) for the account and one per trustline. The relayer advances 1.6 XLM: 1.5 XLM of reserve and 0.1 XLM for your own fees. It stays in your account.</dd></div>

@@ -601,6 +601,29 @@ export const ERROR_TABLE = Object.freeze({
   PracticeAnswer: { funds: null, action: 'burnYourself' },
   RelayerUnavailable: { funds: null, action: 'tryAgain', tone: 'check' },
   NoClientAddress: { funds: null, action: 'reload' },
+  // a deposit signed in advance (/api/offer/*, sign-first.mjs): each sentence says what became of the signature
+  AlreadySetUp: { funds: null, action: 'newKey' },
+  SignatureUsed: { funds: null, action: 'tryAgain' }, // the relayer's word: a delivery found in the public record is no error
+  SetUpUnseen: { funds: null, action: 'tryAgain' }, // the page's own: AlreadySetUp, and public Horizon does not show it
+  SendUnsure: { funds: null, action: 'newQuote' },
+  FeeTooLow: { funds: null, action: 'newQuote' },
+  OfferBusy: { funds: null, action: 'tryAgain' },
+  UnknownOffer: { funds: null, action: 'tryAgain' },
+  ArrivalBelowMinimum: { funds: null, action: 'otherHash' },
+  AnotherTransfer: { funds: null, action: 'otherHash' },
+  NotAttested: { funds: null, action: 'tryAgain' },
+  BurnUnknown: { funds: null, action: 'otherHash' },
+  AdvanceTooSmall: { funds: null, action: 'newQuote' },
+  NotDelivered: { funds: null, action: 'tryAgain' },
+  Unconfirmed: { funds: null, action: 'tryAgain', tone: 'check' },
+  MinimumNotAboveFee: { funds: null, action: 'newQuote' },
+  BadTerms: { funds: null, action: 'newQuote' },
+  BadOffer: { funds: null, action: 'newQuote' },
+  EntryMismatch: { funds: null, action: 'newQuote' },
+  AnotherNetwork: { funds: null, action: 'newQuote' },
+  AnotherRelayer: { funds: null, action: 'newQuote' },
+  BadId: { funds: 'done', action: 'reload' },
+  BadDomain: { funds: 'done', action: 'reload' },
   ExpiredInQueue: { funds: null, action: 'landAgain' },
   NotApplied: { funds: null, action: 'landAgain' },
   NetworkFeeAboveQuote: { funds: null, action: 'tryAgain' },
@@ -709,9 +732,9 @@ export const ERROR_TABLE = Object.freeze({
 
 /** Contract and Circle names with a sentence of their own. */
 const NAMED = new Set(['FeeExceedsArrival', 'NothingArrived', 'AdvanceRequired', 'BindMismatch', 'NegativeAmount', 'EnforcedPause', 'SignerNotAttester', 'NonceAlreadyUsed', 'MessageExpired']);
-const BAD_REQUEST = new Set(['BadRequest', 'BadJson', 'BadHex', 'BadHash', 'BadInstance', 'BadAddress', 'TooLarge', 'UnsupportedMediaType', 'MethodNotAllowed', 'NotFound']);
+const BAD_REQUEST = new Set(['BadRequest', 'BadJson', 'BadHex', 'BadHash', 'BadInstance', 'BadAddress', 'TooLarge', 'UnsupportedMediaType', 'MethodNotAllowed', 'NotFound', 'BadId', 'BadDomain']);
 const SIGNED_ENTRY = new Set(['BadSignature', 'NotSigned', 'AuthMismatch', 'BadEntry', 'RelayerMismatch', 'SeveralRecipientEntries', 'SignerChangedEntries', 'NonStandardEntry', 'UnexpectedSigner']);
-const RATE_BUCKETS = new Set(['rehearsal', 'land', 'refused', 'badsubmit', 'prepare', 'read', 'practice', 'practice:hour', 'practice:day', 'practice:dayOwn']);
+const RATE_BUCKETS = new Set(['rehearsal', 'land', 'refused', 'badsubmit', 'prepare', 'read', 'practice', 'practice:hour', 'practice:day', 'practice:dayOwn', 'offerquote', 'offer']);
 /** The services the relayer paces its requests to, as a 503 Busy names them (upstream.mjs budgets). */
 const SERVICES = Object.freeze({ horizon: 'Horizon', rpc: 'RPC', iris: 'Circle Iris API' });
 /**
@@ -719,6 +742,26 @@ const SERVICES = Object.freeze({ horizon: 'Horizon', rpc: 'RPC', iris: 'Circle I
  * for a landing. Every refusal of one means that nothing was burned.
  */
 const PRACTICE = Object.freeze({ InvalidStrkey: 'err.practice.address', Upstream: 'err.practice.upstream', NotFound: 'err.practice.notFound', Offline: 'err.practice.lost', RelayerUnavailable: 'err.practice.lost' });
+
+/**
+ * The same for a deposit signed in advance: codes that are also a landing's or a wallet's, as they are said while a quote is
+ * asked for (ctx.offer 'quote') and once it is signed ('send'), with the action when it is another one too.
+ */
+const REFUSED = ['err.offerRefused', 'newQuote'];
+const ELSEWHERE = ['err.offerElsewhere', 'newQuote'];
+const NO_FIT = ['err.offer.quote', 'tryAgain'];
+const OFFER = Object.freeze({
+  quote: Object.freeze({
+    ArrivalTooSmall: ['err.offer.tooSmall', 'tryAgain'], Upstream: ['err.upstream', 'tryAgain'], RelayerUnavailable: ['err.offline', 'tryAgain'],
+    ...Object.fromEntries(['BadQuote', 'NoBreakdown', 'NoNetReceipt', 'ReceiptMismatch', 'NetworkFeeImplausible', 'NetworkFeeAboveCheck', 'FeeAboveArrival', 'AdvanceTooLarge', 'WindowTooShort', 'ValidTooLong', 'AnotherAddress', 'AnotherContract'].map((c) => [c, NO_FIT])),
+  }),
+  send: Object.freeze({
+    Expired: ['err.offer.Expired', 'newQuote'], NotOver: ['err.offer.NotOver', 'tryAgain'], ExpiredUnread: ['err.offer.ExpiredUnread', 'tryAgain'], Offline: ['err.offer.lost', 'tryAgain'], RelayerUnavailable: ['err.offer.lost', 'tryAgain'],
+    Upstream: ['err.offer.upstream', 'tryAgain'], Internal: ['err.internal', 'tryAgain'], NonceAlreadyUsed: ['err.NonceAlreadyUsed', 'otherHash'], BadHash: ['circle.hashInvalid', 'otherHash'],
+    AnotherContract: ELSEWHERE, AnotherRelayer: ELSEWHERE, AnotherNetwork: ELSEWHERE,
+    ...Object.fromEntries(['BadOffer', 'BadTerms', 'EntryMismatch', 'NonStandardEntry', 'NotSigned', 'BadSignature', 'ExpiryTooLong', 'BadInstance'].map((c) => [c, REFUSED])),
+  }),
+});
 
 /** The limits of a 503 Busy whose sentence already says that nothing was burned. */
 const PRACTICE_BUSY = new Set(['practice', 'gasPrice']);
@@ -736,8 +779,8 @@ function plainKind(message) {
 
 /**
  * The headline of an error, as descriptors. `ctx`: { pinned (landing contracts), config (rehearsal bounds),
- * instance (the landing's), practice (true: a transfer from the demo's own wallet was asked for), t (to check which
- * keys exist) }.
+ * instance (the landing's), practice (true: a transfer from the demo's own wallet was asked for), offer ('quote' | 'send':
+ * a deposit signed in advance), t (to check which keys exist) }.
  */
 export function errorHeadline(e, ctx = {}) {
   const has = ctx.t?.has ?? ((key) => Object.hasOwn(EN, key));
@@ -749,6 +792,7 @@ export function errorHeadline(e, ctx = {}) {
   }
   const { fmt7 } = SDK ?? { fmt7: (v) => String(v) };
   if (ctx.practice && Object.hasOwn(PRACTICE, code ?? '')) return { parts: [k(PRACTICE[code])], kind: code, noFunds: true };
+  if (ctx.offer && Object.hasOwn(OFFER[ctx.offer], code ?? '')) return { parts: [k(OFFER[ctx.offer][code][0], { code: { code } })], kind: code };
   switch (code) {
     case 'NoNetReceipt':
     case 'BelowMinimum':
@@ -793,6 +837,9 @@ export function errorHeadline(e, ctx = {}) {
       if (e.limit && has(`err.RateLimited.${e.limit}`)) return { parts: [k(`err.RateLimited.${e.limit}`)], kind: code, noFunds: ['requests', 'inProgress', 'edge'].includes(e.limit) };
       return { parts: [k('err.RateLimited')], kind: code };
     }
+    case 'AlreadySetUp':
+    case 'SetUpUnseen':
+      return { parts: [k(`err.${code}`, { asset: ctx.instance === 'circle' ? 'USDC' : 'TESTUSD' })], kind: code };
     case 'RelayerLow':
       return { parts: [k('err.RelayerLow', { instance: k(`instance.${ctx.instance === 'circle' ? 'circle' : 'rehearsal'}.name`) })], kind: code };
     case 'NetworkFeeAboveCheck':
@@ -833,6 +880,7 @@ export function errorHeadline(e, ctx = {}) {
   if (NAMED.has(name)) return { parts: [k(`err.${name}`)], kind: name };
   if (e?.stage === 'failed' && e?.hash) return { parts: [k('err.txFailed', { code: { code } })], kind: 'txFailed', onChain: true };
   if (has(`err.${code}`)) return { parts: [k(`err.${code}`)], kind: code };
+  if (ctx.offer) return { parts: [k(ctx.offer === 'send' ? 'err.offer.failed' : 'err.generic', { code: { code } })], kind: code };
   if (e?.contractCode !== undefined || /^Contract#\d+$/.test(String(code))) return { parts: [k('err.contract', { code: { code } })], kind: 'contract' };
   return { parts: [k('err.generic', { code: { code } })], kind: 'generic' };
 }
@@ -880,6 +928,12 @@ export function errorView(e, ctx = {}) {
     if (!row || row.funds === 'check') funds = null;
     tone = 'safe';
     if (action === 'reload') action = 'tryAgain';
+  }
+  if (ctx.offer) {
+    // the sentence says what became of the signature, and the same offer can always be handed over again
+    funds = null;
+    tone = row?.tone === 'check' && e?.code === 'Unconfirmed' ? 'check' : 'safe';
+    action = OFFER[ctx.offer][e?.code]?.[1] ?? (['newKey', 'newQuote', 'otherHash'].includes(action) ? action : 'tryAgain');
   }
   if (action === 'wait' && !(wait > 0)) action = 'tryAgain';
   const nonce = e?.code === 'MessageExpired' || h.kind === 'MessageExpired' ? e?.nonce ?? null : null;

@@ -158,6 +158,7 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .go .small { grid-column: 1 / -1; font-size: 15px; }
 .hero .l { font-size: 15px; }
 .for-whom { margin-top: 10px; font-weight: 600; }
+.lead:has(.for-whom [data-sign="on"]:not([hidden])) { margin: 20px 0 20px; } /* one sentence more: the transaction below stays in the first 900 px in every language */
 .record-of { padding: 18px var(--side); background: var(--tear) 0 0 / 100% 2px no-repeat; }
 .record-of > p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; }
 .record-split { max-width: 78ch; margin-top: 12px; }
@@ -203,6 +204,9 @@ code { font-family: var(--mono); font-weight: 500; font-size: .94em; }
 .tab:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2em; }
 .tab[aria-selected="true"] { background: var(--black); color: var(--white); text-decoration: none; }
 .tab:focus-visible { position: relative; z-index: 1; }
+/* with "Sign first" there are three */
+.choice:has(#tab-sign:not([hidden])) { max-width: 860px; }
+.tabs:has(#tab-sign:not([hidden])) { grid-template-columns: repeat(3, 1fr); }
 
 .try-panel { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 0 44px; margin-top: 32px; }
 .steps { grid-column: 1; grid-row: 1; min-width: 0; }
@@ -314,7 +318,7 @@ summary h4 { display: inline; font: inherit; }
 .kv { display: block; }
 .kv + .kv { margin-top: 6px; }
 .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
-#hookdata { padding: 10px 14px; border: 1px solid var(--ink); background: var(--white); font: 500 15px/1.5 var(--mono); word-break: break-all; }
+#hookdata, .code-field { padding: 10px 14px; border: 1px solid var(--ink); background: var(--white); font: 500 15px/1.5 var(--mono); word-break: break-all; }
 
 .message { border: 1px solid var(--ink); background: var(--white); padding: 14px 16px; }
 .message .facts { grid-template-columns: repeat(3, auto); grid-auto-flow: column; grid-template-rows: auto auto; justify-content: space-between; gap: 0 24px; }
@@ -326,6 +330,13 @@ summary h4 { display: inline; font: inherit; }
 .review-option { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 6px; font-weight: 500; cursor: pointer; }
 .review-option input { appearance: none; flex: none; width: 26px; height: 26px; margin: 0; border: 1px solid var(--ink); border-radius: 0; background: var(--white); }
 .review-option input:checked { background: var(--tick), var(--white); }
+
+/* the third tab, "Sign first" (sign-first.mjs) */
+.sign-part { display: grid; gap: 16px; }
+.sign-statement { font-weight: 600; font-size: 21px; line-height: 1.4; }
+.sign-quote { display: grid; gap: 14px; }
+.sign-facts { padding-top: 12px; border-top: 1px solid var(--ink); font-size: 17px; }
+.sign-close { display: grid; gap: 10px; padding: 18px 22px 20px; border: 2px solid var(--black); background: var(--white); }
 
 /* what went wrong, what happened to the money, what to do */
 .alert-panel { display: grid; gap: 10px; padding: 20px 22px 22px; border: 2px solid var(--black); background: var(--white); }
@@ -675,7 +686,7 @@ summary h4 { display: inline; font: inherit; }
   .op { display: none; }
   .op-minus + .sum-f > .l::before { content: "\2212\2002" / ""; }
   .op-equals + .sum-f > .l::before { content: "=\2002" / ""; }
-  #result-empty .addr-field { display: none; } /* nothing to write yet, and four rows of it */
+  .blank-slip .addr-field { display: none; } /* nothing to write yet, and four rows of it */
   .did, .did:lang(es), .did:lang(pt) { grid-template-columns: minmax(0, 1fr); }
   .record-of { flex-direction: column; }
   .hash-full { font-size: 16px; }
@@ -748,6 +759,7 @@ summary h4 { display: inline; font: inherit; }
   .dialog .btn { padding-inline: 12px; }
   .dialog .btn-primary { flex-basis: 190px; }
   .dialog .btn-secondary { flex-basis: 90px; }
+  #sign-panel .dialog .btn { flex-basis: 100%; } /* two long answers: one above the other */
   .tip { inset: auto 0 0 0; width: 100%; border-width: 2px 0 0; padding-bottom: 20px; }
 }
 @media (max-width: 339px) {

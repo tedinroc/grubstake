@@ -351,7 +351,7 @@ test('errors: every code the relayer, the hosted demo\'s Worker and the SDK rais
   const files = [
     ...RELAYER_FILES,
     ...['index.js', 'edge.js'].map((f) => join(ROOT, 'deploy/cloudflare/worker/src', f)),
-    ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs', 'wallet-signer.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
+    ...['page.mjs', 'wallet.mjs', 'land.mjs', 'measure.mjs', 'quote.mjs', 'message.mjs', 'circle.mjs', 'history.mjs', 'wallet-signer.mjs', 'offer.mjs'].map((f) => join(ROOT, 'packages/sdk/src', f)),
   ];
   // never shown: mapped to another code, a re-quote question, the operator endpoints' own (BadIp), or a caller that
   // names a limit the SDK does not know (Integration)

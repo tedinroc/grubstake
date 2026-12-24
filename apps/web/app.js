@@ -123,7 +123,7 @@ const neededArrival7 = (terms, error) => {
 
 // ---------------------------------------------------------------- formatting
 
-const explorer = (kind, id) => `${state.config.explorer}/${kind}/${id}`;
+const explorer = (kind, id) => `${(!state.untrusted && state.config?.explorer) || `https://stellar.expert/explorer/${PINNED.network}`}/${kind}/${id}`;
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -967,7 +967,7 @@ function drawSteps() {
   const active = activeStep(states);
   // the demo's own Circle transfer is on its way: nothing for the visitor to do in step 2 but wait
   if (circle && states[2] === 'current' && practiceUnderWay() && !state.practice.error && !state.practice.paused) states[2] = 'working';
-  for (const card of document.querySelectorAll('.step-card')) {
+  for (const card of document.querySelectorAll('#try-panel .step-card')) {
     const s = states[card.dataset.step];
     card.dataset.state = s;
     if (Number(card.dataset.step) === active) card.setAttribute('aria-current', 'step');
@@ -1032,6 +1032,21 @@ function loadMode(mode) {
   statusLook();
 }
 
+/** The chosen tab, its panel and its lede: `sign` is the third one's, which leaves the mode of the other two as it is. */
+function drawTabs({ sign = false, focus = false } = {}) {
+  $('try-panel').hidden = sign;
+  $('sign-panel').hidden = $('sign-lede').hidden = !sign;
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    const on = tab.dataset.mode === (sign ? 'sign' : state.mode);
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    if (on && focus) tab.focus();
+  }
+  for (const n of document.querySelectorAll('.mode-only')) n.hidden = n.dataset.only !== state.mode;
+  if (sign) for (const n of document.querySelectorAll('.try-head .mode-only')) n.hidden = true;
+  $('sign-hint').hidden = sign || state.mode !== 'circle' || !signOn();
+}
+
 /** Rehearsal or Circle: one panel, the blocks of the other mode hidden, each mode's own landing shown. */
 function setMode(mode, { focus = false } = {}) {
   if (state.busy || (mode !== 'rehearsal' && mode !== 'circle')) return;
@@ -1042,16 +1057,8 @@ function setMode(mode, { focus = false } = {}) {
   }
   const panel = $('try-panel');
   panel.dataset.mode = mode;
-  for (const tab of document.querySelectorAll('[role="tab"]')) {
-    const on = tab.dataset.mode === mode;
-    tab.setAttribute('aria-selected', String(on));
-    tab.tabIndex = on ? 0 : -1;
-    if (on) {
-      panel.setAttribute('aria-labelledby', tab.id);
-      if (focus) tab.focus();
-    }
-  }
-  for (const n of document.querySelectorAll('.mode-only')) n.hidden = n.dataset.only !== mode;
+  panel.setAttribute('aria-labelledby', `tab-${mode}`);
+  drawTabs({ focus });
   updateButtons();
   if (mode === 'circle') refreshPractice();
 }
@@ -1169,17 +1176,18 @@ function sumParts({ split, cost, locked }) {
 const sumNote = (desc) => (desc ? p$('p', { class: 'sum-note' }, desc) : null);
 /**
  * The quote as a sum, with the same lines wherever it is shown (step 3, the review, a re-quote): what arrives, what goes
- * back to the relayer and what for, what you keep. `r`: rowsFor's answer.
+ * back to the relayer and what for, what you keep. `r`: rowsFor's answer; `arrives` and `keep`: other words for the first
+ * and the last line, where the amounts are the least that can come (sign-first.mjs).
  */
-function receiptSum(r, { id = null, first = null } = {}) {
+function receiptSum(r, { id = null, first = null, arrives = 'terms.arrives', keep = r.xlm ? { key: 'rec.keep', vars: { xlm: r.xlm } } : 'terms.keep' } = {}) {
   return lineUp(el(
     'div',
     { class: 'receipt-sum', id },
     first,
-    sumRow('terms.arrives', { node: cells(r.arrival) }),
+    sumRow(arrives, { node: cells(r.arrival) }),
     sumRow('rec.fee', { node: cells(r.fee) }, 'fee'),
     sumParts(r),
-    r.covered ? sumRow(r.xlm ? { key: 'rec.keep', vars: { xlm: r.xlm } } : 'terms.keep', { node: cells(r.net) }, 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
+    r.covered ? sumRow(keep, { node: cells(r.net) }, 'keep') : sumRow('terms.missing', { key: 'terms.missing.value', vars: { shortfall: r.shortfall } }, 'missing'),
     sumNote(r.rent),
   ), [r.arrival, r.fee, r.covered ? r.net : '0']);
 }
@@ -1552,20 +1560,16 @@ function didBoxes(got, instance) {
 const bigSum = (label, amount) => el('div', { class: 'sum-f' }, p$('span', { class: 'l' }, label), cells(amount, { unit: false }));
 
 /**
- * Step 4: the blank slip, filled in. The outcome and what the visitor now has, their address and the exact amounts in
- * cells, the same five boxes crossed (didBoxes), what the fee was made of, and where to go next. `steps`: the relayer's
- * reading of the transaction from Horizon, null when it could not be read. `again`: a reload's (the page stays where it is).
+ * The slip of a deposit that has arrived, as nodes: the outcome and what the visitor now has, their address and the exact
+ * amounts in cells, the same five boxes crossed (didBoxes), what the fee was made of. `L`: { hash, ledger, explorer,
+ * instance, tried }; `steps`: the relayer's reading of the transaction from Horizon, null when it could not be read;
+ * `terms`: the quote it was signed for.
  */
-function drawResult(steps, { again = false } = {}) {
-  const L = state.landed;
-  if (!L) return;
-  const recipient = state.kp.publicKey();
+function filledSlip(L, { recipient, steps, terms, balance = null }) {
   const inst = L.instance;
   const code = assetCode(PINNED.instances[inst].asset);
-  const card = $('result');
   const got = steps && Object.fromEntries(steps.filter((st) => st.done).map((st) => [st.key, st]));
   const fx = Object.fromEntries(Object.entries(got ?? {}).filter(([, st]) => st.amount));
-  const terms = state.lastTerms?.t ?? null;
   // what arrived and what the fee was: as recorded on chain when Horizon has it, else as the terms said
   const arrival7 = fx.credited ? stroops(fx.credited.amount) : terms ? BigInt(terms.arrival7) : null;
   const fee7 = fx.fee ? stroops(fx.fee.amount) : terms ? BigInt(terms.fee7) : null;
@@ -1580,20 +1584,54 @@ function drawResult(steps, { again = false } = {}) {
   // the split and the rent note are the terms' own; shown only when the fee on chain is the one they said
   const fee = terms && fee7 !== null && BigInt(terms.fee7) === fee7 ? rowsFor(terms, code) : null;
   const op = (sign) => el('b', { class: `op ${sign === '=' ? 'op-equals' : 'op-minus'}`, 'aria-hidden': 'true' }, sign);
-  const summary = [
+  let sum = null;
+  if (net7 !== null) {
+    sum = lineUp(el(
+      'div',
+      { class: 'sum result-sum' },
+      bigSum({ key: 'rec.arrived', vars: { asset: code } }, `${fmt7(arrival7)} ${code}`),
+      op('−'),
+      bigSum({ key: 'rec.fee' }, `${fmt7(fee7)} ${code}`),
+      op('='),
+      bigSum(xlm ? { key: 'rec.keep', vars: { xlm } } : { key: 'rec.keepOnly' }, `${fmt7(net7)} ${code}`),
+    ), [fmt7(arrival7), fmt7(fee7), fmt7(net7)]);
+    // longer amounts make smaller cells: the stylesheet needs the cells in the widest amount, and in all three
+    const n = [arrival7, fee7, net7].map((v) => String(v / 10_000_000n).length + 7);
+    sum.style.setProperty('--w', Math.max(...n));
+    sum.style.setProperty('--t', n[0] + n[1] + n[2]);
+  }
+  return [
+    p$('h4', { class: 'result-title outcome' }, { key: 'three.arrived' }),
+    p$('p', { class: 'result-say' }, said),
+    inst === 'rehearsal' ? p$('p', { class: 'disclosure' }, { key: 'step2.disclosure' }) : null,
     el('div', { class: 'addr-field' }, p$('span', { class: 'l' }, { key: 'rec.paidTo' }), el('span', { class: 'addr' }, el('span', { class: 'comb' }, el('code', { translate: 'no' }, recipient)))),
-    net7 !== null
-      ? el(
-          'div',
-          { class: 'sum result-sum' },
-          bigSum({ key: 'rec.arrived', vars: { asset: code } }, `${fmt7(arrival7)} ${code}`),
-          op('−'),
-          bigSum({ key: 'rec.fee' }, `${fmt7(fee7)} ${code}`),
-          op('='),
-          bigSum(xlm ? { key: 'rec.keep', vars: { xlm } } : { key: 'rec.keepOnly' }, `${fmt7(net7)} ${code}`),
-        )
-      : null,
+    sum,
+    el('div', { class: 'done' }, p$('p', { class: 'l' }, { key: got ? 'rec.done' : 'result.pending' }), didBoxes(got, inst)),
+    el(
+      'div',
+      { class: 'result-more' },
+      fee?.split ? el('div', { class: 'fee-parts' }, p$('p', { class: 'l' }, { key: 'receipt.partsIn', vars: { asset: code } }), sumParts(fee), sumNote(fee.rent)) : null,
+      el(
+        'div',
+        { class: 'result-look' },
+        balance,
+        el('p', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }),
+          // the explorer's page names one call; what that call did to the accounts is in Horizon's list of effects
+          L.hash ? linkTo(`${horizonFor(PINNED.network)}/transactions/${L.hash}/effects?limit=50`, { key: 'result.viewSteps' }) : null,
+          linkTo(explorer('account', recipient), { key: 'result.viewAccount' }), linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' })),
+      ),
+      L.tried?.length ? el('div', { class: 'tried' }, p$('p', { class: 'l' }, { key: 'trial.before' }), el('ul', {}, L.tried.map(triedLine))) : null,
+    ),
   ];
+}
+
+/** Step 4: the blank slip, filled in, and where to go next. `again`: a reload's (the page stays where it is). */
+function drawResult(steps, { again = false } = {}) {
+  const L = state.landed;
+  if (!L) return;
+  const recipient = state.kp.publicKey();
+  const inst = L.instance;
+  const card = $('result');
   // after a rehearsal the real thing is one click away while the demo's wallet can send it, or has: then it comes first
   // (this address has an account now but no USDC trustline, so it can still receive it)
   const real = inst === 'rehearsal' && (practiceUnderWay() || (!state.practice?.landed && practiceOn() && practiceOfferNow() === 'send'));
@@ -1614,36 +1652,7 @@ function drawResult(steps, { again = false } = {}) {
     if (real) next.unshift(b);
     else next.push(b);
   }
-  fill(card,
-    p$('h4', { class: 'result-title outcome' }, { key: 'three.arrived' }),
-    p$('p', { class: 'result-say' }, said),
-    inst === 'rehearsal' ? p$('p', { class: 'disclosure' }, { key: 'step2.disclosure' }) : null,
-    summary,
-    el('div', { class: 'done' }, p$('p', { class: 'l' }, { key: got ? 'rec.done' : 'result.pending' }), didBoxes(got, inst)),
-    el(
-      'div',
-      { class: 'result-more' },
-      fee?.split ? el('div', { class: 'fee-parts' }, p$('p', { class: 'l' }, { key: 'receipt.partsIn', vars: { asset: code } }), sumParts(fee), sumNote(fee.rent)) : null,
-      el(
-        'div',
-        { class: 'result-look' },
-        el('p', { id: 'result-balance', hidden: 'hidden' }),
-        el('p', { class: 'result-links' }, linkTo(L.explorer, { key: 'result.viewTx' }),
-          // the explorer's page names one call; what that call did to the accounts is in Horizon's list of effects
-          L.hash ? linkTo(`${horizonFor(PINNED.network)}/transactions/${L.hash}/effects?limit=50`, { key: 'result.viewSteps' }) : null,
-          linkTo(explorer('account', recipient), { key: 'result.viewAccount' }), linkTo(explorer('account', instanceRelayer(PINNED, inst)), { key: 'result.viewRelayer' })),
-      ),
-      L.tried?.length ? el('div', { class: 'tried' }, p$('p', { class: 'l' }, { key: 'trial.before' }), el('ul', {}, L.tried.map(triedLine))) : null,
-    ),
-    el('div', { class: 'result-next btn-row' }, next),
-  );
-  // longer amounts make smaller cells: the stylesheet needs the cells in the widest amount, and in all three
-  if (net7 !== null) {
-    const n = [arrival7, fee7, net7].map((v) => String(v / 10_000_000n).length + 7);
-    const sum = lineUp(card.querySelector('.sum'), [fmt7(arrival7), fmt7(fee7), fmt7(net7)]);
-    sum.style.setProperty('--w', Math.max(...n));
-    sum.style.setProperty('--t', n[0] + n[1] + n[2]);
-  }
+  fill(card, filledSlip(L, { recipient, steps, terms: state.lastTerms?.t ?? null, balance: el('p', { id: 'result-balance', hidden: 'hidden' }) }), el('div', { class: 'result-next btn-row' }, next));
   card.hidden = false;
   $('result-empty').hidden = true;
   $('receipt').hidden = true;
@@ -2006,13 +2015,13 @@ const REHEARSE_AFTER = new Set(['RateLimited', 'PracticeEmpty', 'PracticeOff', '
 
 /** The button to press now, enabled or not yet: step 2's, or step 3's once it is its turn. None in the manual steps. */
 function nextButton() {
-  const all = [...document.querySelectorAll('#step-2 .btn-primary, #step-3[aria-current] .btn-primary')].filter((b) => b.offsetParent);
+  const all = [...document.querySelectorAll('#step-2 .btn-primary, #step-3[aria-current] .btn-primary, #sign-panel [aria-current] .btn-primary')].filter((b) => b.offsetParent);
   return all.find((b) => !b.disabled) ?? all[0] ?? null;
 }
 /** Brings it into view near the bottom edge, so that what comes before it stays above it; without one, step 2. */
 function showButton() {
   const b = nextButton();
-  (b ?? $('step-2')).scrollIntoView({ block: b ? 'end' : 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  (b ?? ($('try-panel').hidden ? $('sign-panel') : $('step-2'))).scrollIntoView({ block: b ? 'end' : 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 /** "Try it" goes to the top of the section, or as far down as the button to press when that would be below the edge. */
 function tryIt(e) {
@@ -2368,6 +2377,78 @@ function watchAgain(run) {
   watchBurn(run).catch((e) => practiceFailed(run, e));
 }
 
+// ---------------------------------------------------------------- "Sign first", the third tab (sign-first.mjs)
+
+/** Whether the pinned contracts and this relayer have it. Without them the page has two tabs and nothing of this runs. */
+const signOn = () => !state.untrusted && !state.stale && ['circle', 'rehearsal'].some((i) => PINNED.signFirst?.[i] && state.config?.signFirst?.[i]?.contract === PINNED.signFirst[i]);
+/** What the third tab draws with: the parts of the slip, and the page's own ways to ask, to copy and to say what went wrong. */
+const SIGN_KIT = {
+  S, PINNED, $, el, fill, p$, btn, linkTo, shortTx, explorer, logLine, receiptSum, rowsFor, filledSlip, fillAlert,
+  api, apiWithin, copyText, sleep, reducedMotion, errCtx, config: () => state.config, on: signOn,
+};
+let signTab = null; // the promise of the third tab, once it was opened or an offer of an earlier visit was found
+const signFirst = () => (signTab ??= import('/sign-first.mjs').then((m) => m.signFirst(SIGN_KIT)));
+
+/** One of the three tabs. The third is loaded when it is first opened. */
+async function chooseTab(name, { focus = false } = {}) {
+  if (name !== 'sign') {
+    drawTabs({ focus });
+    return setMode(name, { focus });
+  }
+  drawTabs({ sign: true, focus }); // at once: the module may take a moment to load
+  let tab;
+  try {
+    tab = await signFirst();
+  } catch (e) {
+    signTab = null; // the module could not be loaded: the button asks for it again
+    console.error(e);
+    const box = el('div', { class: 'steps' }, el('div', { class: 'alert-panel' }));
+    fill($('sign-panel'), box);
+    return fillAlert(box.firstChild, errorView({ code: 'Offline' }, { ...errCtx(), offer: 'quote' }), [btn({ key: 'action.tryAgain' }, () => chooseTab('sign'))]);
+  }
+  await tab.open().catch((e) => console.error(e)); // what is drawn by then stays: the address and its key come first
+}
+
+/**
+ * Whether this browser keeps a signature of an earlier visit, whose key may have a deposit coming to it. The name in the
+ * store is offer-state.mjs OFFER_STORE, written here again because that file is loaded only when this says so.
+ */
+function keptOffer() {
+  try {
+    const r = JSON.parse(localStorage.getItem('grubstake.signfirst'));
+    return r?.v === 1 && !!(r.offer || r.earlier?.length);
+  } catch {
+    return false; // no store, or something else in it
+  }
+}
+/** While the relayer cannot be asked, or has no such tab (any more), who keeps such a key still gets at it, and nobody else sees the tab. */
+function showKept() {
+  if (!keptOffer()) return;
+  $('tab-sign').hidden = false;
+  paint($('tabs-label'), { key: 'sign.tabs' });
+}
+
+/**
+ * The third tab is there when the relayer and the pin have it. An offer this browser keeps from an earlier visit is asked
+ * about at once: the banner says where it is, and the page opens on that tab unless `busy` (a deposit in another one).
+ */
+async function startSign(busy) {
+  if (!signOn()) return showKept();
+  $('tab-sign').hidden = false;
+  paint($('tabs-label'), { key: 'sign.tabs' });
+  for (const n of document.querySelectorAll('[data-sign]')) n.hidden = n.dataset.sign !== 'on'; // what the page says of it elsewhere
+  const there = !$('sign-panel').hidden; // chosen while the relayer could not be asked
+  $('sign-hint').hidden = there || state.mode !== 'circle';
+  if (!keptOffer()) return;
+  try {
+    const waiting = await (await signFirst()).resume($('sign-banner'), () => chooseTab('sign'));
+    if (there || (waiting && !busy && !state.tabChosen)) await chooseTab('sign');
+  } catch (e) {
+    signTab = null;
+    console.error(e);
+  }
+}
+
 // ---------------------------------------------------------------- Circle helpers (burn hash, pasted answer)
 
 function drawIrisLink() {
@@ -2617,22 +2698,28 @@ function wire() {
   });
 
   // tabs: click, and arrows / Home / End between them
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
-  for (const tab of tabs) {
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
     tab.addEventListener('click', () => {
       state.tabChosen = true;
-      setMode(tab.dataset.mode);
+      chooseTab(tab.dataset.mode);
     });
     tab.addEventListener('keydown', (e) => {
+      const tabs = [...document.querySelectorAll('[role="tab"]:not([hidden])')];
       const i = tabs.indexOf(tab);
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
       if (to === undefined) return;
       e.preventDefault();
       state.tabChosen = true;
       const next = tabs[(to + tabs.length) % tabs.length];
-      setMode(next.dataset.mode, { focus: true });
+      chooseTab(next.dataset.mode, { focus: true });
     });
   }
+
+  $('sign-hint').querySelector('a').addEventListener('click', (e) => {
+    e.preventDefault();
+    state.tabChosen = true;
+    chooseTab('sign', { focus: true });
+  });
 
   // the re-quote dialog: Esc, or closing it without a choice, is Stop
   const dlg = $('requote-dialog');
@@ -2688,6 +2775,7 @@ async function loadConfig() {
       return config;
     } catch (e) {
       $('pubkey').textContent = state.kp.publicKey();
+      showKept();
       paint($('footer'), { key: 'dep.unchecked' });
       const reason = errorView(e, errCtx()).headline;
       const wait = configRetry(e, attempt);
@@ -2750,8 +2838,10 @@ async function start() {
   drawConfigHints();
   drawPractice();
   const arrived = keptReceipt();
-  if (resumePractice()) setMode('circle'); // reloaded with a burn under way: back to where it is followed
+  const burning = resumePractice();
+  if (burning) setMode('circle'); // reloaded with a burn under way: back to where it is followed
   else if (!arrived) openOnCircle();
+  startSign(burning || !!arrived);
   if (!state.untrusted && !state.stale) state.amount.pending = followCosts().catch(() => {}); // never in the way of a rehearsal
   await refreshAccount();
   if (state.untrusted) {
