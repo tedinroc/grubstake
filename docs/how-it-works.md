@@ -47,7 +47,9 @@ that does not exist.
 ### Inputs
 
 `message` and `attestation` are what Circle's Iris API returns for a CCTP V2 `depositForBurnWithHook`. Circle's Stellar forwarder
-is both mint recipient and destination caller, and the recipient's `G...` address is in the hook data.
+is both mint recipient and destination caller, and the recipient's `G...` address is in the hook data. The contract does not look at
+the source chain. Its tests run every message Stellar mainnet received in one week through it, from eleven chains
+([testing](testing.md#what-the-contract-tests-cover)). End to end, only Base Sepolia has been shown.
 
 A new account gets 1.6 XLM. That is two base reserves for the account, one for the trustline, and 0.1 XLM to spend
 (`quoteAdvance` in [`packages/sdk/src/quote.mjs`](../packages/sdk/src/quote.mjs)). The XLM stays in the recipient's account, and
@@ -76,8 +78,10 @@ sign an authorization entry.
 A relayer quotes its costs in USDC and can refuse a deposit too small to cover them. Its XLM moves only in a transaction that
 repays it. A submission that fails still costs it the network fee.
 
-Senders and bridges make a standard CCTP V2 burn to Circle's Stellar forwarder. They should keep their own checks on who can
-receive.
+Senders and bridges call Circle's `depositForBurnWithHook`, with the user's `G...` address in the forwarder hook, as
+[Circle documents it for Stellar](https://developers.circle.com/cctp/references/stellar). That is the burn they would make for an
+account that is ready, and nothing in it names Grubstake. A Standard or a Fast Transfer will do. They should keep their own checks on
+who can receive.
 
 ## What the contract checks
 
@@ -122,8 +126,8 @@ depositForBurnWithHook ---------------> attestation ---+
 |---|---|---|
 | Grubstake contract | `contracts/gangway` | Rust, soroban-sdk 30.0.0. `land`, `config`; errors 101-109; one `landed` event per deposit |
 | Mock forwarder | `contracts/mock-forwarder` | this repository's stand-in for Circle's contract, used in tests and the rehearsal. It has Circle's entry point, and its attestation is sha256(message) |
-| SDK | [`packages/sdk`](../packages/sdk/README.md) | message parser and strkeys, Iris poller, `prepareLanding`/`submitLanding`, fee and network-fee quotes, the wallet client and its checks, the page's decisions, the tab's own measurement |
-| Relayer service | `apps/relayer/server.mjs` | JSON API (config, account, rehearsal message, practice transfer, prepare, submit, transaction effects) and the static page; limits per visitor and per contract ([relayer limits](relayer-limits.md)) |
+| SDK | [`packages/sdk`](../packages/sdk/README.md) | the burn's calldata, message parser and strkeys, Iris poller, `prepareLanding`/`submitLanding`, fee and network-fee quotes, the wallet client and its checks, the page's decisions, the tab's own measurement |
+| Relayer service | `apps/relayer` (entry point `server.mjs`) | JSON API (config, account, rehearsal message, practice transfer, prepare, submit, transaction effects) and the static page; limits per visitor and per contract ([relayer limits](relayer-limits.md)) |
 | Practice wallet (optional) | `apps/relayer/practice.mjs` | burns 1 test USDC on Base Sepolia for a visitor's address, from the relayer's own testnet wallet ([below](#a-real-circle-transfer-in-one-click)) |
 | Page | `apps/web` | the DOM around `packages/sdk/src/page.mjs`; the key it makes lives in the tab's `sessionStorage` and never leaves it. A Varial wallet can sign instead |
 | Fixtures | `fixtures/` | parser fixtures, the 1,984-case differential corpus, the mainnet message corpus |
@@ -155,6 +159,17 @@ memory), an address that asks again gets the one it already has. In its first 15
 Base Sepolia for a burn made for the address in the last 15 minutes. The page never asks for a second one by itself. After a reload
 it goes on with the burn it has, and it repeats a request only when the answer was lost, for the same address.
 
+### Trying a deposit the wrong way
+
+Before you accept a deposit to an address made in the tab, the page can show what testnet answers to the ones you should not get. As
+soon as the message is ready it asks about Circle's forwarder on its own, which testnet refuses while the address has no trustline. If you
+press the button, the tab gets the relayer's quote and signs it, and then asks about the same deposit with twice the fee, with any fee you
+type, or from another relayer's address. The deposit exactly as signed stands above them, to compare.
+
+Each try is one `simulateTransaction` call to the public testnet RPC, built in the tab by
+[`trial.mjs`](../packages/sdk/src/trial.mjs). Nothing is sent to the network, and the result shown is the RPC's answer. The signature goes to
+that RPC only, and nobody but the relayer it names could use it.
+
 ## What is real and what is simulated
 
 The five Circle deposits on the [evidence page](evidence/README.md#deposits) went through Circle's testnet CCTP V2 end to end,
@@ -166,7 +181,9 @@ The rehearsal uses a test token (TESTUSD) and this repository's mock forwarder, 
 page's other choice delivers real Circle messages through the Circle contract, from the visitor's own burn or from one the
 relayer's practice wallet made.
 
-Signing on the page with a Varial wallet is new and has only been tried with a simulated extension.
+The tries the page offers before you accept the quote ([above](#trying-a-deposit-the-wrong-way)) are simulations and send nothing. How far signing with a
+wallet has been tested is in [known limits](limits.md#wallets-and-signing). The [README](../README.md#what-is-real-and-what-is-simulated)
+has all of this in one table.
 
 There is no mainnet deployment. The page cannot burn your own USDC. Make your burns with Circle's tools or
 `scripts/burn-and-attest.mjs`. The other open points are in [known limits](limits.md#known-limits).

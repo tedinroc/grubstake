@@ -143,3 +143,18 @@ test('248 charged fees are distinct from refundable balances, 11 recipients from
     forwards: { n: 14, chargedStroops: 3506676, paidBySponsor: 12, repeatRecipients: 3 },
   });
 });
+
+test('the sampled sponsor: 992 of 1,200 accounts never used, by the definition in the file, as the guide and the README say', () => {
+  const { accounts, sponsor } = read('sponsored-sample.json');
+  const HOUR = 720; // ledgers
+  const unused = accounts.filter(([, sequence, changed, xlm, lines]) => {
+    const seq = BigInt(sequence);
+    const last = Number(seq >> 32n) + HOUR;
+    return (seq & 0xffffffffn) === 0n && xlm === 0 && changed <= last && lines.every(([balance, at]) => balance === 0 && at <= last);
+  });
+  assert.deepEqual([accounts.length, new Set(accounts.map(([id]) => id)).size, unused.length], [1200, 1200, 992]);
+  assert.equal(Math.round((100 * unused.length) / accounts.length), 83);
+  const guide = readFileSync(new URL('README.md', root), 'utf8');
+  assert.ok(guide.includes(sponsor) && guide.includes('992 of them (83%) had never been used'));
+  assert.match(readFileSync(new URL('../../README.md', root), 'utf8'), /83% of 1,200 accounts I sampled from\s+those it sponsors\s+had never been used/);
+});

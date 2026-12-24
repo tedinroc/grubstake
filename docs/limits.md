@@ -5,8 +5,9 @@ many deposits the public demo's relayer accepts, and how it paces them, is in [r
 
 ## Mainnet
 
-- There is no mainnet contract. The mainnet network-fee floor (500,000 stroops) is an estimate, to be calibrated with a
-  simulate-only mainnet deposit before any mainnet use. The base reserve (0.5 XLM) is a constant to check against the network.
+- There is no mainnet contract, and no deposit has been made there. The mainnet network-fee floor (500,000 stroops) is an estimate, to be
+  calibrated with a simulate-only mainnet deposit before any mainnet use. The base reserve (0.5 XLM) is a constant to check against the
+  network.
 - Circle's mainnet `CctpForwarder` runs a different Wasm from the testnet one used for the evidence.
 - No public mainnet RPC is pinned for the page's own measurement. On mainnet the page would fall back to the cap it derives from the
   relayer's past deposits.
@@ -15,7 +16,7 @@ many deposits the public demo's relayer accepts, and how it paces them, is in [r
 
 - Wallet support is not proven. The page can sign with a Varial wallet, and the SDK takes any SEP-43 wallet, but both have been tested
   with simulated signers only. A wallet must be able to sign an authorization entry for an address that has no account yet, and I
-  have not checked which ones do.
+  have not confirmed that with any wallet.
 - The recipient has to be online to sign after Circle attests the burn. If they will be offline, or need the account before a
   deposit arrives, open it in advance.
 - A wallet must pin the Grubstake contract's address, because the Wasm hash alone proves too little. Anyone can deploy the same Wasm
@@ -25,6 +26,8 @@ many deposits the public demo's relayer accepts, and how it paces them, is in [r
 ## Circle messages
 
 - USDC sent straight to a Grubstake contract's address cannot be recovered ([how it works](how-it-works.md)).
+- Only deposits from Base Sepolia have been made. The contract does not look at the source chain, but no other chain has been tried end
+  to end.
 - Set Circle's forwarder as destination caller. A burn with destination caller 0 can be submitted by anyone. A direct call to Circle's
   MessageTransmitter then mints to the forwarder and forwards nothing, and only Circle can move that USDC on. The page still accepts
   such a message, warns that anyone can submit it, and asks you to finish at once, or as soon as it can go through.
@@ -39,12 +42,15 @@ many deposits the public demo's relayer accepts, and how it paces them, is in [r
 
 Testnet's storage rent can climb steeply. Stellar charges rent on stored data, and the rate rises with how much data the network holds.
 
-- In the week to 2026-12-19 testnet's fee went from 2,572 to 7,077 stroops per KB. On 2026-12-22 its data passed the target size of
-  7.0 GB, and the fee was 142,439 at 10:00 UTC. The network fee of a rehearsal went from 0.0151 XLM at 07:55 UTC to 4.57 XLM at 17:09
-  UTC.
-- The target was then raised to 11.0 GB. At 19:45 UTC a deposit cost 0.0088 XLM, and at 01:31 UTC the next day the fee was 1,020
-  stroops per KB. Testnet was still growing by about 21 MB an hour. At that pace it reaches the new target around 2026-12-30, and
-  costs would climb again.
+- On 2026-12-24 at 07:04 UTC testnet held 8.01 GB of its 13.0 GB target and charged 1,000 stroops per KB, the minimum. The last
+  rehearsal's network fee was 0.0041 XLM. Testnet was growing by about 23 MB an hour. At that pace it passes the target around 2027-01-02,
+  and costs would then climb steeply, as they did on 22 December.
+- In the week to 2026-12-19 the fee had gone from 2,572 to 7,077 stroops per KB. On 2026-12-22 the data passed the target of that day,
+  7.0 GB, and the fee was 142,439 at 10:00 UTC. A rehearsal's network fee went from 0.0151 XLM at 07:55 UTC
+  ([`b1785770`](https://stellar.expert/explorer/testnet/tx/b17857702d5445502eecb566622ef37feee46687570318505f0cb9338e2982f9)) to 4.57 XLM
+  at 17:09 UTC ([`4590ae3a`](https://stellar.expert/explorer/testnet/tx/4590ae3a0003f0d54cc08146f3d0ccc76dac08a11d32f5ec7e4ed39d1380f942)).
+  The target was raised that evening, and at 19:45 UTC a rehearsal cost 0.0088 XLM
+  ([`b8b0ca6e`](https://stellar.expert/explorer/testnet/tx/b8b0ca6eb57e697e0336802b5a53c35df2e95407aab9ed51f8a8b97a07654d9f)).
 - At 10:00 UTC on 2026-12-22 mainnet held 1.63 GB of its 3.00 GB target and charged the minimum, 1,000 stroops per KB.
   `node scripts/testnet-health.mjs --rpc https://mainnet.sorobanrpc.com` prints that rate in its first lines, and then fails, because
   the contracts are on testnet only. What a deposit would cost on mainnet has not been measured.
@@ -66,11 +72,10 @@ one more signature and a question). Beyond that the page refuses it without send
 
 ## The public demo
 
-- A one-click Circle deposit costs the demo 1 test USDC, a little test ETH and, once delivered, the network fee, paid from its
-  [practice wallet](hosting.md#the-practice-wallet). It makes at most 10 an hour and 40 a day, for everyone together. A visitor gets 2 an
-  hour and 4 a day, so it takes a party with several addresses to use up the hour or the day for the others. The button is then off
-  and says so, and the steps for your own burn still work. No burns are made while the relayer account that would deliver them is low
-  on XLM.
+- A one-click Circle deposit costs the demo 1 test USDC and a little test ETH from its [practice wallet](hosting.md#the-practice-wallet)
+  and, once delivered, the network fee. It makes at most 10 an hour and 40 a day, for everyone together. A visitor gets 2 an hour and 4 a
+  day, so it takes a party with several addresses to use up the hour or the day for the others. The button is then off and says so, and
+  the steps for your own burn still work. No burns are made while the relayer account that would deliver them is low on XLM.
 - The one-click transfer is a Fast Transfer. Circle takes its fee from the 1 USDC (0.00013 at the rate read on 22 December 2026; the
   burn allows at most 0.001), and its attestation expires like any other.
 - Burns and their counts are kept in memory. After a restart the counts start again. The relayer then finds the burns of the last 15

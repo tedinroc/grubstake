@@ -25,7 +25,8 @@ fee = ceil(xlmAdvance x price)          what the fronted XLM is worth
 ```
 
 - `price` is XLM in USD, the midpoint of the Stellar mainnet order book XLM/USDC (Circle's USDC), read-only and cached for 5 minutes.
-  `XLM_USD` overrides it. A labelled fallback is used when the book cannot be read.
+  `XLM_USD` overrides it. When the book cannot be read, a Circle deposit is not quoted until it can be. The rehearsal then uses a
+  fixed price, and its quote says so.
 - Costs round up.
 - The network fee is a quote with headroom, about 1.25 x what recent deposits declared. The relayer never sends a transaction that costs
   more than its quote. The ledger usually charges less than a transaction declares, so the quote ends up well above the charge, and the

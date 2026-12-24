@@ -1,5 +1,6 @@
-// The documents against the repository: links and anchors resolve, commands exist, and the prices follow the fee code.
-// No network: external links are not checked.
+// The documents against the repository: links and anchors resolve, commands exist, and what they state (prices, contract
+// ids, limits, versions, refusals, market counts) is what the code and the archived data give. No network: external links
+// are not checked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -8,11 +9,22 @@ import { fileURLToPath } from 'node:url';
 import { quoteAdvance, quoteFee } from '../../packages/sdk/src/quote.mjs';
 import { decimal7 } from '../../packages/sdk/src/receipt.mjs';
 import { REHEARSAL_DEFAULT_AMOUNT } from '../../packages/sdk/src/page.mjs';
+import { DEFAULT_LIMITS } from '../../apps/relayer/settings.mjs';
+import { PINNED } from '../../apps/web/deployment.mjs';
+import EN from '../../apps/web/i18n-en.mjs';
+import ES from '../../apps/web/i18n-es.mjs';
+import PT_BR from '../../apps/web/i18n-pt-BR.mjs';
+import ZH_CN from '../../apps/web/i18n-zh-CN.mjs';
+import ZH_TW from '../../apps/web/i18n-zh-TW.mjs';
+import { DEMO_PORT } from '../demo.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const markdownIn = (dir) => readdirSync(join(root, dir), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => join(dir, f));
-const files = ['README.md', 'packages/sdk/README.md', 'deploy/cloudflare/README.md', ...markdownIn('docs'), ...markdownIn('examples')];
+const files = ['README.md', 'AGENTS.md', 'packages/sdk/README.md', 'deploy/cloudflare/README.md', ...markdownIn('docs'), ...markdownIn('examples')];
+
+/** A document as one line, so that a sentence is found wherever its lines break. */
+const flat = (path) => read(path).replace(/\s+/g, ' ');
 
 /** GitHub's anchor for each heading of a markdown file, code blocks left out. */
 function anchors(path) {
@@ -77,5 +89,141 @@ test('the three attempts and the fee in the README are the archived ones', () =>
   const { fee, minted } = steps.ok.landed;
   for (const part of [decimal7(BigInt(minted) - BigInt(fee)), decimal7(BigInt(fee)), decimal7(BigInt(quote.advanceValue7)), decimal7(BigInt(quote.networkFeeStroops))]) {
     assert.ok(readme.includes(part), `README.md: ${part}`);
+  }
+});
+
+test('who sent the attempts of 22 December, and with which fees, is what the evidence page says', () => {
+  const { steps, relayer, refusals_sent_by: tester } = JSON.parse(read('docs/evidence/circle-testnet-flat/evidence.json'));
+  assert.notEqual(tester, relayer);
+  const page = read('docs/evidence/README.md');
+  for (const g of [tester, relayer]) assert.ok(page.includes(g), g);
+  const row = read('README.md').split('\n').find((line) => line.startsWith('|') && line.includes(steps.r1.hash)) ?? '';
+  for (const fee of [steps.r1.submittedFee, steps.r1.signedFee]) assert.ok(row.includes(decimal7(BigInt(fee)).replace(/0+$/, '')), `${fee}: ${row}`);
+  assert.match(flat('README.md'), /I sent the first two from a separate test account/);
+});
+
+test('the refused rehearsals are listed apart from the refused Circle deliveries', () => {
+  const hashes = (path) => new Set([...read(path).matchAll(/^\|.*\/tx\/([0-9a-f]{64})\)/gm)].map(([, h]) => h));
+  const rehearsed = hashes('docs/evidence/rehearsal-mock/README.md');
+  assert.equal(rehearsed.size, 12);
+  const circle = read('docs/evidence/README.md');
+  for (const h of rehearsed) {
+    assert.ok(!circle.includes(h), h);
+    assert.ok(existsSync(join(root, `docs/evidence/rehearsal-mock/tx-${h}.json`)), `${h} is archived`);
+  }
+  for (const f of readdirSync(join(root, 'docs/evidence/rehearsal-mock')).filter((name) => name.startsWith('tx-'))) {
+    const { transaction: t } = JSON.parse(read(`docs/evidence/rehearsal-mock/${f}`)).horizon;
+    assert.equal(rehearsed.has(t.hash), !t.successful, f);
+  }
+});
+
+test('the README says how to run it near the top, with the port and versions in use, and stays short', () => {
+  const readme = read('README.md');
+  const sections = [...readme.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^## (.+)$/gm)].map(([, title]) => title);
+  assert.ok([0, 1].includes(sections.indexOf('How to run')), sections.join(', '));
+  const how = readme.split('\n## ').find((part) => part.startsWith('How to run\n'));
+  const node = JSON.parse(read('package.json')).engines.node.replace(/^>=/, '');
+  const [, cli] = /STELLAR_CLI_VERSION: ([\d.]+)/.exec(read('.github/workflows/ci.yml'));
+  for (const part of ['npm ci', 'npm run demo', `http://127.0.0.1:${DEMO_PORT}/`, 'PORT=', `Node ${node}`, 'cargo test', `cargo install --locked stellar-cli@${cli}`]) assert.ok(how.includes(part), part);
+  assert.ok(read('scripts/verify.sh').includes(`STELLAR_VERSION=${cli}\n`), 'scripts/verify.sh asks for the same version');
+  for (const path of ['AGENTS.md', 'docs/testing.md']) assert.ok(flat(path).includes(`stellar-cli ${cli}`), path);
+  assert.ok(readme.trimEnd().split('\n').length <= 213, 'the README is longer than 213 lines: move detail to docs/');
+});
+
+test('the contract ids in the README and AGENTS.md are the pinned ones', () => {
+  const { circle, rehearsal } = PINNED.instances;
+  assert.ok(read('README.md').includes(`[\`${circle.contract}\`](https://stellar.expert/explorer/testnet/contract/${circle.contract})`));
+  for (const id of [circle.contract, circle.forwarder, rehearsal.contract, rehearsal.forwarder, PINNED.wasmSha256]) assert.ok(read('AGENTS.md').includes(id), `AGENTS.md: ${id}`);
+});
+
+test('the README has one table of what is real and what is simulated, with the limits in the code', () => {
+  const table = read('README.md').split('\n## ').find((part) => part.startsWith('What is real and what is simulated\n'));
+  const row = (name) => {
+    const rows = table.split('\n').filter((line) => line.startsWith(`| ${name}`));
+    assert.equal(rows.length, 1, name);
+    return rows[0];
+  };
+  for (const name of ['A Circle deposit |', 'Signing on the page |', '`npm run wallet:signer` |']) row(name);
+  assert.ok(row('The rehearsal |').includes(EN['step2.disclosure']));
+  assert.ok(row(`"${EN['trial.title']}"`).includes('simulated'));
+  const [own, ownDay, all, allDay] = ['practicePerIp', 'practiceDayPerIp', 'practiceGlobal', 'practiceDay'].map((k) => DEFAULT_LIMITS[k][0]);
+  assert.ok(row('The one-click deposit |').includes(`${own} an hour and ${ownDay} a day for you, ${all} an hour and ${allDay} a day for everyone together`));
+  assert.ok(flat('docs/limits.md').includes(`at most ${all} an hour and ${allDay} a day, for everyone together. A visitor gets ${own} an hour and ${ownDay} a day`));
+});
+
+test('the statement about other code has one date, and the code it was compared with is linked at a commit', () => {
+  const dates = ['README.md', 'docs/prior-art.md'].map((path) => {
+    const found = [...flat(path).matchAll(/As of (\d+ \w+ \d{4}) I have found no other code that creates the recipient's account and trustline inside the transaction that calls Circle's forwarder/g)];
+    assert.equal(found.length, 1, path);
+    return found[0][1];
+  });
+  assert.equal(dates[0], dates[1]);
+  assert.ok(flat('docs/prior-art.md').includes(`on ${dates[1]} (UTC)`), 'the page was read on that day');
+  const own = 'https://github.com/tedinroc/';
+  for (const [path, text] of [['docs/prior-art.md', read('docs/prior-art.md')], ['README.md', read('README.md').split('\n## ').find((part) => part.startsWith('Earlier ideas'))]]) {
+    const links = [...text.matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:blob|tree)\/([^/)\s]+)[^)\s]*/g)].filter(([url]) => !url.startsWith(own));
+    assert.ok(links.length >= 5, path);
+    for (const [url, ref] of links) assert.match(ref, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, `${path}: ${url}`);
+  }
+});
+
+/** First-time CCTP recipients on mainnet, recomputed from the pinned cache (packing: scripts/probe/mainnet-arrivals.mjs). */
+function firstArrivals() {
+  const { addrs, ops, stages } = JSON.parse(read('docs/market/arrivals-raw.json'));
+  const [first, opened, calls] = [new Map(), new Map(), new Map()];
+  const arrive = (g, at, tx) => {
+    if (g?.startsWith('G') && !(first.get(g)?.at <= at)) first.set(g, { at, tx });
+  };
+  for (const op of ops) {
+    if (!Array.isArray(op) || op[4] !== 1) continue;
+    const [kind, , at, tx] = op;
+    if (kind === 'f') {
+      calls.set(tx, { submitter: addrs[op[5]], domain: op[10] });
+      arrive(addrs[op[6]], at, tx);
+    } else if (kind === 'c') opened.set(addrs[op[7]], [...(opened.get(addrs[op[7]]) ?? []), { at, funder: addrs[op[6]] }]);
+  }
+  for (const [kind, , , at, tx, , to] of stages.rpc.packedEvents) if (kind === 'F') arrive(addrs[to], at, tx);
+  return [...first].map(([g, { at, tx }]) => {
+    const account = (opened.get(g) ?? []).filter((o) => o.at <= at).sort((a, b) => b.at.localeCompare(a.at))[0];
+    const fresh = !!account && Date.parse(at) - Date.parse(account.at) <= 86_400_000;
+    return { at, month: at.slice(0, 7), fresh, funder: account?.funder ?? '', ...calls.get(tx) };
+  });
+}
+
+test('the market tables by month and by source chain are what the cached data gives', () => {
+  const rows = firstArrivals();
+  const page = read('docs/market/arrivals.md');
+  const n = (x) => x.toLocaleString('en-US');
+  const count = (of, ...tests) => of.filter((r) => tests.every((t) => t(r))).length;
+  const fresh = (r) => r.fresh;
+  const byOne = (r) => !!r.submitter?.startsWith('GB4CMW3I');
+  const otherFunder = (r) => !r.funder.startsWith('GAMYNQ6E');
+  const months = [...new Set(rows.map((r) => r.month))].sort();
+  assert.equal(months.length, 9);
+  for (const month of months) {
+    const of = rows.filter((r) => r.month === month);
+    const cells = [of.length, count(of, byOne), of.length - count(of, byOne), count(of, fresh), count(of, fresh, otherFunder)].map(n).join(' | ');
+    assert.match(page, new RegExp(`^\\| ${month}[^|]* \\| ${cells.replaceAll('|', '\\|')} \\|$`, 'm'), `${month}: ${cells}`);
+  }
+  const chains = { 5: 'Solana', 6: 'Base', 7: 'Polygon PoS', 0: 'Ethereum', 3: 'Arbitrum', 2: 'OP Mainnet', 1: 'Avalanche', 13: 'Sonic' };
+  const young = rows.filter(fresh);
+  const inWeek = (r) => r.at >= '2026-12-12T15:25:30Z' && r.at <= '2026-12-19T15:15:56Z';
+  assert.deepEqual(new Set(young.map((r) => String(r.domain))), new Set(Object.keys(chains)));
+  for (const [domain, name] of Object.entries(chains)) {
+    const from = (r) => String(r.domain) === domain;
+    const cells = [count(young, from), count(young, from, otherFunder), count(young, from, inWeek)].map(n).join(' | ');
+    assert.ok(page.includes(`| ${name} | ${cells} |`), `${name}: ${cells}`);
+  }
+  const [july, november] = ['2026-07', '2026-11'].map((month) => rows.filter((r) => r.month === month));
+  const without = [july, november].map((of) => n(of.length - count(of, byOne)));
+  const [base, solana] = ['6', '5'].map((domain) => count(young, inWeek, (r) => String(r.domain) === domain));
+  for (const path of ['README.md', 'docs/market/README.md']) {
+    const text = flat(path);
+    for (const part of [`fell from ${n(july.length)} in July to ${n(november.length)} in November`, n(count(july, byOne)), `from ${without[0]} to ${without[1]}`, `${base} came from Base`, `${solana} from Solana`]) assert.ok(text.includes(part), `${path}: ${part}`);
+  }
+  // the page says the same two months, in every language
+  for (const [name, catalog] of Object.entries({ EN, ES, PT_BR, ZH_CN, ZH_TW })) {
+    const numbers = catalog['why.note'].replaceAll(',', '').match(/\d+/g);
+    for (const of of [july, november]) assert.ok(numbers.includes(String(of.length)), `${name} why.note: ${of.length}`);
   }
 });

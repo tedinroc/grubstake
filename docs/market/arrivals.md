@@ -176,6 +176,41 @@ created by `GDE6DE57…`, the first mint was submitted by `GB4CMW3I…`. One suc
 0.01 USDC `payment` from `GAMYNQ6E…`, and `end_sponsoring_future_reserves`. Its first forwarder mint
 followed 6 min 45 s later.
 
+#### First-time recipients by month
+
+Each of the 12,469 is counted once, in the month of its first known arrival *(raw cache)*.
+
+| Month (UTC) | First-time recipients | First arrival submitted by `GB4CMW3I…` | By anyone else | Account less than 24 h old | Of those, not opened by `GAMYNQ6E…` |
+|---|---:|---:|---:|---:|---:|
+| 2026-04 (from the 27th) | 1 | 0 | 1 | 0 | 0 |
+| 2026-05 | 79 | 0 | 79 | 6 | 6 |
+| 2026-06 | 226 | 1 | 225 | 22 | 22 |
+| 2026-07 | 4,017 | 3,750 | 267 | 319 | 80 |
+| 2026-08 | 3,298 | 2,920 | 378 | 471 | 69 |
+| 2026-09 | 2,251 | 1,666 | 585 | 637 | 140 |
+| 2026-10 | 1,594 | 1,115 | 479 | 528 | 139 |
+| 2026-11 | 567 | 0 | 567 | 151 | 151 |
+| 2026-12 (to the 19th) | 436 | 1 | 435 | 130 | 130 |
+
+The total fell by 86% from July to November. Nearly all of the rise and the fall is one relayer, `GB4CMW3I…`. The others more than
+doubled over the same months, from a small base. Standard arrivals are known only in part before 12 December, so the earlier months are
+lower bounds.
+
+#### Where the first deposit came from
+
+The source chain of the first known arrival, for accounts less than 24 hours old at the time *(raw cache)*.
+
+| Source chain | All 2,264 | The 737 not opened by `GAMYNQ6E…` | The 46 of the week to 19 December |
+|---|---:|---:|---:|
+| Solana | 1,343 | 195 | 16 |
+| Base | 804 | 425 | 25 |
+| Polygon PoS | 65 | 65 | 4 |
+| Ethereum | 25 | 25 | 0 |
+| Arbitrum | 19 | 19 | 0 |
+| OP Mainnet | 4 | 4 | 0 |
+| Avalanche | 3 | 3 | 1 |
+| Sonic | 1 | 1 | 0 |
+
 ### 4. EVM burn to Stellar mint (5 chains, 2026-12-12T15:27:45Z to 2026-12-19T09:19:18Z)
 
 There were 3,285 `DepositForBurn` events to Stellar: Base 2,694, Polygon PoS 448, Arbitrum 85,

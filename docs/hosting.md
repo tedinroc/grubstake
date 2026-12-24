@@ -7,15 +7,16 @@ npm ci          # once, after cloning
 npm run demo
 ```
 
-This uses the network and sends Stellar testnet transactions. On a fresh clone it makes a testnet relayer key for each of the
-two contracts, has Friendbot fund their accounts, opens the trustlines they need to be paid (TESTUSD for the rehearsal, Circle's
-testnet USDC for the Circle contract), starts the relayer on `127.0.0.1:8787` and prints the page URL. Later runs reuse the same
-keys. The published pins are not changed, and a note at the top of the page says it is a local demo, not the published site.
+This uses the network and sends Stellar testnet transactions. On a fresh clone it makes a testnet relayer key for each of the two
+contracts, has Friendbot fund their accounts, opens the trustlines they need to be paid (TESTUSD for the rehearsal, Circle's testnet USDC
+for the Circle contract), starts the relayer on `127.0.0.1:8787` and prints the page URL. That first start took 39 seconds when I timed
+it. Later runs reuse the same keys and start in a few seconds. `PORT=8900 npm run demo` uses another port, and Ctrl-C stops it. The
+published pins are not changed, and a note at the top of the page says it is a local demo, not the published site.
 
 ### What you see
 
 The page makes a key in the tab and shows that its address has no account yet (Horizon answers 404). You can use your own Varial
-wallet on testnet instead, and then the wallet signs. That option is new and has been tested with a simulated extension only.
+wallet on testnet instead, and then the wallet signs ([how far that has been tested](limits.md#wallets-and-signing)).
 
 Then you choose what to deposit. The rehearsal asks the relayer for a rehearsal message of the amount in the field, and the page
 labels it "Test token and mock forwarder, not Circle." The field offers 100 TESTUSD
@@ -23,7 +24,9 @@ labels it "Test token and mock forwarder, not Circle." The field offers 100 TEST
 and takes the message and attestation from Iris. With a [practice wallet](#the-practice-wallet) it starts with a button that sends
 you 1 test USDC, and the steps for your own burn are folded away.
 
-Last, the page shows the quote and every check, signs in the tab, and shows what the transaction did.
+With a key made in the tab, you can then [try the deposit the wrong way](how-it-works.md#trying-a-deposit-the-wrong-way). The page asks
+testnet to simulate it with Circle's forwarder alone, with another fee or from another relayer, and shows the answer. Last, the page shows
+the quote and every check, signs in the tab, and shows what the transaction did.
 
 The page is in English, Traditional Chinese, Simplified Chinese, Spanish and Brazilian Portuguese. It follows the browser, and
 the menu at the top switches it.
@@ -46,7 +49,7 @@ node scripts/new-relayer.mjs my-relayer                    # Friendbot account +
 node scripts/new-relayer.mjs my-rehearsal TESTUSD:GCRO55IESRJDYHMSJDZIXMWFTGQFZQXFWNC7JZF3ISV73N7I6R5Y5E4Z
 # put the addresses from .testnet/my-relayer.address and .testnet/my-rehearsal.address into
 # "landing"."relayer" and "mock_rehearsal"."relayer" in deployments/testnet.json, then
-node scripts/pin-deployment.mjs                            # regenerates apps/web/deployment.mjs
+node scripts/pin-deployment.mjs                            # writes apps/web/deployment.mjs and the SDK's copy
 RELAYER_SECRET_FILE=.testnet/my-relayer.secret REHEARSAL_RELAYER_SECRET_FILE=.testnet/my-rehearsal.secret npm run relayer
 ```
 
