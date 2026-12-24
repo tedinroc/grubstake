@@ -763,7 +763,7 @@ try {
           assert.equal(seen.asked.length, 1);
           seen.post = () => ({ status: 429, json: { code: 'RateLimited', bucket: 'practice', error: 'x', retryAfterSec: 1800 } });
           await t.click('#practice-alert button');
-          await t.waitForFunction(() => /most Circle transfers from this demo’s wallet/.test(document.getElementById('practice-alert').textContent));
+          await t.waitForFunction(() => /only a few Circle transfers an hour/.test(document.getElementById('practice-alert').textContent));
           assert.equal(await t.isDisabled('#practice-alert button'), true, 'until the hour has room again');
           assert.equal(seen.asked.length, 2);
           assert.equal(await t.textContent('#practice-else-note'), 'Test token and mock forwarder, not Circle.');
