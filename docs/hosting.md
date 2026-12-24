@@ -95,8 +95,8 @@ The relayer needs to reach the Base Sepolia nodes and `iris-api-sandbox.circle.c
 ### Signing first
 
 When `deployments/testnet.json` names the `sign_first` contracts, the page has a third tab, **Sign first**. The recipient signs
-before the USDC is sent, and the relayer makes the deposit when the USDC is there, up to 7 days later. With `SIGN_FIRST=0` the tab
-is gone and `/api/offer/...` answers 404.
+before the USDC is sent. The relayer makes the deposit once it has been told of the burn and Circle has attested it, up to 7 days after
+the signature. With `SIGN_FIRST=0` the tab is gone and `/api/offer/...` answers 404.
 
 - Deposits that wait are kept in memory only. When the relayer stops, it finishes the one it is sending. The others go on when their
   page asks again with the same signature. The page does that by itself while it is open and waiting, and when it is opened again in the

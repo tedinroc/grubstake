@@ -97,8 +97,8 @@ a fee above it. It has no admin and no upgrade path, and the money never sits in
 ## Sign first, send later
 
 In the tab "Sign first" the recipient signs before the USDC is sent. Once the relayer has the signature and the transfer, they can
-close the page. The relayer waits until Circle has attested the burn, and delivers with that signature through a second contract
-([how it works](docs/how-it-works.md#signing-first)).
+close the page. The relayer waits for Circle to attest that burn, for up to 30 minutes, and delivers with the signature through a second
+contract ([how it works](docs/how-it-works.md#signing-first)).
 
 | | Signed after the burn | Signed first |
 |---|---|---|
@@ -106,10 +106,10 @@ close the page. The relayer waits until Circle has attested the burn, and delive
 | The signature is good for | that message, for about 15 minutes | one deposit of at least that much, for about 7 days |
 | Real Circle deposits, all on testnet | [five](docs/evidence/README.md#deposits) archived | [one](docs/evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](docs/evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service |
 
-- Only the relayer the signature names can use it, and that relayer has to be running. If it restarts before it delivers, open the page again in the same browser, and the page hands the signature over again.
+- Only the relayer the signature names can use it. It has to be running, and it has to be told of the burn: it does not watch for deposits. If it restarts before it delivers, open the page again in the same browser, and the page hands the signature over again.
 - A signature cannot be withdrawn, and signing again does not cancel an earlier one. It pays for one deposit: the network takes it once, and the contract refuses an address that already has a USDC trustline, which every delivery leaves behind.
 - A deposit below the minimum is refused, and the signature stays good. A larger one from a stranger can use it up. The fee then comes out of that deposit, and the recipient keeps the rest.
-- If the signed fee no longer covers the costs, nothing is sent. The recipient can sign a new quote for the same transfer.
+- If the signed fee no longer covers the costs, nothing is sent. The recipient can sign a new quote for the same transfer, or try again when costs have fallen.
 
 ## What it costs
 

@@ -31,6 +31,9 @@ These hold for a signature made before the USDC is sent ([how it works](how-it-w
 - Only the relayer named in the signature can use it, and nothing obliges that relayer to deliver. If it is not running when the USDC
   is there, nothing is delivered. The burn stands, and the USDC can still be received another way: with a signature for the first
   contract, with a new one for another relayer, or through Circle's forwarder once the address has an account and a trustline.
+- The relayer does not watch the chains for deposits. It knows of the one it sends itself, in the demo's one-click deposit. For any
+  other, someone who has the signed offer has to hand it over with the burn's transaction hash. The relayer then asks Circle about that
+  burn for up to 30 minutes.
 - A signature cannot be withdrawn. Signing again does not cancel an earlier one. It ends when it has been used, or after about 7 days.
   While the address has a USDC trustline it cannot be used, but it can be again if the trustline is removed before then.
 - A stranger's deposit of at least the minimum can use the signature up. The fee is then paid out of that deposit, and the recipient
@@ -38,8 +41,8 @@ These hold for a signature made before the USDC is sent ([how it works](how-it-w
 - A recipient who removes the trustline after a delivery can be charged again by another signature that is still unused and not expired.
   The page says until when an earlier signature stays good, as long as this browser knows of it.
 - The fee and the XLM are fixed when the recipient signs, and the network's costs can rise for days after that. A delivery is sent only
-  while the signed fee covers them. Otherwise it ends as `FeeTooLow`, nothing is sent, and the recipient has to sign a new quote. They
-  have to be online for that.
+  while the signed fee covers them. Otherwise it ends as `FeeTooLow` and nothing is sent. The recipient can sign a new quote, for
+  which they have to be online, or the same signature can be tried again when costs have fallen.
 - The relayer keeps signatures in memory. After a restart it goes on only when the page is opened again in the browser that signed. If
   that browser no longer has the key and the signature, the recipient cannot sign again for that address either.
 - The key is kept in the browser's `localStorage`, where every script of the page's origin can read it. It is a test key for test money.

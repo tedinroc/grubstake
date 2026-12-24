@@ -1,7 +1,8 @@
 # Contracts and transactions on Stellar testnet
 
-Every transaction below is public. The testnet RPC keeps transactions for only 7 days, so this folder archives the raw XDR of each
-one (envelope, result, meta, diagnostic events) and Horizon's effects, next to the CCTP message and Circle's attestation.
+Every transaction below is public. The testnet RPC keeps transactions for only 7 days, so this folder archives their raw XDR
+(envelope, result, meta, diagnostic events) and Horizon's effects, next to the CCTP message and Circle's attestation. Only the
+[ten in a row](#ten-in-a-row-signed-first) and the first transaction, named next, are linked without a copy here.
 
 The project's first transaction on Stellar is from 2026-12-19 at 14:32:30 UTC, when
 [Friendbot opened the relayer's account](https://stellar.expert/explorer/testnet/tx/23e2a847c27917b4ea1a3acfcd84009544ce622521856d41abe36bbdde02564b).
@@ -93,8 +94,8 @@ is shown by R4 below, on the other contract.
 
 On 24 December 2026, between 20:49 and 20:57 UTC, I made ten one-click deposits in a row in the tab "Sign first". They went through the page
 in Chrome, the relayer service and Circle's testnet. A script pressed the buttons. The relayer ran on my machine, with its own test accounts
-and test USDC. In five of them the tab was closed as soon as the page said it could be. All ten arrived. Each new account has 1.6 XLM and the
-USDC in the last column.
+and test USDC. In five of them the tab was closed as soon as the page said it could be. All ten arrived. The network fee was not charged to the
+recipient, as in every one-click Circle deposit. Each new account has 1.6 XLM and the USDC in the last column.
 
 | | Page | Tab after signing | Burn | Delivery | Ledger | USDC kept |
 |---|---|---|---|---|---|---|

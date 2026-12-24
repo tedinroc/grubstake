@@ -120,7 +120,7 @@ and the relayer makes the deposit without them. The first contract stays as it w
 |---|---|---|
 | Function | `land` in `contracts/gangway` | `land_presigned` in `contracts/sign-first` |
 | Contract for Circle's USDC | [`CCV64D4I…TKIG`](https://stellar.expert/explorer/testnet/contract/CCV64D4IPVNAYZ7OF23P6UAB4OWDQ4OPRRQX327ZT5G4TPELTLY5TKIG) | [`CCKO4J5F…KXZQ`](https://stellar.expert/explorer/testnet/contract/CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ) |
-| Contract for the rehearsal | [`CCTUYITZ…EES6`](https://stellar.expert/explorer/testnet/contract/CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62) | [`CC27VDXY…ENFX`](https://stellar.expert/explorer/testnet/contract/CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX) |
+| Contract for the rehearsal | [`CCTUYITZ…ES62`](https://stellar.expert/explorer/testnet/contract/CCTUYITZW2RNLMPOLZUFRKH4M4NXLKS6UG7XFQYA27QIBYKZZRYEES62) | [`CC27VDXY…ENFX`](https://stellar.expert/explorer/testnet/contract/CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX) |
 | Wasm | [`gangway.wasm`](../wasm/gangway.wasm), 7,048 bytes, sha256 `1a6f41c7…7b33` | [`sign_first.wasm`](../wasm/sign_first.wasm), 8,006 bytes, sha256 `25f97547…ed82` |
 | The signature covers | relayer, Circle message, fee, XLM | relayer, fee, XLM, the least that must arrive |
 | It is good for | 180 ledgers, about 15 minutes | 120,960 ledgers, about 7 days |
@@ -274,9 +274,9 @@ that RPC only, and nobody but the relayer it names could use it.
 
 The five Circle deposits on the [evidence page](evidence/README.md#deposits), and the one that was signed first, went through Circle's
 testnet CCTP V2 end to end, with burns on Base Sepolia, Iris attestations, and Circle's MessageTransmitter, `CctpForwarder` and USDC on
-Stellar testnet. For the one signed first a script did the relayer's part. The rehearsal deposits listed there used the test token and the
-mock forwarder. The contract, the relayer service and the page all run on testnet. The mainnet studies and the XLM price are read from
-public mainnet sources, read-only.
+Stellar testnet. For the one signed first a script did the relayer's part. The ten in a row went the same way through the page and the
+relayer service. The rehearsal deposits listed there used the test token and the mock forwarder. The contracts, the relayer service and
+the page all run on testnet. The mainnet studies and the XLM price are read from public mainnet sources, read-only.
 
 The rehearsal uses a test token (TESTUSD) and this repository's mock forwarder, so the page can be tried without a burn. The
 page's first tab delivers real Circle messages through the Circle contract, from the visitor's own burn or from one the

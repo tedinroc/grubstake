@@ -24,6 +24,9 @@ npm test                     # SDK, page logic and its five catalogs, relayer, s
 One test in `npm test` type-checks the SDK's example. It needs a copy of TypeScript, named with `TYPESCRIPT_DIR`, and is skipped without
 one.
 
+If your Node is set to use a proxy (`NODE_USE_ENV_PROXY=1`), also set `NO_PROXY=127.0.0.1,localhost`: the tests talk to servers on your own
+machine.
+
 ## The contract tests, with Rust alone
 
 ```sh
