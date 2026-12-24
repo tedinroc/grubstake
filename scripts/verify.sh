@@ -59,10 +59,12 @@ run_step() {
   NAMES+=("$name"); TIMES+=("$secs")
   if [ $rc -eq 0 ]; then
     RESULTS+=("PASS"); PASSED=$((PASSED + 1))
-    # one line of what was counted, when the tool prints it (tests passed, mutants killed)
+    # one line of what was counted, when the tool prints it (tests passed, mutants killed); cargo prints one
+    # count per contract, shown as "70 + 66 passed"
     local note
-    note=$(grep -hoE '^test result: ok\. [0-9]+ passed|^(# |ℹ )pass [0-9]+|^[0-9]+/[0-9]+ mutants killed' "$log" | head -n 1 |
-      sed -E 's/^test result: ok\. //; s/^(# |ℹ )pass ([0-9]+)/\2 passed/')
+    note=$(grep -hoE '^test result: ok\. [0-9]+ passed|^(# |ℹ )pass [0-9]+|^[0-9]+/[0-9]+ mutants killed' "$log" |
+      sed -E 's/^test result: ok\. //; s/^(# |ℹ )pass ([0-9]+)/\2 passed/' | grep -v '^0 passed' | paste -s -d '+' - |
+      sed 's/ passed+/ + /g')
     printf 'PASS     %-22s %8ss  %s\n' "$name" "$secs" "$note"
   else
     RESULTS+=("FAIL"); FAILED=$((FAILED + 1))
@@ -150,14 +152,14 @@ echo "verify: $ROOT$([ $QUICK -eq 1 ] && echo ' (--quick: mutants skipped)')"
 T_START=$(now)
 
 step "fmt"            "$NO_RUST"  cargo fmt --all -- --check
-step "clippy"         "$NO_RUST"  cargo clippy --locked -p gangway -p mock-forwarder --all-targets -- -D warnings
+step "clippy"         "$NO_RUST"  cargo clippy --locked -p gangway -p sign-first -p mock-forwarder --all-targets -- -D warnings
 step "wasm files"     ""          wasm_files
 step "wasm build"     "$NO_BUILD" wasm_build
 step "wasm hashes"    "$NO_BUILD" wasm_hashes
 # The contract tests load the build just made, or the committed files, never an older build left in target/.
 if [ $WASM_BUILT -eq 1 ]; then export GANGWAY_WASM_DIR=$WASM_OUT; else export GANGWAY_WASM_DIR=$ROOT/wasm; fi
-step "test native"    "$NO_RUST"  cargo test --locked -p gangway
-step "test wasm"      "$NO_RUST"  env GANGWAY_TEST_MODE=wasm cargo test --locked -p gangway
+step "test native"    "$NO_RUST"  cargo test --locked -p gangway -p sign-first
+step "test wasm"      "$NO_RUST"  env GANGWAY_TEST_MODE=wasm cargo test --locked -p gangway -p sign-first
 step "npm test"       ""          npm test
 step "fixtures fresh" ""          fixtures_fresh
 step "pinned fresh"   ""          node scripts/pin-deployment.mjs --check

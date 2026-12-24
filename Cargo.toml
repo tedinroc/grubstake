@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/gangway", "contracts/mock-forwarder"]
+members = ["contracts/gangway", "contracts/mock-forwarder", "contracts/sign-first"]
 
 [workspace.dependencies]
 soroban-sdk = "=30.0.0"
