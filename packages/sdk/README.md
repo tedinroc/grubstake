@@ -145,7 +145,7 @@ wallet only. The signature allows one relayer to deliver one transfer that bring
 - Any transfer that brings enough can use it up, also one from a stranger. `minArrival7` is after Circle's own fee, so ask for a little
   less than you will burn.
 - The relayer has to be running, and nothing obliges it to deliver. It refuses when the fee no longer covers its costs (`FeeTooLow`). The
-  recipient can then sign a new offer for the same transfer.
+  recipient can then sign a new offer for the same transfer, or the same one can be sent again when costs have fallen.
 - Save the offer. A relayer forgets its offers when it restarts. Send the same one again, and it goes on where it was.
 - Before you tell the recipient that it arrived, or that it did not, ask the public record: `await readDelivery({ pinned: PINNED, offer })`
   is the delivery, or `null`.

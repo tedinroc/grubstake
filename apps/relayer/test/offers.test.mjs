@@ -1752,6 +1752,7 @@ test('the practice wallet\'s limits hold for one-click offers: 2 an hour a visit
   const q = await h.quote('circle', kpOf(53).publicKey());
   assert.equal(q.status, 429);
   assert.match(q.body.error, /nothing to sign yet/);
+  assert.equal((await h.quote('circle', kpOf(53).publicKey(), 9_990_000n)).status, 200, 'one for a transfer of their own is given');
   const { offer } = await h.offer(kpOf(53), { ip: '198.51.100.7' });
   const r = await h.send(offer);
   assert.equal(r.status, 429);

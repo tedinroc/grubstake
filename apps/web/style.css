@@ -425,7 +425,8 @@ summary h4 { display: inline; font: inherit; }
 .tl-body { min-width: 0; }
 .tl-top { display: flex; justify-content: space-between; gap: 12px; }
 .tl-top .title { font-weight: 600; font-size: 16px; line-height: 1.35; }
-.tl-top time { flex: none; font-size: 14px; line-height: 1.55; color: var(--second); }
+.tl-top time { flex: none; font-size: 14px; line-height: 1.55; color: var(--second); text-align: right; }
+.tl-top .day { display: block; }
 .tl-body .detail { margin-top: 2px; overflow-wrap: anywhere; }
 .tl-body .detail:empty { display: none; }
 .tl-tx { display: block; width: fit-content; font: 500 .94em/1.45 var(--mono); }

@@ -1044,7 +1044,7 @@ function drawTabs({ sign = false, focus = false } = {}) {
   }
   for (const n of document.querySelectorAll('.mode-only')) n.hidden = n.dataset.only !== state.mode;
   if (sign) for (const n of document.querySelectorAll('.try-head .mode-only')) n.hidden = true;
-  $('sign-hint').hidden = sign || state.mode !== 'circle' || !signOn();
+  signHint(!sign && signOn());
 }
 
 /** Rehearsal or Circle: one panel, the blocks of the other mode hidden, each mode's own landing shown. */
@@ -2416,10 +2416,17 @@ async function chooseTab(name, { focus = false } = {}) {
 function keptOffer() {
   try {
     const r = JSON.parse(localStorage.getItem('grubstake.signfirst'));
-    return r?.v === 1 && !!(r.offer || r.earlier?.length);
+    return r?.v === 1 && (r.offer || r.earlier?.length) ? r : null;
   } catch {
-    return false; // no store, or something else in it
+    return null; // no store, or something else in it
   }
+}
+/** Under the first tab: that there is another way or, once a receipt there has been seen, where it still is. */
+function signHint(on) {
+  const r = on && state.mode === 'circle' ? keptOffer() ?? {} : null;
+  const last = r?.state === 'arrived' && r.seen === true && !!r.offer && !!r.landingTx;
+  $('sign-hint').hidden = !r || last;
+  $('sign-last').hidden = !last;
 }
 /** While the relayer cannot be asked, or has no such tab (any more), who keeps such a key still gets at it, and nobody else sees the tab. */
 function showKept() {
@@ -2438,7 +2445,7 @@ async function startSign(busy) {
   paint($('tabs-label'), { key: 'sign.tabs' });
   for (const n of document.querySelectorAll('[data-sign]')) n.hidden = n.dataset.sign !== 'on'; // what the page says of it elsewhere
   const there = !$('sign-panel').hidden; // chosen while the relayer could not be asked
-  $('sign-hint').hidden = there || state.mode !== 'circle';
+  signHint(!there);
   if (!keptOffer()) return;
   try {
     const waiting = await (await signFirst()).resume($('sign-banner'), () => chooseTab('sign'));
@@ -2499,7 +2506,7 @@ function contractItem(label, id) {
   return el(
     'span',
     { class: 'contract-id' },
-    p$('span', { class: 'dep-label' }, localizeText(label).parts),
+    p$('span', { class: 'dep-label' }, typeof label === 'string' ? localizeText(label).parts : label),
     ' ',
     link(explorer('contract', id), short(id, 4)),
     p$('strong', { class: 'never' }, { key: 'ev.never' }),
@@ -2545,6 +2552,11 @@ function drawDeployment() {
       accounts.append(child);
     }
   }
+  if (signOn()) {
+    const { circle, rehearsal } = PINNED.signFirst;
+    if (circle) contracts.append(contractItem({ key: 'ev.cSignCircle' }, circle));
+    if (rehearsal) contracts.append(contractItem({ key: 'ev.cSignRehearsal' }, rehearsal));
+  }
   box.replaceChildren(el('div', { class: 'dep-grid' }, accounts, contracts), policy);
 }
 
@@ -2555,16 +2567,17 @@ function feeRows(c) {
   const count = (n) => i18n.t.fmt.count(n);
   // the page's sentence is about a flat fee; a relayer with another policy (this page signs for none) is quoted as it words it
   const flat = fp.min7 !== undefined && Number(fp.bps) === 0;
-  const fee = flat ? { key: 'footer.fee', vars: { min: fmt7(BigInt(fp.min7)), factor: String(Number(fp.recentCostPercent ?? 125) / 100), floor: `${fmt7(BigInt(fp.networkFeeFloorStroops ?? pinnedNetworkFloor(PINNED)), 0)} XLM` } } : { en: fp.text ?? '' };
+  const factor = String(Number(fp.recentCostPercent ?? 125) / 100);
+  const fee = flat ? { key: 'footer.fee', vars: { min: fmt7(BigInt(fp.min7)), factor, floor: `${fmt7(BigInt(fp.networkFeeFloorStroops ?? pinnedNetworkFloor(PINNED)), 0)} XLM` } } : { en: fp.text ?? '' };
   const limit = (key, n) => (n === undefined || n === null ? null : p$('li', {}, { key: 'common.labelValue', vars: { label: { key }, value: { node: el('strong', { class: 'num' }, count(n)) } } }));
   return [
     p$('dt', {}, { key: 'footer.feeLabel' }),
-    c.practice ? el('dd', {}, p$('p', {}, fee), p$('p', {}, { key: 'practice.feeNote' })) : p$('dd', {}, fee),
+    el('dd', {}, p$('p', {}, fee), flat && signOn() ? p$('p', {}, { key: 'footer.feeSign', vars: { factor } }) : null, c.practice ? p$('p', {}, { key: 'practice.feeNote' }) : null),
     p$('dt', {}, { key: 'footer.limitsLabel' }),
     el(
       'dd',
       {},
-      el('ul', { class: 'limits' }, limit('limits.perVisitor', lim.landingsPerHourPerIp), limit('limits.per48', lim.landingsPerHourPer48), limit('limits.perInstance', lim.landingsPerHourPerInstance), limit('limits.waiting', lim.waitingPerGroup), limit('limits.practice', c.practice?.perHour)),
+      el('ul', { class: 'limits' }, limit('limits.perVisitor', lim.landingsPerHourPerIp), limit('limits.per48', lim.landingsPerHourPer48), limit('limits.perInstance', lim.landingsPerHourPerInstance), limit('limits.waiting', lim.waitingPerGroup), limit('limits.practice', c.practice?.perHour), limit('limits.practiceDay', c.practice?.perDay)),
       p$('p', { class: 'hint' }, { key: 'limits.note' }),
     ),
   ];
@@ -2715,11 +2728,13 @@ function wire() {
     });
   }
 
-  $('sign-hint').querySelector('a').addEventListener('click', (e) => {
-    e.preventDefault();
-    state.tabChosen = true;
-    chooseTab('sign', { focus: true });
-  });
+  for (const id of ['sign-hint', 'sign-last']) {
+    $(id).querySelector('a').addEventListener('click', (e) => {
+      e.preventDefault();
+      state.tabChosen = true;
+      chooseTab('sign', { focus: true });
+    });
+  }
 
   // the re-quote dialog: Esc, or closing it without a choice, is Stop
   const dlg = $('requote-dialog');

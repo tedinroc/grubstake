@@ -237,7 +237,7 @@ export function signFirst(kit) {
   /** Hands the offer over, for the demo's transfer or for the visitor's own (`hash`), and follows it. */
   function send(hash = null) {
     if (s.busy || catchUp() || (!hash && isOpenOffer(s.rec.state))) return;
-    const own = hash ? { burnTx: hash.toLowerCase(), byHand: true, own: true, log: s.rec.log.filter(([k]) => k !== 'burned' && k !== 'attested') } : {};
+    const own = hash ? { burnTx: hash.toLowerCase(), byHand: true, own: true, log: s.rec.log.filter(([k]) => k !== 'burned' && k !== 'attested') } : s.rec.burnTx ? {} : { byHand: false }; // without a burn it is the demo that sends
     keep({ ...s.rec, ...own, state: 'asking', refused: false });
     Object.assign(s, { error: null, fx: null, away: false });
     if (hash) ui.send.own.querySelector('details').open = false;
@@ -467,7 +467,7 @@ export function signFirst(kit) {
   const asset = (instance) => assetCode(PINNED.instances[instance].asset);
   const amount = (v7, instance, places) => ({ amount: `${fmt7(BigInt(v7), places)} ${asset(instance)}` });
   /** "31 December", in the visitor's language and their own time; in Chinese with the spaces the rest of the page has. */
-  const day = (iso, t) => new Intl.DateTimeFormat(t.locale, { month: 'long', day: 'numeric' }).format(new Date(iso)).replace(/(\d+)月(\d+)日/, '$1 月 $2 日');
+  const day = (iso, t, month = 'long') => new Intl.DateTimeFormat(t.locale, { month, day: 'numeric' }).format(new Date(iso)).replace(/(\d+)月(\d+)日/, '$1 月 $2 日');
   const until = (key, vars = {}, iso = s.rec.until) => (t) => ({ key, vars: { ...vars, day: day(iso, t) } });
   const word = (name) => el('button', { type: 'button', class: 'word', popovertarget: `tip-${name}` }, p$('span', {}, { key: `word.${name}` }));
   const ghost = (key, fn, attrs = {}) => {
@@ -573,7 +573,11 @@ export function signFirst(kit) {
         ];
       }
       if (troubled) return null; // the panel says why there is no quote, and has the button
-      const intro = p$('p', { class: 'step-intro' }, { key: 'sign.quote.text', vars: { relayer: { node: word('relayer') } } });
+      const demo = kind === 'circle' && !(s.rec.burnTx && !s.rec.offer); // the demo sends the USDC: how much, before there is a quote
+      const intro = p$('p', { class: 'step-intro' }, [
+        { key: 'sign.quote.text', vars: { relayer: { node: word('relayer') } } },
+        demo ? { key: 'sign.quote.oneClick', vars: { min: amount(ONE_CLICK_MIN_ARRIVAL7, 'circle', 0) } } : null,
+      ]);
       if (!kind && !wait) return [intro, p$('p', { class: 'strong' }, { key: 'sign.off' })];
       const main = btn({ key: kind === 'own' && !wait ? 'practice.yourself' : 'sign.quote.button' }, () => askQuote(s.rec.burnTx && !s.rec.offer ? 'waiting' : kind));
       main.disabled = wait;
@@ -612,6 +616,9 @@ export function signFirst(kit) {
       if (instance === 'circle' && s.error.which === 'circle' && s.config?.signFirst?.rehearsal?.available && ['PracticeOff', 'PracticeEmpty', 'Busy', 'RateLimited', 'RelayerLow'].includes(e.code)) {
         acts.push(btn({ key: 'rehearsal.instead' }, () => askQuote('rehearsal'), false));
       }
+      if (s.error.which === 'circle' && s.config?.signFirst?.circle?.available && (/^Practice/.test(e.code) || /^practice/.test(e.bucket))) {
+        acts.push(btn({ key: 'practice.yourself' }, () => askQuote('own'), false)); // only the demo's own wallet is out of reach
+      }
     } else if (v.action === 'newQuote') acts.push(quoteAgain(true), rec.again ? btn({ key: 'action.tryAgain' }, retry, false) : null);
     else if (v.action === 'otherHash') acts.push(btn({ key: 'sign.yourself.other' }, otherHash), rec.reason === 'BurnUnknown' ? btn({ key: 'action.tryAgain' }, retry, false) : null);
     else acts.push(btn({ key: 'action.tryAgain' }, retry), e.code === 'SignatureUsed' ? quoteAgain(false) : null);
@@ -640,10 +647,11 @@ export function signFirst(kit) {
     const p = phase();
     const circle = rec.instance === 'circle';
     const demo = !!s.config?.signFirst?.circle?.oneClick;
+    const mine = !!rec.byHand && !rec.burnTx; // signed to send it oneself: that comes first, and the demo's button second
     const failed = signed() && p === 'failed';
     const wait = !demo && !rec.byHand && checking();
 
-    part(ui.send.ask, [p === 'signed', signed(), rec.instance, rec.burnTx, demo, wait, rec.id], () => {
+    part(ui.send.ask, [p === 'signed', signed(), rec.instance, rec.burnTx, demo, mine, wait, rec.id], () => {
       if (!signed()) return [p$('p', { class: 'step-intro' }, { key: 'sign.first' })];
       if (p !== 'signed') return circle ? null : [disclosure()];
       if (!circle) {
@@ -652,7 +660,7 @@ export function signFirst(kit) {
       }
       if (rec.burnTx) return [p$('p', { class: 'step-intro' }, { key: 'sign.send.again' }), el('div', { class: 'step-actions' }, btn({ key: 'sign.send.againButton' }, () => send()))];
       if (!demo && !wait) return null;
-      const go = btn({ key: 'practice.send' }, () => send());
+      const go = btn({ key: 'practice.send' }, () => send(), !mine);
       go.disabled = wait;
       const { perHour: hour, perDay } = s.config?.practice ?? {};
       const limit = hour && perDay ? { key: 'practice.perHourDay', vars: { hour, day: perDay } } : hour ? { plural: 'practice.perHour', count: hour } : null;
@@ -692,7 +700,7 @@ export function signFirst(kit) {
 
     part(ui.send.trouble, [trouble, rec.reason, rec.detail, rec.id, s.error?.n], () => (trouble ? [troublePanel(3)] : null));
 
-    drawYourself(circle && signed() && (p === 'signed' || (failed && !waitingTransfer() && !ASK_ANEW.has(rec.reason)) || (p === 'attesting' && rec.own)), demo || wait);
+    drawYourself(circle && signed() && (p === 'signed' || (failed && !waitingTransfer() && !ASK_ANEW.has(rec.reason)) || (p === 'attesting' && rec.own)), (demo && !mine) || wait);
     const more = ui.send.own.querySelector('summary');
     if (more) {
       paint(more, { key: rec.own && p !== 'signed' ? 'sign.yourself.other' : 'sign.yourself' });
@@ -800,6 +808,7 @@ export function signFirst(kit) {
     const { log, burnTx, landingTx, ledger, instance } = s.rec;
     part(ui.log, [log, burnTx, landingTx, instance, pub()], () => log.map(([key, at]) => {
       const { li, title, detail } = logLine(key === 'failed' ? 'fail' : 'ok', at ? new Date(at) : null);
+      if (at && new Date(at).toDateString() !== new Date().toDateString()) li.querySelector('time').prepend(p$('span', { class: 'day' }, (t) => ({ raw: day(at, t, 'short') })), ' ');
       paint(title, { key: { address: 'sign.log.address', signed: 'sign.log.signed', signedLate: 'sign.log.signedLate', burned: 'tl.burned', attested: 'tl.attested', arrived: 'sign.log.arrived', failed: 'sign.log.failed' }[key] });
       const more = {
         address: () => code(pub()),

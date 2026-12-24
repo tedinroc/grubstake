@@ -12,7 +12,7 @@ of its kind, Circle or rehearsal.
 
 | Limit | Default | Counts |
 |---|---|---|
-| deposits | 5 per visitor, 10 per /48, 720 per contract | transactions sent; taken when a deposit joins the send queue. The 720 is a safety valve at the queue's own speed (one deposit per ledger) |
+| deposits | 5 per visitor, 10 per /48, 720 for Circle deposits and 720 for rehearsals | transactions sent; taken when a deposit joins the send queue. The 720 is a safety valve at the queue's own speed (one deposit per ledger) |
 | refused submissions | 20 per visitor, 40 per /48 | submissions of an open session refused or quoted again without a transaction (the relayer's own errors and limits do not count); holds back only that visitor or /48 |
 | bad submissions | 20 per visitor, 40 per /48 | submissions that name no open session or are malformed (both contracts together); past the limit the relayer answers 429 before reading the body. A body that was being read meanwhile is checked again once read, and counted only while its visitor and /48 are under the limit |
 | prepares | 30 per visitor, 60 per /48 | sessions asked for |
@@ -115,7 +115,7 @@ Amounts are strings that count units of 0.0000001, so `250000000` is 25 USDC.
 |---|---|
 | 409 `AlreadySetUp` | the address has a USDC trustline. Circle's forwarder can pay it directly |
 | 422 `ArrivalTooSmall` | the least that must arrive would not cover the fee |
-| 409 `FeeTooLow` | the signed fee no longer covers the XLM and the network fee. Sign a new quote |
+| 409 `FeeTooLow` | the signed fee no longer covers the XLM and the network fee. Sign a new quote, or send the same offer again when costs have fallen |
 | 409 `ArrivalBelowMinimum` | the demo's 1 USDC is less than this offer asks for |
 | 409 `AdvanceTooSmall` | the signed XLM no longer opens an account. Nothing was burned or sent. Sign a new quote |
 | 409 `OfferBusy` | the offer is already waiting for another transfer: the demo's own, or one Circle knows, when somebody else names a second. The visitor who gave a hash can replace it |

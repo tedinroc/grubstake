@@ -114,7 +114,7 @@ the tests catch each one.
 ```sh
 npm i --no-save playwright-core     # all three drive an installed Chrome with it; without it they say so and skip
 npm run test:receipt                # isolated browser checks with a simulated ledger and local test keys
-npm run test:sign                   # the "Sign first" tab in headless Chrome, 30 checks, about 5 minutes
+npm run test:sign                   # the "Sign first" tab in headless Chrome, 33 checks, about 5 minutes
 npm run test:ui                     # the page in headless Chrome, every language, phone to desktop widths
 UI_LAND=1 npm run test:ui           # also sends one rehearsal through the page (testnet)
 node scripts/ui/i18n/build.mjs      # after editing apps/web/i18n-*.mjs: rewrites them and index.html

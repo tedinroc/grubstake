@@ -202,7 +202,7 @@ export const isToldOnly = ({ state, reason }) => state === 'arrived' || (state =
  * trustline; null for each that could not be read. What is not seen there stays the relayer's word, and asking again can help.
  */
 export function onPublicRecord(answer, { found, latest = null, setUp = null }, validUntilLedger) {
-  if (found) return { ...answer, state: 'arrived', landingTx: found.hash, ledger: found.ledger, minted7: String(found.minted7), reason: null, detail: null, again: false };
+  if (found) return { ...answer, state: 'arrived', arrivedAt: found.createdAt ?? null, landingTx: found.hash, ledger: found.ledger, minted7: String(found.minted7), reason: null, detail: null, again: false };
   if (answer.state === 'arrived') return null;
   let { reason } = answer;
   if (reason === 'Expired' && latest !== null && latest <= validUntilLedger) reason = 'NotOver';
@@ -215,16 +215,23 @@ export function onPublicRecord(answer, { found, latest = null, setUp = null }, v
 export const goesOn = ({ state, burnTx, reason, again, instance }) =>
   state === 'asking' || isOpenOffer(state) || (state === 'failed' && !!again && ((!!burnTx && reason !== 'BurnFailed') || instance === 'rehearsal'));
 
-/** The relayer's answer taken into the record: [the changed record, the log's new lines]. `at`: when, null when the page was not there. */
+/**
+ * The relayer's answer taken into the record: [the changed record, the log's new lines]. `at`: when, null when the page was
+ * not there. A delivery that nobody watched has the time its ledger closed (`arrivedAt`, onPublicRecord's), and what came
+ * before it has none; not where that would be before a line that is there, because the ledger's clock is not this one.
+ */
 export function takeAnswer(record, answer, at) {
   const { state, burnTx, landingTx, ledger, minted7, reason, detail, again } = answer;
   const next = { ...record, state, refused: false, burnTx: burnTx ?? record.burnTx ?? null, landingTx: landingTx ?? null, ledger: ledger ?? null, minted7: minted7 ?? null, reason: reason ?? null, detail: detail ?? null, again: again === true };
   const rank = { sending: 0, attesting: 1, delivering: 2, arrived: 3, failed: next.burnTx && reason !== 'BurnFailed' ? 1 : 0 };
   const been = new Set(record.log.map(([key]) => key));
   const lines = [];
-  if (record.instance === 'circle' && !been.has('burned') && next.burnTx && !record.byHand && rank[state] >= 1) lines.push(['burned', at]);
-  if (record.instance === 'circle' && !been.has('attested') && rank[state] >= 2) lines.push(['attested', at]);
-  if (state === 'arrived' && !been.has('arrived')) lines.push(['arrived', at]);
+  const came = state === 'arrived' && isDay(answer.arrivedAt) ? Date.parse(answer.arrivedAt) : NaN;
+  const late = came >= Math.max(0, ...record.log.map(([, t]) => Date.parse(t) || 0)) && !(at && Date.parse(at) - came <= 60_000);
+  const seen = late ? null : at;
+  if (record.instance === 'circle' && !been.has('burned') && next.burnTx && !record.byHand && rank[state] >= 1) lines.push(['burned', seen]);
+  if (record.instance === 'circle' && !been.has('attested') && rank[state] >= 2) lines.push(['attested', seen]);
+  if (state === 'arrived' && !been.has('arrived')) lines.push(['arrived', late ? answer.arrivedAt : at]);
   if (state === 'failed' && record.state !== 'failed' && !UNREAD.has(reason)) lines.push(['failed', at]);
   next.log = [...record.log, ...lines].slice(-20);
   return [next, lines.map(([key]) => key)];

@@ -72,7 +72,7 @@ This is testnet's network fee, which [can change quickly](limits.md#testnet). Ma
 ## Earlier policies
 
 Receipts keep the policy they were made under, and each `evidence.json` in [`docs/evidence`](evidence/README.md) records the fee actually
-used. The Circle deposit of 22 December (`a602c122`) uses the policy above.
+used. The Circle deposit of 22 December (`a602c122`) and the one signed first on 24 December (`de5c1e5a`) use the policy above.
 
 - The first three Circle deposits charged a flat 0.05 and did not recover the fronted XLM.
 - The Fast Transfer deposit (`8e372552`) covered the XLM, the network fee and 0.05. Its network-fee quote has since been replaced and was
@@ -123,8 +123,8 @@ When the recipient [signs before the USDC is sent](how-it-works.md#signing-first
 network fee and 0.05. The one-click deposit leaves the network fee out in the same way, because the demo pays it. What differs is that
 there is no Circle message yet, so nobody can simulate the deposit, and that the delivery can come days after the quote.
 
-1. The relayer quotes 1.25 x the upper median of what its recent deliveries on the sign-first contract declared. Until there are any, it
-   takes its recent deposits on the first contract and adds 10%, because the second contract does a little more. The quote is never under
+1. The relayer quotes 1.25 x the upper median of what its recent deliveries on the sign-first contract declared. When there are none from
+   the last 6 hours, it takes its recent deposits on the first contract and adds 10%, because the second contract does a little more. The quote is never under
    77,399 stroops, which is 1.25 x what a delivery on testnet needed when it was measured.
 2. The page recomputes every line and compares the XLM price with the mainnet order book, as for any deposit. For the network fee it reads
    the relayer's public transactions from Horizon. It accepts at most 1.5 x the highest fee that recent deliveries paid for, or recent
@@ -137,7 +137,7 @@ there is no Circle message yet, so nobody can simulate the deposit, and that the
    sends while the fee, less the price of the XLM, covers the network fee. A small rise therefore comes out of its 0.05. For the one-click
    deposit the fee has to cover the XLM, and the demo pays a network fee of up to 1 XLM.
 5. If the fee no longer covers the costs, nothing is sent (`FeeTooLow`). The signature stays unused and the USDC stays where it is. The page
-   offers a new quote for the same transfer. The relayer never raises a signed fee and never takes less than it.
+   offers a new quote for the same transfer, or another try with the same signature when costs have fallen. The relayer never raises a signed fee and never takes less than it.
 
 ## What the page checks before it releases a signature
 

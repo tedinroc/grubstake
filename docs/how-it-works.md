@@ -124,7 +124,7 @@ and the relayer makes the deposit without them. The first contract stays as it w
 | Wasm | [`gangway.wasm`](../wasm/gangway.wasm), 7,048 bytes, sha256 `1a6f41c7…7b33` | [`sign_first.wasm`](../wasm/sign_first.wasm), 8,006 bytes, sha256 `25f97547…ed82` |
 | The signature covers | relayer, Circle message, fee, XLM | relayer, fee, XLM, the least that must arrive |
 | It is good for | 180 ledgers, about 15 minutes | 120,960 ledgers, about 7 days |
-| Real Circle deposits, all on testnet | [five](evidence/README.md#deposits) archived | [one](evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service |
+| Real Circle deposits, all on testnet | [five](evidence/README.md#deposits) archived | [one](evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service on my own machine |
 
 ### What the second contract does
 
@@ -179,7 +179,7 @@ For the demo's 1 test USDC the minimum is 0.999, because its burn lets Circle ta
    for a new one.
 4. It simulates the delivery with the signature enforced, and sends it through the same queue as the other deposits of its account. If
    the signed fee no longer covers the XLM and the network fee, it sends nothing (`FeeTooLow`). The signature stays unused, and the
-   recipient can sign a new quote for the same transfer.
+   recipient can sign a new quote for the same transfer, or try again when costs have fallen.
 
 The requests are listed in [relayer limits](relayer-limits.md#the-api-for-signing-first).
 

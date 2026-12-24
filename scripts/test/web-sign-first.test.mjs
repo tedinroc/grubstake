@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import * as page from '../../packages/sdk/src/page.mjs';
 import { EXPOSED_WARNING } from '../../packages/sdk/src/message.mjs';
 import { CIRCLE_ERRORS, LAND_ERRORS, OFFER_ERRORS } from '../../packages/sdk/src/land.mjs';
+import { offerNetworkFee } from '../../packages/sdk/src/offer.mjs';
 import { BASE_RESERVE, parsePrice7 } from '../../packages/sdk/src/quote.mjs';
 import { ROOT } from '../extend-ttl.mjs';
 import * as I from '../../apps/web/i18n.mjs';
@@ -199,6 +200,14 @@ test("the relayer's answer: into the record, with a line in the log for each thi
   assert.equal(takeAnswer(r, answer('sending'), T)[0].burnTx, BURN, 'a burn that is known is not forgotten');
   [r, news] = takeAnswer(r, answer('arrived', { burnTx: BURN, landingTx: 'cd'.repeat(32), ledger: 7, minted7: '9998700' }), null);
   assert.deepEqual([news, r.log.at(-1), r.ledger, r.minted7], [['attested', 'arrived'], ['arrived', null], 7, '9998700'], 'no time for what nobody saw');
+  // the public record knows when its ledger closed: that is the time of a delivery nobody watched, and only of the delivery
+  const away = (more, at) => takeAnswer(record({ state: 'delivering', burnTx: BURN }), answer('arrived', { burnTx: BURN, ...more }), at)[0].log.slice(-2);
+  assert.deepEqual(away({ arrivedAt: '2026-12-24T09:01:30Z' }, null), [['attested', null], ['arrived', '2026-12-24T09:01:30Z']]);
+  assert.deepEqual(away({ arrivedAt: '2026-12-24T09:01:30Z' }, T).at(-1), ['arrived', T], 'seen here: when it was seen');
+  for (const none of [null, undefined, '', 'soon', 7]) assert.deepEqual(away({ arrivedAt: none }, null).at(-1), ['arrived', null], String(none));
+  const LATER = '2026-12-24T09:45:00.000Z'; // the page had stopped looking, or the computer slept
+  assert.deepEqual(away({ arrivedAt: '2026-12-24T09:01:30Z' }, LATER), [['attested', null], ['arrived', '2026-12-24T09:01:30Z']], 'when it came, not when the page looked');
+  assert.deepEqual([null, LATER].map((at) => away({ arrivedAt: '2026-12-24T09:00:30Z' }, at)), [null, LATER].map((at) => [['attested', at], ['arrived', at]]), 'never before the signature: the two clocks differ');
   assert.deepEqual(takeAnswer(record({ byHand: true, own: true, burnTx: BURN, state: 'asking' }), answer('attesting', { burnTx: BURN }), T)[1], [], "a visitor's own hash is no burn seen");
   const [f, said] = takeAnswer(record({ state: 'sending' }), answer('failed', { reason: 'BurnFailed', detail: 'it was reverted', burnTx: BURN, again: true }), T);
   assert.deepEqual([f.state, f.again, f.detail, said], ['failed', true, 'it was reverted', ['failed']]);
@@ -247,10 +256,11 @@ test('arrived, over, used and set up: the page believes what it reads in the pub
   const T = 125_960; // the last ledger signed for
   const failed = (reason) => ({ id: ID, state: 'failed', reason, detail: 'x', burnTx: BURN, again: false });
   for (const [answer, told] of [[{ state: 'arrived' }, true], [failed('Expired'), true], [failed('SignatureUsed'), true], [failed('AlreadySetUp'), true], [failed('Unconfirmed'), true], [failed('NotAttested'), false], [{ state: 'attesting', reason: 'Expired' }, false]]) assert.equal(isToldOnly(answer), told, JSON.stringify(answer));
-  const found = { hash: 'cd'.repeat(32), ledger: 7, minted7: 9_998_700n };
+  const found = { hash: 'cd'.repeat(32), ledger: 7, minted7: 9_998_700n, createdAt: '2026-12-24T09:01:30Z' };
   for (const answer of [{ id: ID, state: 'arrived', burnTx: BURN }, failed('Expired'), failed('SignatureUsed'), failed('AlreadySetUp'), failed('Unconfirmed')]) {
     const r = onPublicRecord(answer, { found, latest: T + 1, setUp: true }, T);
     assert.deepEqual([r.state, r.landingTx, r.ledger, r.minted7, r.reason, r.burnTx, isAnswer(r, record())], ['arrived', found.hash, 7, '9998700', null, BURN, true], 'its delivery is there, whatever it is called');
+    assert.equal(r.arrivedAt, found.createdAt, 'the time is the ledger’s, never the relayer’s');
   }
   for (const none of [null, undefined]) assert.equal(onPublicRecord({ id: ID, state: 'arrived' }, { found: none }, T), null, 'no receipt');
   const says = (reason, read) => {
@@ -266,6 +276,15 @@ test('arrived, over, used and set up: the page believes what it reads in the pub
     assert.match(CATALOGS[l][k], { en: /^The relayer says/, 'zh-TW': /^中繼服務說/, 'zh-CN': /^中继服务说/, es: /^El relayer dice/, 'pt-BR': /^O relayer diz/ }[l], `${l} ${k}: whose word it is`);
   }
   for (const l of I.LOCALES) assert.doesNotMatch(CATALOGS[l]['err.BurnUnknown'], /\d/, `${l}: the relayer stops after 10 minutes, or sooner when another offer needs the place`);
+});
+
+test('the fee rule the page gives for signing first is the one quotes are made with', () => {
+  const least = page.fmt7(offerNetworkFee().networkFeeStroops, 0);
+  assert.equal(offerNetworkFee({ landCost: 1_000_000n }).networkFeeStroops, 1_375_000n, '10% more while there are none of its own');
+  for (const l of I.LOCALES) {
+    const said = CATALOGS[l]['footer.feeSign'];
+    assert.ok(said.includes(`${least} XLM`) && said.includes('{factor}') && said.includes('10%'), `${l}: ${said}`);
+  }
 });
 
 test('until when: the day the ledger closes, by 5 s a ledger', () => {

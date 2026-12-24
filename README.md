@@ -104,7 +104,7 @@ contract ([how it works](docs/how-it-works.md#signing-first)).
 |---|---|---|
 | The recipient signs for | one Circle message, a relayer, a fee, an XLM amount | the least that must arrive, a relayer, a fee, an XLM amount |
 | The signature is good for | that message, for about 15 minutes | one deposit of at least that much, for about 7 days |
-| Real Circle deposits, all on testnet | [five](docs/evidence/README.md#deposits) archived | [one](docs/evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](docs/evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service |
+| Real Circle deposits, all on testnet | [five](docs/evidence/README.md#deposits) archived | [one](docs/evidence/README.md#signed-first-burned-afterwards) archived, with a script as the relayer, and [ten in a row](docs/evidence/README.md#ten-in-a-row-signed-first) through the page and the relayer service on my own machine |
 
 - Only the relayer the signature names can use it. It has to be running, and it has to be told of the burn: it does not watch for deposits. If it restarts before it delivers, open the page again in the same browser, and the page hands the signature over again.
 - A signature cannot be withdrawn, and signing again does not cancel an earlier one. It pays for one deposit: the network takes it once, and the contract refuses an address that already has a USDC trustline, which every delivery leaves behind.

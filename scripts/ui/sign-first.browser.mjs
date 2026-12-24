@@ -66,6 +66,7 @@ const CHECKS = {
       assert.equal(w.hits.some((h) => h.includes('/api/offer')), false);
       assert.match(await text(page, '#sign-1'), /This browser keeps the key/);
 
+      assert.match(await text(page, '#sign-2'), /In step 3 the demo sends you 1 test USDC through Circle\. Circle keeps a very small fee, so you sign for at least 0\.999 USDC\./);
       await askQuote(page);
       assert.equal(await focused(page), 'sign-what');
       const said = await text(page, '#sign-2');
@@ -106,6 +107,7 @@ const CHECKS = {
       assert.deepEqual(await page.locator('#sign-result .sum .amt').evaluateAll((all) => all.map((c) => c.getAttribute('aria-label'))), ['0.9998700', '0.2420000', '0.7578700']);
       assert.equal(await page.locator('#sign-result .did .x:not(.none):not(.blank)').count(), 5);
       assert.match(await text(page, '#sign-2'), /The signature has been used now/);
+      assert.ok(await page.locator('#sign-last').isHidden(), 'the banner says it');
       assert.equal((await record(page)).seen, undefined, 'nobody has looked at it yet');
       await page.click('#sign-banner a');
       await page.waitForFunction(() => document.activeElement.id === 'sign-result');
@@ -116,8 +118,11 @@ const CHECKS = {
       page = await open();
       assert.equal(await page.getAttribute('#tab-circle', 'aria-selected'), 'true', 'a receipt that was seen takes nobody anywhere');
       assert.ok(await page.locator('#sign-banner').isHidden());
-      await openTabKept(page);
+      assert.deepEqual([await text(page, '#sign-last'), await page.locator('#sign-hint').isHidden()], ['Your last receipt is under Sign first.', true]);
+      await page.click('#sign-last a');
+      await page.waitForSelector('#sign-result');
       assert.match(await text(page, '#sign-result'), /^Arrived/);
+      assert.ok(await page.locator('#sign-last').isHidden());
 
       // a new address: asked about first, and the old key is gone then
       await page.click('#sign-result .btn-primary');
@@ -424,7 +429,7 @@ const CHECKS = {
       assert.equal(posts(w, 'deliver'), 0);
       await ownTransfer(page, 7);
       await page.waitForSelector('.sign-close');
-      assert.match(await text(page, '.sign-close'), /With a standard transfer Circle signs after about 20 minutes.*If costs rise above the fee you signed, nothing is delivered until you open this page again/);
+      assert.match(await text(page, '.sign-close'), /With a standard transfer Circle signs after about 20 minutes.*If costs rise above the fee you signed, nothing is delivered\. Open the page again to sign a new quote, or try again when costs have fallen/);
       // a wrong hash is swapped while Circle knows nothing of it
       await ownTransfer(page, 9);
       await page.waitForFunction((h) => JSON.parse(localStorage.getItem('grubstake.signfirst')).burnTx === h, txHash(9));
@@ -435,6 +440,82 @@ const CHECKS = {
       await page.waitForSelector('#sign-result .fee-parts');
       assert.match(await text(page, '#sign-result'), /^Arrived 2\.7/);
       assert.deepEqual([w.base.burns.length, w.landed.length], [0, 1]);
+    });
+  },
+
+  async 'the demo has sent this visitor all it sends in an hour: the rehearsal, or a deposit of one\'s own'() {
+    await having({}, async ({ w, v, open }) => {
+      const page = await open();
+      await openTab(page);
+      const url = '**/api/offer/quote';
+      const no = (json) => (route) => route.fulfill({ status: 429, json: { error: 'x', code: 'RateLimited', retryAfterSec: 1800, ...json } });
+      await v.ctx.route(url, no({ limit: 'offer', retryAfterSec: 1 }));
+      await page.click('#sign-2 .btn-primary');
+      await page.waitForSelector('#sign-2 .alert-panel');
+      assert.deepEqual(await page.locator('#sign-2 .alert-panel .btn').allTextContents(), ['Try again', 'Try the rehearsal instead'], 'too many quotes: another one of them is no way out');
+      await v.ctx.unroute(url);
+      await v.ctx.route(url, no({ bucket: 'practice' }));
+      await page.click('#sign-2 .alert-panel .btn-primary');
+      await page.waitForFunction(() => document.querySelectorAll('#sign-2 .alert-panel .btn').length === 3);
+      assert.match(await text(page, '#sign-2 .alert-panel'), /The demo sends each visitor only a few Circle transfers an hour, and your IP address \(or your network\) has had all of them\. Try again in 30 minutes\./);
+      assert.deepEqual(await page.locator('#sign-2 .alert-panel .btn').allTextContents(), ['Try again', 'Try the rehearsal instead', 'Use your own test USDC']);
+      await v.ctx.unroute(url);
+      await page.click('#sign-2 .alert-panel .btn:last-child');
+      await page.waitForSelector('#sign-what');
+      assert.match(await text(page, '#sign-2'), /if it brings at least 0\.999 USDC/);
+      await signIt(page);
+      assert.ok(await shown(page, '#sign-hash'));
+      assert.deepEqual(await page.locator('#sign-3 .btn-primary:visible').allTextContents(), ['Deliver this transfer'], 'who chose to send it is not asked to press the demo\'s button');
+      // and may still press it: then it is the demo's transfer like any other
+      assert.deepEqual(await page.locator('#sign-3 .btn-secondary:visible').first().allTextContents(), ['Send me 1 test USDC']);
+      await page.locator('#sign-3 .btn-secondary:visible').first().click();
+      await passUntil(w, page, '#sign-lines li:nth-child(1)[data-state="done"]');
+      const { byHand, burnTx, log } = await record(page);
+      assert.deepEqual([w.base.burns.length, byHand, log.at(-1)[0], posts(w, 'send'), posts(w, 'deliver')], [1, false, 'burned', 1, 0]);
+      w.attest(burnTx, { recipient: (await record(page)).offer.recipient });
+      await passUntil(w, page, '#sign-result .fee-parts');
+      assert.equal(w.landed.length, 1);
+    });
+  },
+
+  async 'delivered while nobody looked: when its ledger closed, with the day when that is not today'() {
+    await having({}, async ({ w, v, open }) => {
+      const DAY = 86_400_000;
+      const at = (ms) => v.ctx.clock.setFixedTime(new Date(ms));
+      const lines = (page) => page.locator('#sign-panel .activity li').evaluateAll((all) => all.map((li) => li.querySelector('time')?.textContent ?? null));
+      await at(w.clock.now());
+      let page = await open();
+      await openTab(page);
+      await askQuote(page);
+      await signIt(page);
+      await toBurned(w, page);
+      const { burnTx, offer } = await record(page);
+      for (const t of await lines(page)) assert.match(t, /^\d\d:\d\d:\d\d$/, 'today needs no day');
+      await page.close();
+      await w.pass(60_000);
+      w.attest(burnTx, { recipient: offer.recipient });
+      await w.pass(60_000);
+      await at(w.clock.now() + DAY);
+      page = await open();
+      await page.waitForSelector('#sign-result .fee-parts');
+      const { log } = await record(page);
+      const [came, burned] = [log.at(-1), log.at(-3)];
+      assert.deepEqual([came[0], log.at(-2), burned[0]], ['arrived', ['attested', null], 'burned']);
+      const after = Date.parse(came[1]) - Date.parse(burned[1]);
+      assert.ok(after >= 60_000 && after <= 120_000, `${came[1]}: when it was delivered, not when the page came back`);
+      const said = await lines(page);
+      assert.equal(said.at(-2), null);
+      for (const t of [said[0], said.at(-1)]) assert.match(t, /^Dec 2[34] \d\d:\d\d:\d\d$/);
+    });
+  },
+
+  async 'the settings name the contracts and the fee rule of signing first'() {
+    await having({}, async ({ open }) => {
+      const page = await open();
+      await page.waitForSelector('#footer .contract-id', { state: 'attached' });
+      const said = await page.locator('#footer').textContent();
+      for (const part of ['Grubstake contract for signing first, Circle USDC', 'Grubstake contract for signing first, rehearsal', 'If you sign first, the network fee is 1.25 ×', 'at least 0.0077399 XLM', 'a day per visitor']) assert.ok(said.includes(part), `${part}: ${said}`);
+      assert.equal(await page.locator('#footer .contract-id .never').count(), 4, 'each with its warning');
     });
   },
 

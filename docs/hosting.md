@@ -38,7 +38,7 @@ The [hosted demo](https://grubstake-demo.pages.dev) can differ from this checkou
 `npm run demo` sets up and starts the relayer for you. The relayer service on its own (`npm run relayer`) serves the page
 and its API on `http://127.0.0.1:8787`.
 
-Each contract has its own funded testnet relayer account, so rehearsal traffic never queues behind or in front of a Circle
+Circle deposits and rehearsals each have their own funded testnet relayer account, so rehearsal traffic never queues behind or in front of a Circle
 deposit. The service starts only with the keys of the relayers named in `deployments/testnet.json`, which are `landing.relayer`
 for the Circle contract and `mock_rehearsal.relayer` for the rehearsal one. The page trusts only the relayers pinned in
 `apps/web/deployment.mjs`, which is generated from that file. To set it up by hand:
@@ -106,7 +106,8 @@ the signature. With `SIGN_FIRST=0` the tab is gone and `/api/offer/...` answers 
 - A signature names the contract and the relayer account. If you replace either, earlier signatures cannot be used and their
   recipients sign again.
 - The signed fee stays the same for those 7 days, and the network's costs do not. When the fee no longer covers them, the relayer
-  makes no deposit and the recipient signs again. `node scripts/testnet-health.mjs` says when rent is rising that fast.
+  makes no deposit. The recipient signs a new quote, or tries the same signature again when costs have fallen.
+  `node scripts/testnet-health.mjs` says when rent is rising that fast.
 - It also warns when the Wasm or an instance of these contracts has less than 37 days to live. Each deposit extends what has less
   than 30 days left, and the relayer pays for that. The other 7 days are the life of a signature.
   `node scripts/extend-ttl.mjs` lists what to extend and the cost, and `--send --secret-file <key file>` does it.
