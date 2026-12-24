@@ -48,7 +48,7 @@ export const PUBLIC_HORIZON_BURST = 100;
  *   hold up the landings behind it), bursts of 20, 16 in flight, a budget the relayer sets itself; visitors
  *   6,000, a group 150.
  * - mainnet Horizon: 240, the XLM price only (read every 5 minutes, every minute while it fails).
- * - Circle's attestation API (Iris), used only by practice transfers (practice.mjs): 3,600 an hour, 4 a second, far
+ * - Circle's attestation API (Iris), used only by practice transfers (practice.mjs) and offers (offers.mjs): 3,600 an hour, 4 a second, far
  *   under the 35 a second Circle allows. The relayer's own are the lookups of burns it made itself: one a burn every
  *   2 s at most while a page waits for it, whoever asks; 1,200 are kept for them. Visitors' (a burn this process does
  *   not know, after a restart) may use 2,400, a group 150: a page waiting ten minutes for one asks about 140 times.

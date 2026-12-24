@@ -80,7 +80,8 @@ const PRICE_LABELS = {
  * - source 'horizon-mainnet': one GET of the mainnet order book (timeoutMs, 20 s, and one retry),
  *   cached ttlMs; fetchedAt ISO time.
  * - source 'fallback': the read failed (after the retry); the fixed price, for retryMs; fetchedAt null.
- * Concurrent callers share one read. Nothing here ever writes to any network.
+ * Concurrent callers share one read. last(): the newest price that was not the fallback, or null. Nothing here ever writes
+ * to any network.
  */
 export function makePriceSource({
   xlmUsd = null,
@@ -98,10 +99,11 @@ export function makePriceSource({
   const value = (price7, source, fetchedAt = null) => Object.freeze({ xlmUsd: formatPrice7(price7), source, fetchedAt, label: PRICE_LABELS[source] });
   if (xlmUsd !== null && xlmUsd !== undefined && xlmUsd !== '') {
     const fixed = value(parsePrice7(String(xlmUsd).trim()), 'env'); // a bad XLM_USD stops the relayer at start
-    return { get: async () => fixed };
+    return { get: async () => fixed, last: () => fixed };
   }
   const fallbackValue = value(parsePrice7(fallback), 'fallback');
   let cached = null; // { value, until }
+  let real = null; // the last value that was read
   let inflight = null;
 
   async function read() {
@@ -118,6 +120,7 @@ export function makePriceSource({
         const t = now();
         const v = value(price7, 'horizon-mainnet', new Date(t).toISOString());
         cached = { value: v, until: t + ttlMs };
+        real = v;
         log(`price: XLM ${v.xlmUsd} USD (mainnet order book midpoint)`);
         return v;
       } catch (e) {
@@ -138,6 +141,7 @@ export function makePriceSource({
       });
       return inflight;
     },
+    last: () => real,
   };
 }
 

@@ -9,7 +9,8 @@
 //   --force                           # send even when the account holds TOPUP_WARN_XLM or more
 //
 // Why: every landing advances 1.6 XLM to the new account and pays the network fee, and anyone can make
-// rehearsal landings with fresh keys at no cost to themselves, up to the relayer's limits. The relayer
+// rehearsal landings with fresh keys at no cost to themselves, up to the relayer's limits. Deliveries of deposits
+// signed in advance (apps/relayer/offers.mjs) are paid from the same accounts and cost the same. The relayer
 // service does the same top-up by itself (apps/relayer/server.mjs, testnet only: at most once every 10
 // minutes per account, when one falls under topUpLevels: TOPUP_WARN_XLM, or 20 landings when that is more);
 // this script is the manual way.

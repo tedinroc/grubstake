@@ -5,7 +5,8 @@
 // relayer's /api/config with it and refuses to sign when they disagree, so a relayer API that
 // is compromised cannot point the page at another relayer, other contracts, tokens or another
 // network. The pinned relayer is also whose landings the page reads from Horizon to bound the
-// network fee it accepts.
+// network fee it accepts. The contracts of the "sign first" flow (contracts/sign-first) are pinned as
+// signFirst: { circle, rehearsal }, or null while the deployment names none: the page then hides that part.
 //
 //   node scripts/pin-deployment.mjs            # (re)write both files
 //   node scripts/pin-deployment.mjs --check    # exit 1 if one of them is not what the deployments give
@@ -31,6 +32,20 @@ const accountId = (g, what) => {
   if (typeof g !== 'string' || !StrKey.isValidEd25519PublicKey(g)) throw new Error(`deployments: ${what} is not a G... account address`);
   return g;
 };
+
+/**
+ * The sign-first contracts of a deployment, { circle, rehearsal } (a C... id each, null for one not deployed), or null
+ * when it names neither. They are bound to the same token and forwarder as the landing contract of that instance and
+ * their deliveries are sent by its relayer account. An id that is not a contract id is refused.
+ */
+export function signFirstFrom(d) {
+  const id = (name) => {
+    const c = d?.sign_first?.[name]?.contract ?? null;
+    return c === null ? null : contractId(c, `sign_first.${name}.contract`);
+  };
+  const out = { circle: id('circle'), rehearsal: id('rehearsal') };
+  return out.circle || out.rehearsal ? out : null;
+}
 
 /**
  * deployments/testnet.json -> the values the page pins (the same shape as /api/config's). Each instance has
@@ -67,6 +82,7 @@ export function pinnedFromDeployments(d) {
         xlmSac: contractId(rehearsal.xlm_sac, 'mock_rehearsal.xlm_sac'),
       },
     },
+    signFirst: signFirstFrom(d),
   };
 }
 

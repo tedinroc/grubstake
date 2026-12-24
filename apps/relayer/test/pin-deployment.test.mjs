@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { StrKey } from '@stellar/stellar-sdk';
 import { DEFAULT_DEPLOYMENTS, DEFAULT_OUT, SDK_OUT, pinnedFromDeployments, renderPinned } from '../../../scripts/pin-deployment.mjs';
 import { PINNED } from '../../web/deployment.mjs';
 
@@ -77,6 +78,38 @@ test('--check fails on a stale or missing copy; a run rewrites it; bad deploymen
     writeFileSync(dep, JSON.stringify({ ...REAL, relayer: 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7' }));
     r = run(['--check', '--deployments', dep, '--out', out]);
     assert.equal(r.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sign_first: its contracts are pinned as signFirst, null while the deployment names none; what is no contract id is refused, nothing written', async () => {
+  const id = (n) => StrKey.encodeContract(new Uint8Array(32).fill(n));
+  const pinOf = (sign_first) => pinnedFromDeployments({ ...REAL, sign_first }).signFirst;
+  assert.deepEqual(pinOf({ wasm_sha256: 'x', circle: { contract: id(8) }, rehearsal: { contract: id(9) } }), { circle: id(8), rehearsal: id(9) });
+  assert.deepEqual(pinOf({ rehearsal: { contract: id(9) } }), { circle: null, rehearsal: id(9) });
+  for (const none of [undefined, null, {}, { circle: { contract: null }, rehearsal: { contract: null } }, { circle: {}, rehearsal: null }]) assert.equal(pinOf(none), null);
+  for (const bad of ['GABC', '', 7, id(8).toLowerCase(), REAL.relayer, `${id(8)} `]) assert.throws(() => pinOf({ circle: { contract: bad } }), /sign_first\.circle\.contract is not a C\.\.\. contract id/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'pin-'));
+  try {
+    const [dep, out] = [join(dir, 'testnet.json'), join(dir, 'deployment.mjs')];
+    const write = (sign_first) => writeFileSync(dep, JSON.stringify({ ...REAL, sign_first }));
+    write({ circle: { contract: id(8) }, rehearsal: { contract: id(9) } });
+    assert.equal(run(['--deployments', dep, '--out', out]).status, 0);
+    const { PINNED: made } = await import(`data:text/javascript;base64,${readFileSync(out).toString('base64')}`);
+    assert.deepEqual(made.signFirst, { circle: id(8), rehearsal: id(9) });
+    assert.ok(Object.isFrozen(made.signFirst));
+    // the rest is what it is without the feature
+    assert.deepEqual({ ...made, signFirst: null }, JSON.parse(JSON.stringify({ ...pinnedFromDeployments({ ...REAL, sign_first: null }) })));
+    const before = readFileSync(out, 'utf8');
+    write({ circle: { contract: id(8) }, rehearsal: { contract: 'CABC' } });
+    const r = run(['--deployments', dep, '--out', out]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /sign_first\.rehearsal\.contract is not/);
+    assert.equal(readFileSync(out, 'utf8'), before);
+    write({ circle: { contract: id(7) }, rehearsal: { contract: id(9) } }); // redeployed: the copy is stale
+    assert.equal(run(['--check', '--deployments', dep, '--out', out]).status, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -46,6 +46,8 @@
 //                                    wallet, for that address (the same one when asked again: `replayed`)
 //   GET  /api/practice/0x:hash       how far that burn is: burning, attesting, complete (with Circle's message and
 //                                    attestation, to land as any other) or failed
+//   /api/offer/quote, send, deliver, :id   offers signed before the USDC is sent (offers.mjs): only where the deployment
+//                                    names a sign-first contract; SIGN_FIRST=0 turns them off. Then 404
 //   GET  /healthz                    from memory (no upstream request): 200 { ok, draining: false, uptimeSec },
 //                                    503 while draining (a container platform's readiness check)
 //
@@ -98,6 +100,7 @@ import { TOPUP_FAIL_XLM, TOPUP_WARN_XLM, topUp, topUpLevels } from '../../script
 import { HttpError } from './errors.mjs';
 import { KEEPER_CLIENT, KEEPER_HEADER, keeperOffStatus, keeperSettings, startKeeper } from './keeper.mjs';
 import { BASE_SEPOLIA_DOMAIN, makePractice, practiceKeyFrom, practiceRpcsFrom } from './practice.mjs';
+import { makeOffers } from './offers.mjs';
 import { FairScheduler, LIMITER_MAX_KEYS, RateLimiter, SessionTable, SlotGate, groupOf } from './fair.mjs';
 import {
   CONNECT_RATE_PER_CLIENT,
@@ -290,6 +293,8 @@ function instancesFrom(d) {
  * network is past its ledger bound (NotApplied: nothing landed, nothing charged).
  *
  * `practice`: the practice wallet (practice.mjs), { key (practiceKeyFrom), rpcUrls, ... } or null: off.
+ * `signFirst`: whether offers signed before the USDC is sent are taken (offers.mjs, /api/offer/...). They are only where
+ * the deployment names a sign-first contract; without one, or with false, nothing of it exists here.
  *
  * Returns { handler(req, res), request({ method, path, body, ip, headers }) (the handler without a socket:
  * tests and simulations), sessions, instances, lanes, config, priceSource, costs, balances, limiter,
@@ -349,6 +354,8 @@ export function createRelayer({
   rpcRetries = null,
   keeperToken = null,
   practice: practiceOptions = null,
+  signFirst = true,
+  offers: offerOptions = {},
 }) {
   if (deployments?.network !== 'testnet' || deployments.passphrase !== Networks.TESTNET) throw new Error('this relayer runs on testnet only');
   const proxyHops = proxyHopsFrom(trustProxy);
@@ -436,6 +443,30 @@ export function createRelayer({
   const landingCosts = (sender, networkFee, advance) => {
     sender.balance.perLanding = BigInt(networkFee) + BigInt(advance);
   };
+  /**
+   * The network accepted a transaction of `lane`'s account: what it declared and its XLM advance leave the balance as
+   * known. Returns the way back, for one that never applied (NotApplied: nothing charged, and the XLM never left).
+   */
+  function spend(lane, networkFee, advance) {
+    const b = lane.sender.balance;
+    const cost = BigInt(networkFee) + BigInt(advance);
+    if (b.stroops !== null) {
+      b.stroops -= cost;
+      landingCosts(lane.sender, networkFee, advance);
+      maybeTopUp(lane.sender);
+    }
+    return () => {
+      if (b.stroops !== null) b.stroops += cost;
+    };
+  }
+  /** A landing (or a delivery of an offer) is on the ledger: its cost for later quotes, and what /api/tx and /api/account answer. */
+  function confirmed(costs, { contract, recipient, instance, hash, ledger, maxFee, sourceDomain }) {
+    costs.landed(contract, { ledger, maxFee, hash, sourceDomain });
+    accountCache.delete(recipient); // its account changed: the next read asks Horizon
+    landings.set(hash, { recipient, instance });
+    if (landings.size > 1000) landings.delete(landings.keys().next().value);
+    log(`landed ${hash} ledger ${ledger} (${instance})`);
+  }
 
   // one Sender per relayer account (two instances on one account share its sequence number)
   const senders = new Map();
@@ -652,6 +683,12 @@ export function createRelayer({
     randomBytes(6).copy(head, 6);
     return hex(Buffer.concat([head, issuedMac(head, recipient, amount6)]));
   }
+  /** A rehearsal message for `recipient` and the attestation the mock forwarder takes (sha256 of it). */
+  function issueRehearsal(recipient, amount6) {
+    const nonce = issuedNonce(recipient, amount6);
+    const msg = buildMessage({ nonce, recipient, amount6 });
+    return { nonce, parsed: parseMessage(msg), messageHex: hex(msg), attestationHex: createHash('sha256').update(msg).digest('hex') };
+  }
   /** Whether this relayer process issued the rehearsal message `parsed` (parseMessage) less than issuedTtlMs ago. */
   function wasIssued(parsed) {
     const n = Buffer.from(parsed.nonce, 'hex');
@@ -822,13 +859,14 @@ export function createRelayer({
    * to the session lifetime to sign and submit and the margin:
    *     K x (G x send + (G / verifyConcurrency + 1) x verify) + sessionTtl + margin <= signature window
    * A group that comes later joins only while fewer than G have landings waiting, so G bounds every group that
-   * can be in a round with this landing, early or late; nothing about earlier hours counts.
+   * can be in a round with this landing, early or late; nothing about earlier hours counts. Deliveries of offers
+   * (offers.mjs) take one turn a round between them, whenever they come: where offers are taken, one of the G is theirs.
    */
   function capacity(lane) {
     const send = lane.sender.estimateMs();
     const verify = Math.max(1000, Math.round(lane.verifyMs ?? 1000));
     const perRound = (validForLedgers * ledgerMs - sessionTtlMs - admissionMarginMs) / maxWaitingPerGroup - verify;
-    return { groups: Math.max(0, Math.floor(perRound / (send + verify / verifyConcurrency))), send, verify };
+    return { groups: Math.max(0, Math.floor(perRound / (send + verify / verifyConcurrency)) - (offers?.takes(lane.name) ? 1 : 0)), send, verify };
   }
 
   /**
@@ -1073,10 +1111,7 @@ export function createRelayer({
     const amount6 = parseRehearsalAmount6(body.amount);
     const group = groupOf(ip);
     limiter.takeAll(perVisitor('rehearsal', null, ip, group, [limits.rehearsalPerIp, limits.rehearsalPer48], [`too many rehearsal messages for this address (${limits.rehearsalPerIp[0]} an hour)`, `too many rehearsal messages for this network (${group}: ${limits.rehearsalPer48[0]} an hour)`]));
-    const nonce = issuedNonce(recipient, amount6);
-    const msg = buildMessage({ nonce, recipient, amount6 });
-    const parsed = parseMessage(msg);
-    const attestationHex = createHash('sha256').update(msg).digest('hex');
+    const { nonce, parsed, messageHex, attestationHex } = issueRehearsal(recipient, amount6);
     return {
       status: 200,
       body: {
@@ -1088,7 +1123,7 @@ export function createRelayer({
         amount6,
         arrival7: parsed.arrival7,
         asset: instances.rehearsal.asset,
-        messageHex: hex(msg),
+        messageHex,
         attestationHex,
       },
     };
@@ -1168,6 +1203,21 @@ export function createRelayer({
   /** An upstream service could not be read, or asked for a pause, mid-prepare (503 Busy, nothing signed): its prepare tokens go back. */
   function giveBackIfBusy(e, tokens) {
     if (upstreamBusy(e)) for (const [bucket, key] of tokens) limiter.unhit(bucket, key);
+  }
+
+  /** Whether the relayer pays the network fee of this transfer: a burn of its own practice wallet, by the message Circle attested. */
+  const demoPays = (instance, parsed) => practice !== null && instance === 'circle' && parsed.sourceDomain === BASE_SEPOLIA_DOMAIN && parsed.messageSender === practice.senderHex;
+
+  /** A Circle deposit is quoted only on a market price: 503 on the fallback, a stand-in for test tokens; nobody signs a fee in USDC on it. */
+  function assertMarketPrice(instance, price) {
+    if (instance !== 'circle' || price.source !== 'fallback') return;
+    const retryAfterSec = PRICE_RETRY_MS / 1000;
+    throw new HttpError(
+      503,
+      'Busy',
+      `the XLM price could not be read from the mainnet order book, and a Circle deposit is quoted only on a market price: nothing to sign yet; try again in ${retryAfterSec}s`,
+      { retryAfterSec, limit: 'price' },
+    );
   }
 
   /** The recipient a message names, when it parses (admission's lookup), else null (quoteAndPrepare says why). */
@@ -1286,20 +1336,11 @@ export function createRelayer({
     }
     const xlm = forInst.quoteAdvance;
     const price = fixedPrice ?? (await priceSource.get());
-    if (inst.name === 'circle' && price.source === 'fallback') {
-      // the fixed price is a stand-in for test tokens; nobody signs a fee in USDC on it
-      const retryAfterSec = PRICE_RETRY_MS / 1000;
-      throw new HttpError(
-        503,
-        'Busy',
-        `the XLM price could not be read from the mainnet order book, and a Circle deposit is quoted only on a market price: nothing to sign yet; try again in ${retryAfterSec}s`,
-        { retryAfterSec, limit: 'price' },
-      );
-    }
+    assertMarketPrice(inst.name, price);
     const code = inst.asset.split(':')[0];
     // a practice transfer (this relayer's own wallet burned it): the demo pays its network fee. The sender is only
     // read here; a message that forges it has no attestation of Circle's, and its simulation fails before any quote
-    const networkFeeCovered = practice !== null && inst.name === 'circle' && parsed.sourceDomain === BASE_SEPOLIA_DOMAIN && parsed.messageSender === practice.senderHex;
+    const networkFeeCovered = demoPays(inst.name, parsed);
     const termsOf = ({ q, breakdown }) => ({ asset: inst.asset, accountExists: account.exists, arrival7: parsed.arrival7, fee7: q.fee7, xlmAdvance: xlm, feePolicy: config.feePolicy.text, breakdown });
 
     // The fee is priced on this landing's own network-fee quote, from the relayer's recent landings
@@ -1551,30 +1592,21 @@ export function createRelayer({
       flight.accepted = true;
       lane.gate.release(client, owner);
       holding = false;
-      const b = lane.sender.balance;
-      if (b.stroops !== null) {
-        b.stroops -= sent.fee + BigInt(s.prep.xlm);
-        landingCosts(lane.sender, sent.fee, s.prep.xlm);
-        maybeTopUp(lane.sender);
-      }
+      const unspend = spend(lane, sent.fee, s.prep.xlm);
       let r;
       try {
         r = await lane.sender.confirm(sent.hash, { log: (m) => log(`${tag}: ${m}`), maxLedger });
       } catch (e) {
         if (e instanceof LandError && e.code === 'NotApplied') {
           // past its ledger bound and in no ledger: it never applied and cost nothing (and the XLM never left)
-          if (b.stroops !== null) b.stroops += sent.fee + BigInt(s.prep.xlm);
+          unspend();
           giveBack();
           lane.sessions.delete(body.session);
         }
         throw e;
       }
-      lane.costs.landed(s.prep.contractId, { ledger: r.ledger, maxFee: sent.fee, hash: sent.hash, sourceDomain: s.sourceDomain });
       lane.sessions.delete(body.session);
-      accountCache.delete(s.prep.recipient); // its account changed: the next read asks Horizon
-      landings.set(sent.hash, { recipient: s.prep.recipient, instance: s.instance });
-      if (landings.size > 1000) landings.delete(landings.keys().next().value);
-      log(`landed ${sent.hash} ledger ${r.ledger} (${s.instance})`);
+      confirmed(lane.costs, { contract: s.prep.contractId, recipient: s.prep.recipient, instance: s.instance, hash: sent.hash, ledger: r.ledger, maxFee: sent.fee, sourceDomain: s.sourceDomain });
       return {
         status: 200,
         body: {
@@ -1771,29 +1803,55 @@ export function createRelayer({
     if (!StrKey.isValidEd25519PublicKey(recipient)) throw new HttpError(400, 'InvalidStrkey', 'recipient is not a valid G... account address');
     const have = practice.joined(recipient);
     if (have) return { status: 200, body: { ...(await have), replayed: true } };
+    const burn = takePractice(recipient, ip, groupOf(ip));
+    return { status: 200, body: { ...(await burn()), replayed: false } };
+  }
+  /**
+   * Takes a practice transfer's place in the limits for `recipient`, which has no burn yet; what is known without asking
+   * anyone refuses first. Returns the burn itself, a function to call once: its errors all mean that nothing was burned, and
+   * the limits get their tokens back.
+   */
+  function takePractice(recipient, client, group) {
     practice.assertOpen();
     assertFunded(lanes.circle, 'nothing was burned');
-    const group = groupOf(ip);
-    const buckets = practiceBuckets(ip, group);
+    const buckets = practiceBuckets(client, group);
     limiter.takeAll(buckets);
-    try {
-      const made = await practice.burn(recipient, {
-        before: async () => {
-          const after = 'nothing was burned';
-          const ticket = accountCached(recipient) ? budgets.horizon.ticket(group, after) : budgets.horizon.admit(group, 1, after);
-          try {
-            const account = await loadAccount(recipient, { via: ticket.via(), after });
-            if (!account.instances.circle.landingNeeded) throw new HttpError(409, 'NotNeeded', `${recipient} already has the USDC trustline: Circle's forwarder can deliver to it directly, no landing needed`);
-          } finally {
-            ticket.done();
-          }
-        },
-      });
-      return { status: 200, body: { ...made, replayed: false } };
-    } catch (e) {
-      for (const [bucket, key] of buckets) limiter.unhit(bucket, key);
-      throw e;
-    }
+    return async () => {
+      try {
+        return await practice.burn(recipient, {
+          before: async () => {
+            const after = 'nothing was burned';
+            const ticket = accountCached(recipient) ? budgets.horizon.ticket(group, after) : budgets.horizon.admit(group, 1, after);
+            try {
+              const account = await loadAccount(recipient, { via: ticket.via(), after });
+              if (!account.instances.circle.landingNeeded) throw new HttpError(409, 'NotNeeded', `${recipient} already has the USDC trustline: Circle's forwarder can deliver to it directly, no landing needed`);
+            } finally {
+              ticket.done();
+            }
+          },
+        });
+      } catch (e) {
+        for (const [bucket, key] of buckets) limiter.unhit(bucket, key);
+        throw e;
+      }
+    };
+  }
+
+  // ------------------------------------------------------------ offers: signed first, delivered when the USDC comes
+
+  // null without a sign-first contract in the deployment, or with signFirst false: then nothing of it exists here
+  const offers = signFirst
+    ? makeOffers({
+        deployments, networkPassphrase, lanes, limits, explorer, budgets, limiter, practice, priceSource, horizon, horizonUrl,
+        fetchImpl, ownFetch, irisUrl: practiceOptions?.irisUrl, now, sleep, log,
+        loadAccount, accountCached, perVisitor, landBuckets, practiceBuckets, practiceHeld, takePractice, checkAll, assertFunded, isLow, assertMarketPrice,
+        demoPays, issueRehearsal, rpcVia, spend, confirmed, requireG, practiceOff, restarting, landingTaken, isDraining: () => draining,
+        ...offerOptions,
+      })
+    : null;
+  if (offers) {
+    healthParts.set('offers', offers.health);
+    config.limits.text += '. A signature given in advance counts as a landing too when Circle never knew the burn named for it';
   }
 
   /** GET /api/practice/0x...: how far a burn is. One this process made is answered from memory; another hash is looked up at Circle on the visitor's group's share. */
@@ -1812,7 +1870,7 @@ export function createRelayer({
     if (p === '/api/config') {
       if (m !== 'GET') throw new HttpError(405, 'MethodNotAllowed', 'use GET');
       const { xlmUsd, source, fetchedAt, label } = await priceSource.get();
-      return { status: 200, body: { ...config, practice: practice?.view({ outside: practiceHeld(), perHour: limits.practicePerIp[0], perDay: limits.practiceDayPerIp[0] }) ?? null, price: { xlmUsd, source, fetchedAt, label } } };
+      return { status: 200, body: { ...config, practice: practice?.view({ outside: practiceHeld(), perHour: limits.practicePerIp[0], perDay: limits.practiceDayPerIp[0] }) ?? null, signFirst: offers?.view() ?? null, price: { xlmUsd, source, fetchedAt, label } } };
     }
     let match;
     if ((match = /^\/api\/account\/([^/]+)$/.exec(p))) {
@@ -1863,6 +1921,7 @@ export function createRelayer({
       if (draining) throw restarting();
       return requoteLower(await readBody(), ip);
     }
+    if (offers && p.startsWith('/api/offer/')) return offers.route(m, p, readBody, ip);
     throw new HttpError(404, 'NotFound', 'no such endpoint');
   }
 
@@ -1957,7 +2016,8 @@ export function createRelayer({
    * longer counts as that visitor's work in progress, so reloads during a slow upstream never use up the slots).
    */
   const sharedReads = new Map(); // `${visitor} ${path}` -> { result (promise of answer()), waiting, slot }
-  const sharedReadPath = (method, pathname) => method === 'GET' && /^\/api\/(?:account|tx|practice)\/[^/]+$/.test(pathname);
+  const SHARED_READ = offers ? /^\/api\/(?:account|tx|practice|offer)\/[^/]+$/ : /^\/api\/(?:account|tx|practice)\/[^/]+$/;
+  const sharedReadPath = (method, pathname) => method === 'GET' && SHARED_READ.test(pathname);
   /** The visitor's read of `url` to wait on: { answer(res) }, or null when a new one would pass the in-progress cap. */
   function joinRead(ip, group, url) {
     const key = `${ip} ${url.pathname}${url.search}`;
@@ -2135,7 +2195,7 @@ export function createRelayer({
   };
   /** The recent landing costs of every instance, by contract (makeCostHistory's methods). */
   const costs = {
-    refresh: () => Promise.all([...new Set(Object.values(lanes).map((l) => l.costs))].map((c) => c.refresh())),
+    refresh: () => Promise.all([...new Set([...Object.values(lanes).map((l) => l.costs), ...(offers?.costs ?? [])])].map((c) => c.refresh())),
     landed: (contract, point) => laneOfContract(contract)?.costs.landed(contract, point) ?? false,
     quoteInputs: (contract, sourceDomain = null) => {
       const lane = laneOfContract(contract);
@@ -2167,6 +2227,7 @@ export function createRelayer({
     keeperView,
     healthParts,
     practice,
+    offers,
     get draining() {
       return draining;
     },
@@ -2268,7 +2329,8 @@ const consoleLog = (m) => console.log(`${stamp()} ${m}`);
  *   landing on the rehearsal contract is newer than that; the public demo sets 150), KEEPER_CHECK_MIN (10: minutes
  *   between its looks; at most 1,440), PRACTICE_EVM_SECRET or PRACTICE_EVM_SECRET_FILE (unset: no practice
  *   transfers; a testnet-only Base Sepolia private key, read once and deleted from `env`: practice.mjs), PRACTICE_EVM_RPC
- *   (comma-separated Base Sepolia nodes instead of practice.mjs' public ones).
+ *   (comma-separated Base Sepolia nodes instead of practice.mjs' public ones), SIGN_FIRST ('0': offers signed before the
+ *   USDC is sent are not taken, as when the deployment names no sign-first contract: /api/offer/... answers 404).
  * With TRUST_PROXY 1 or more the per-IP limits believe X-Forwarded-For, so the relayer must be reachable
  * only through those proxies (keep HOST 127.0.0.1, or firewall the port); with TRUST_PROXY 0 the connections
  * per address are capped and rate-limited here (openFrontDoor). Relative paths are from the repository root.
@@ -2325,6 +2387,7 @@ export async function startRelayer({ env = process.env, root = ROOT, log = conso
     autoTopUp: env.AUTO_TOPUP === '0' ? false : { ...(env.FRIENDBOT_URL ? { friendbot: env.FRIENDBOT_URL } : {}) },
     keeperToken,
     practice,
+    signFirst: env.SIGN_FIRST !== '0',
     ...overrides,
   });
   let answering = 0; // requests whose answer is not yet written (stop waits for them before closing connections)
@@ -2356,6 +2419,7 @@ export async function startRelayer({ env = process.env, root = ROOT, log = conso
     log(`practice transfers: on, from ${app.practice.wallet} on Base Sepolia`);
     app.practice.start(); // its balances, before the first page asks
   }
+  if (app.offers) log(`sign first: on (${app.offers.names.map((n) => `${n} ${app.offers.pinned.signFirst[n]}`).join(', ')})`);
   const timers = [setInterval(() => app.costs.refresh(), COST_REFRESH_MS), setInterval(() => app.balances.refresh().catch(() => {}), BALANCE_REFRESH_MS)];
   for (const t of timers) t.unref();
   let keeper = null;
@@ -2382,6 +2446,7 @@ export async function startRelayer({ env = process.env, root = ROOT, log = conso
     new Promise((done) => {
       keeper?.stop();
       app.practice?.stop();
+      app.offers?.stop();
       for (const t of timers) clearInterval(t);
       server.close(() => done());
       httpServer.closeAllConnections?.();
@@ -2403,6 +2468,7 @@ export async function startRelayer({ env = process.env, root = ROOT, log = conso
       clearTimeout(timer);
       const left = app.landingsInProgress;
       app.practice?.stop();
+      app.offers?.stop();
       for (const t of timers) clearInterval(t);
       const closed = new Promise((done) => server.close(() => done()));
       httpServer.closeIdleConnections?.();

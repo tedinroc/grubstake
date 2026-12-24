@@ -9,7 +9,7 @@ import { inspect } from 'node:util';
 import { getPublicKey } from '@noble/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { Keypair, StrKey } from '@stellar/stellar-sdk';
-import { EXPIRATION_OFF, MessageError, hex } from '../../../packages/sdk/src/message.mjs';
+import { EXPIRATION_OFF, MessageError, buildForwarderHook, hex } from '../../../packages/sdk/src/message.mjs';
 import {
   BASE_SEPOLIA_CHAIN_ID,
   BASE_SEPOLIA_USDC,
@@ -31,9 +31,11 @@ import {
   addressWord,
   burnCalldata,
   checksumAddress,
+  circleLookup,
   encodeCall,
   evmKey,
   hexBytes,
+  makeEvmAccount,
   makeEvmRpc,
   makePractice,
   practiceKeyFrom,
@@ -1013,9 +1015,11 @@ test('after a restart: Circle says whose a burn is', async () => {
     await notOurs(h(n));
     assert.equal(b.iris.calls.length, before + 1);
   }
-  // an unreadable Circle is an error here: nothing is known
-  b.iris.on(() => b.iris.reply(500, {}));
-  await assert.rejects(b.status(h(4), fresh), (e) => e.status === 502 && e.code === 'Upstream');
+  // an unreadable Circle is an error here: nothing is known. A 400 for Base as well, a chain Circle has
+  for (const status of [500, 400]) {
+    b.iris.on(() => b.iris.reply(status, {}));
+    await assert.rejects(b.status(h(4), fresh), (e) => e.status === 502 && e.code === 'Upstream', `${status}`);
+  }
   b.iris.on(() => b.iris.reply(429, {}, { 'retry-after': '9' }));
   await assert.rejects(b.status(h(4), fresh), (e) => e.status === 503 && e.code === 'Busy' && e.extra.retryAfterSec === 9 && e.extra.limit === 'upstream');
 });
@@ -1052,6 +1056,64 @@ test('after a restart: an address that asks again gets the burn of the process b
   await b.burn(B);
   await b.practice.idle();
   assert.deepEqual(b.base.burns.map((x) => x.recipient), [B, A, C, A, B]);
+});
+
+test('whether a hash is the wallet\'s burn for an address, from its receipt: also a real one, as Base Sepolia gave it', async () => {
+  const b = bench({ auto: false });
+  const { burnTx } = await b.burn(A);
+  assert.equal(await b.practice.made(burnTx, A), false); // not mined: nothing shows it yet
+  b.auto = true;
+  await b.practice.idle();
+  b.practice = b.make(); // a process that has never heard of it
+  assert.equal(await b.practice.made(burnTx, A), true);
+  assert.equal(await b.practice.made(burnTx, B), false);
+  assert.equal(await b.practice.made(`0x${'12'.repeat(32)}`, A), false);
+  // one node is behind, another answers something else: the third one shows it
+  b.base.on(H1, ({ method }) => (method === 'eth_getTransactionReceipt' ? b.base.reply({ result: null }) : undefined));
+  b.base.on(H2, ({ method }) => (method === 'eth_getTransactionReceipt' ? b.base.reply({ result: { transactionHash: burnTx, status: '0x1' } }) : undefined));
+  assert.equal(await b.practice.made(burnTx, A), true);
+  b.base.everywhere(() => { throw dropped(); });
+  assert.equal(await b.practice.made(burnTx, A), false);
+
+  const hash = '0x05d585c1138773f3acf6c0a6a5a1ee5cebddcc5f82445b5f29745ce6d82b0242';
+  const { transaction, receipt } = JSON.parse(readFileSync(new URL(`docs/evidence/circle-testnet-sign-first/burn-${hash}.json`, ROOT), 'utf8'));
+  const [recipient] = Buffer.from(transaction.input.slice(2), 'hex').toString('latin1').match(/G[A-Z2-7]{55}/);
+  const seen = (address, g, change = {}) => makeEvmAccount({ address, rpc: { firstOf: async (_method, [h], read) => read({ transactionHash: h, ...receipt, ...change }) } }).burned(hash, hex(buildForwarderHook(g)));
+  assert.equal(await seen(transaction.from, recipient), true);
+  assert.equal(await seen(WALLET, recipient), false); // somebody else's wallet
+  assert.equal(await seen(transaction.from, A), false); // for another address
+  assert.equal(await seen(transaction.from, recipient, { logs: receipt.logs.map((l) => ({ ...l, address: BASE_SEPOLIA_USDC })) }), false); // logged by another contract
+});
+
+test('whom the burns in a transaction pay, from its receipt: anybody\'s burns, a real one too; null when Base does not show it', async () => {
+  const b = bench();
+  const hash = `0x${'12'.repeat(32)}`;
+  assert.equal(await b.practice.paid(hash, [A, B]), null);
+  const sender = checksumAddress('11'.repeat(20));
+  b.base.theirs(hash, sender, ...[A, C].map((recipient) => burnCalldata({ recipient, forwarderHex: FWD_HEX })));
+  assert.deepEqual(await b.practice.paid(hash, [A, B, C]), [A, C]);
+  assert.equal(await b.practice.made(hash, A), false); // it is not the wallet's
+  assert.deepEqual(await b.practice.paid(hash, [B]), []);
+  b.base.theirs(`0x${'13'.repeat(32)}`, sender); // a transaction without a burn
+  assert.deepEqual(await b.practice.paid(`0x${'13'.repeat(32)}`, [A]), []);
+  b.base.everywhere(() => { throw dropped(); });
+  assert.equal(await b.practice.paid(hash, [A]), null);
+
+  const real = '0x05d585c1138773f3acf6c0a6a5a1ee5cebddcc5f82445b5f29745ce6d82b0242';
+  const { transaction, receipt } = JSON.parse(readFileSync(new URL(`docs/evidence/circle-testnet-sign-first/burn-${real}.json`, ROOT), 'utf8'));
+  const [recipient] = Buffer.from(transaction.input.slice(2), 'hex').toString('latin1').match(/G[A-Z2-7]{55}/);
+  b.base.everywhere(({ method }) => (method === 'eth_getTransactionReceipt' ? b.base.reply({ result: { transactionHash: real, ...receipt } }) : undefined));
+  assert.deepEqual(await b.practice.paid(real, [A, recipient]), [recipient]);
+});
+
+test('a 400 from Circle: final for a chain it does not have, an outage for Base; a chain it has and a hash it does not know wait', async () => {
+  const iris = fakeIris();
+  const budget = new UpstreamBudget({ name: 'iris', label: "Circle's attestation API", ...IRIS_BUDGET, pace: false });
+  const ask = (sourceDomain) => circleLookup({ budget, fetchImpl: iris.fetchImpl, sourceDomain, txHash: `0x${'12'.repeat(32)}`, via: { cls: 'visitor', group: '203.0.113.9', count: () => {} } });
+  for (const sourceDomain of [0, 6, 33]) assert.deepEqual(await ask(sourceDomain), { status: 'pending', unknown: true }, `${sourceDomain}`);
+  for (const sourceDomain of [40, 99, 255]) await assert.rejects(ask(sourceDomain), { status: 400, code: 'BadDomain' }, `${sourceDomain}`);
+  iris.on(() => iris.reply(400, { error: 'Invalid source domain id' }));
+  await assert.rejects(ask(6), { status: 502, code: 'Upstream' });
 });
 
 test('after a restart: a node that hangs on the log queries holds a visitor up for about a second, not once per range', async () => {

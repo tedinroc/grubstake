@@ -31,7 +31,7 @@ import {
   TOKEN_MESSENGER_V2,
   burnCalldata as sdkBurnCalldata,
 } from '../../packages/sdk/src/burn.mjs';
-import { IRIS_SANDBOX, lookup } from '../../packages/sdk/src/iris.mjs';
+import { IRIS_SANDBOX, IrisError, lookup, reattest } from '../../packages/sdk/src/iris.mjs';
 import { MessageError, buildForwarderHook, hex } from '../../packages/sdk/src/message.mjs';
 import { HttpError } from './errors.mjs';
 import { retryAfterOf } from './upstream.mjs';
@@ -482,6 +482,12 @@ export function makeEvmAccount({ address, rpc }) {
   const pad = addressWord(address);
   const hexOf = (n) => `0x${n.toString(16)}`;
   const read = (to, data) => rpc.ask('eth_call', [{ to, data }, 'latest'], quantity);
+  /** The burns in the transaction `hash`, whoever made them, by its receipt: [{ from (a word), data (the hook is in it) }], or null. */
+  const burnsOf = (hash) =>
+    rpc.firstOf('eth_getTransactionReceipt', [hash], (r) => {
+      if (outcomeOf(r, hash) === null) return null;
+      return r.logs.filter((l) => l.address.toLowerCase() === TOKEN_MESSENGER_V2.toLowerCase() && l.topics[0] === BURN_EVENT).map((l) => ({ from: l.topics[2], data: l.data.toLowerCase() }));
+    });
   return {
     /** { usdc6, ethWei, allowance6 (of USDC to TokenMessengerV2) } */
     async balances() {
@@ -522,6 +528,15 @@ export function makeEvmAccount({ address, rpc }) {
         return { next, receipt: next > nonce ? await askNode('eth_getTransactionReceipt', [hash], (r) => outcomeOf(r, hash)) : null };
       }),
     /**
+     * Whether `hash` is a burn this account made with `hook` (hex), by its receipt: the log recentBurn looks for, for one
+     * hash of any age. Null when no node has a receipt.
+     */
+    async burned(hash, hook) {
+      const burns = await burnsOf(hash);
+      return burns && burns.some((b) => b.from === `0x${pad}` && b.data.includes(hook));
+    },
+    burnsOf,
+    /**
      * The hash of a burn this account made with `hook` (hex) in the last LOOK_BACK_BLOCKS that a node knows of, or null.
      * The ranges are read side by side, and none waits long for the last node: a visitor waits for this, and a free
      * node that times out on a log query would cost seconds for each of them.
@@ -547,9 +562,51 @@ export function makeEvmAccount({ address, rpc }) {
   };
 }
 
-// ---------------------------------------------------------------- the burns
+// ---------------------------------------------------------------- Circle's attestation API
 
 const seconds = (ms) => Math.max(1, Math.ceil(ms / 1000));
+/**
+ * One lookup of a burn at Circle (iris.mjs lookup) under the relayer's budget: it waits for its turn as `via` says, takes
+ * at most IRIS_TIMEOUT_MS, and a 429 pauses the budget (503 Busy). What Circle
+ * attested that is not a message in this format throws its MessageError; anything unreadable is 502 Upstream. `fits`: as
+ * lookup takes it.
+ *
+ * A 400 is Circle's answer for a chain it does not have: 400 BadDomain, and final. Base it has, so there one is an outage
+ * like any other.
+ */
+export async function circleLookup({ budget, base = IRIS_SANDBOX, fetchImpl, sourceDomain, txHash, fits, via }) {
+  const slot = await budget.turn(via);
+  try {
+    return await lookup({ sourceDomain, txHash, base, fits, fetchImpl: budgetedIris(budget, fetchImpl, slot) });
+  } catch (e) {
+    if (e instanceof MessageError || e instanceof HttpError || e?.code === 'UpstreamBudget') throw e;
+    if (e instanceof IrisError && e.status === 400 && sourceDomain !== BASE_SEPOLIA_DOMAIN) throw new HttpError(400, 'BadDomain', 'Circle has no chain with this sourceDomain');
+    throw new HttpError(502, 'Upstream', "Circle's attestation service could not be read: try again in a moment");
+  } finally {
+    slot.done();
+  }
+}
+/** fetch for one request to Circle in `slot`: its timeout, and what a 429 means for everybody's next one. */
+const budgetedIris = (budget, fetchImpl, slot) => async (url, init) => {
+  const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(IRIS_TIMEOUT_MS) });
+  if (res.status === 429) {
+    const sec = seconds(budget.throttled(retryAfterOf(res), slot.startedAt));
+    throw new HttpError(503, 'Busy', `Circle asked the relayer to slow down: nothing was read; try again in ${sec}s`, { retryAfterSec: sec, limit: 'upstream', upstream: budget.name });
+  }
+  return res;
+};
+/** Asks Circle, under the same budget, to attest a burn's expired message anew (iris.mjs reattest); the lookup then finds it. */
+export async function circleReattest({ budget, base = IRIS_SANDBOX, fetchImpl, nonce, via }) {
+  const slot = await budget.turn(via);
+  try {
+    return await reattest({ nonce, base, fetchImpl: budgetedIris(budget, fetchImpl, slot) });
+  } finally {
+    slot.done();
+  }
+}
+
+// ---------------------------------------------------------------- the burns
+
 /**
  * The highest count that two nodes reach; one node's when no other answered. A node that is behind says too little and
  * is outvoted by two that are not; one that says too much is not followed into a nonce the chain would wait behind.
@@ -560,7 +617,7 @@ const usd = (v6) => `${v6 / 1_000_000n}${v6 % 1_000_000n ? `.${String(v6 % 1_000
 /**
  * The practice wallet of one relayer process. `key`: practiceKeyFrom's. `forwarderHex`: Circle's Stellar testnet
  * forwarder, from the deployment. `irisBudget`: the UpstreamBudget its lookups at Circle are made under.
- * Returns { wallet, senderHex (the burn's messageSender), joined, assertOpen, burn, status, view, health,
+ * Returns { wallet, senderHex (the burn's messageSender), joined, made, paid, assertOpen, burn, status, view, health,
  * start, drain, stop, idle (tests) }.
  */
 export function makePractice({
@@ -940,30 +997,14 @@ export function makePractice({
     return null;
   }
   async function askCircle(hash, via) {
-    const slot = await irisBudget.turn(via);
     try {
-      const out = await lookup({
-        sourceDomain: BASE_SEPOLIA_DOMAIN,
-        txHash: hash,
-        base: irisUrl,
-        fetchImpl: async (url, init) => {
-          const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(IRIS_TIMEOUT_MS) });
-          if (res.status === 429) {
-            const sec = seconds(irisBudget.throttled(retryAfterOf(res), slot.startedAt));
-            throw new HttpError(503, 'Busy', `Circle asked the relayer to slow down: nothing was read; try again in ${sec}s`, { retryAfterSec: sec, limit: 'upstream', upstream: irisBudget.name });
-          }
-          return res;
-        },
-      });
+      const out = await circleLookup({ budget: irisBudget, base: irisUrl, fetchImpl, sourceDomain: BASE_SEPOLIA_DOMAIN, txHash: hash, via });
       if (out.status !== 'complete') return none(hash);
       const mine = out.parsed.messageSender === senderHex && out.parsed.sourceDomain === BASE_SEPOLIA_DOMAIN;
       return keep(hash, mine ? { mine, message: strip0x(out.message).toLowerCase(), attestation: strip0x(out.attestation).toLowerCase(), expires: out.parsed.expirationBlock !== 0n, at: now() } : { mine });
     } catch (e) {
       if (e instanceof MessageError) return keep(hash, { mine: false }); // a burn toward another chain, or without the forwarder's hook
-      if (e instanceof HttpError || e?.code === 'UpstreamBudget') throw e;
-      throw new HttpError(502, 'Upstream', "Circle's attestation service could not be read: try again in a moment");
-    } finally {
-      slot.done();
+      throw e;
     }
   }
   /**
@@ -1018,6 +1059,30 @@ export function makePractice({
     if (inProgress) return inProgress;
     const rec = liveBurn(recipient);
     return rec ? Promise.resolve(answerOf(rec)) : null;
+  }
+
+  /** Whether `hash` is a burn of this wallet for `recipient`, as Base's own record shows it. No receipt, or no node: false. */
+  async function made(hash, recipient) {
+    try {
+      return (await account.burned(hash, hex(buildForwarderHook(recipient, { landingContracts })))) === true;
+    } catch (e) {
+      if (e instanceof EvmRpcError) return false;
+      throw e;
+    }
+  }
+
+  /**
+   * Which of `recipients` the burns in the Base Sepolia transaction `hash` pay, whoever made them: their hooks name them, which
+   * Circle says only once it has attested. One read; null when no node that answers has a receipt.
+   */
+  async function paid(hash, recipients) {
+    try {
+      const burns = await account.burnsOf(hash);
+      return burns && recipients.filter((g) => burns.some((b) => b.data.includes(hex(buildForwarderHook(g, { landingContracts })))));
+    } catch (e) {
+      if (e instanceof EvmRpcError) return null;
+      throw e;
+    }
   }
 
   /** The refusals known without asking anyone: a full queue, a wallet just read empty (503). */
@@ -1123,6 +1188,8 @@ export function makePractice({
     wallet,
     senderHex,
     joined,
+    made,
+    paid,
     assertOpen,
     burn,
     status,

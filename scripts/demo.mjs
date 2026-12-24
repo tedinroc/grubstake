@@ -14,6 +14,10 @@
 //   4. The relayer on http://127.0.0.1:8787/ (PORT to change it) with those keys, serving the page with
 //      the local pin; the page says that it runs on a local pin. Ctrl-C stops it.
 //
+// "Sign first, send later" (apps/relayer/offers.mjs) is on when deployments/testnet.json names its contracts: they have
+// no admin and name no relayer, so the accounts made here deliver through the published ones. Signed offers name these
+// accounts, and only they can deliver them. SIGN_FIRST=0 turns it off, as for any relayer.
+//
 // Testnet only. What it sends: Friendbot's account creation (first run only) and one changeTrust
 // transaction per account (only while a trustline is missing), signed once; before the same envelope is
 // sent again its hash is looked up, so it can never apply twice.
@@ -21,7 +25,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, wr
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Asset, Keypair, Networks, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
-import { renderPinned } from './pin-deployment.mjs';
+import { renderPinned, signFirstFrom } from './pin-deployment.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const HORIZON_TESTNET = 'https://horizon-testnet.stellar.org';
@@ -238,6 +242,9 @@ export async function main({
 
   const { deploymentsFile, pinFile } = writeLocalPin({ deployments, relayer: accounts.circle.address, rehearsalRelayer: accounts.rehearsal.address, files });
   log(`local pin ${name(pinFile)} (the published apps/web/deployment.mjs is unchanged)`);
+  const signFirst = signFirstFrom(deployments);
+  const contracts = Object.entries(signFirst ?? {}).filter(([, c]) => c);
+  log(`sign first, send later: ${!signFirst ? 'off (deployments/testnet.json names no contract for it)' : env.SIGN_FIRST === '0' ? 'off (SIGN_FIRST=0)' : `on, with the published ${contracts.map(([n, c]) => `${n} contract ${c}`).join(' and the ')}`}`);
 
   const startRelayer = start ?? (await import(pathToFileURL(join(root, 'apps/relayer/server.mjs')).href)).startRelayer;
   // local only: no proxy in front; and always its own keys: a relayer key exported in this shell (for a container,

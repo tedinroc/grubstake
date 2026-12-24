@@ -36,7 +36,12 @@ export const PRACTICE_OWN_DAY = 'practice:dayOwn';
  * - practicePerIp/Per48, practiceDayPerIp/Per48, practiceGlobal, practiceDay: practice transfers (POST /api/practice),
  *   counted only for burns made: each costs the demo 1 test USDC and the network fee of its landing, so everyone together
  *   has a limit for the hour and one for the day, and a visitor for both too (else one address could take the whole day's).
- *   Asking again for an address that has its burn takes none.
+ *   Asking again for an address that has its burn takes none;
+ * - offerQuotePerIp/Per48: quotes of the sign-first flow (offers.mjs); offerPerIp/Per48: offers taken in (sent for, or
+ *   delivered for), refused ones included; offerGlobal: those of everyone, given back when one ends with nothing burned and
+ *   nothing sent. The delivery itself takes a landing of the limits above, and the demo's own burn for one a practice
+ *   transfer. The landing goes back too when nothing was sent, but the visitor's own does not when Circle never knew the
+ *   burn it named. Asking again for an offer the relayer is working on takes none.
  * What these ask of Horizon and the RPC is counted apart, under the upstream budgets (upstream.mjs): every
  * request the relayer makes to them, its own and its visitors', in any hour, with each group's share of what
  * visitors may use (upstreamText).
@@ -63,7 +68,34 @@ export const DEFAULT_LIMITS = Object.freeze({
   practiceDayPer48: [8, 24 * HOUR],
   practiceGlobal: [10, HOUR],
   practiceDay: [40, 24 * HOUR],
+  offerQuotePerIp: [30, HOUR],
+  offerQuotePer48: [60, HOUR],
+  offerPerIp: [20, HOUR],
+  offerPer48: [40, HOUR],
+  offerGlobal: [240, HOUR],
 });
+/**
+ * Offers of the sign-first flow the relayer keeps in memory (offers.mjs): at most MAX_OFFERS, the oldest finished ones go
+ * first and none stays longer than OFFER_KEPT_MS. Being worked on at once: per visitor, per /48 and in all; each asks
+ * Circle about once a minute at most after its first minutes, so 40 use up to 2,400 of the hour's 3,600 lookups. Those
+ * that wait for a hash the visitor gave have MAX_OPEN_NAMED_BURNS of the places: a hash costs nothing to invent, and the
+ * rest stays for the demo's own transfers and the rehearsals. Among them, one whose hash Circle still does not know after
+ * OFFER_GIVES_WAY_MS gives its place to a newcomer when all are taken, and at most MAX_OPEN_OFFERS_PER_BURN wait for the same
+ * burn: a hash can be read off its chain by anyone (offers.mjs takeSeat).
+ */
+export const MAX_OFFERS = 500;
+export const OFFER_KEPT_MS = 24 * HOUR;
+export const MAX_OPEN_OFFERS_PER_CLIENT = 2;
+export const MAX_OPEN_OFFERS_PER_GROUP = 4;
+export const MAX_OPEN_OFFERS = 40;
+export const MAX_OPEN_NAMED_BURNS = 25;
+export const MAX_OPEN_OFFERS_PER_BURN = 2;
+/** How long one waits for Circle's attestation: normal finality can take about 20 minutes. Asked again, it waits again. */
+export const OFFER_WAIT_MS = 30 * 60_000;
+/** How long for a hash Circle knows nothing of. It answers "pending" for a burn it has seen, also while finality takes its time. */
+export const OFFER_UNKNOWN_MS = 10 * 60_000;
+/** How long such an offer is sure of its place. Circle normally knows a burn within seconds of its block. */
+export const OFFER_GIVES_WAY_MS = 2 * 60_000;
 /**
  * How long a recipient's account, as Horizon answered it, is reused (for the account read and the prepare's
  * lookup, keyed by the address). Short: what a landing needs (an advance, a trustline) follows the account.

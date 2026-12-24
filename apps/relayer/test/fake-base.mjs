@@ -144,7 +144,10 @@ export function fakeBase({ wallet, usdc6 = 100_000_000n, ethWei = 10n ** 17n, al
       const found = burnLogs.filter(({ block, log }) => block >= from && block <= to && log.address === f.address.toLowerCase() && f.topics.every((t, i) => t === null || t === log.topics[i]));
       return reply({ result: found.map((x) => x.log) });
     }
-    if (method === 'eth_getTransactionReceipt') return reply({ result: receipts.has(params[0]) ? { transactionHash: params[0], status: receipts.get(params[0]) } : null });
+    if (method === 'eth_getTransactionReceipt') {
+      const logs = burnLogs.filter((x) => x.log.transactionHash === params[0]).map((x) => x.log);
+      return reply({ result: receipts.has(params[0]) ? { transactionHash: params[0], status: receipts.get(params[0]), logs } : null });
+    }
     if (method === 'eth_sendRawTransaction') return submit(host, params[0]);
     if (method === 'eth_estimateGas') return st.estimateReverts || (decodeBurn(params[0].data) && st.usdc6 < 1_000_000n) ? error('execution reverted: ERC20: transfer amount exceeds balance', 3) : reply({ result: q(st.gas) });
     if (method === 'eth_call') {
@@ -156,6 +159,11 @@ export function fakeBase({ wallet, usdc6 = 100_000_000n, ethWei = 10n ** 17n, al
       return reply({ result: `0x${(who ? v : 0n).toString(16).padStart(64, '0')}` });
     }
     return error('the method does not exist', -32_601);
+  }
+  /** What TokenMessengerV2 logs for a burn: the hook is in the data, as in the calldata; the other fields are not read. */
+  function logBurn(hash, sender, calldata) {
+    const topics = [BURN_TOPIC, ...[BASE_SEPOLIA_USDC, sender, '0x3e8'].map((x) => `0x${x.slice(2).toLowerCase().padStart(64, '0')}`)];
+    burnLogs.push({ block: st.block, log: { address: TOKEN_MESSENGER_V2.toLowerCase(), transactionHash: hash, topics, data: `0x${calldata.slice(10)}` } });
   }
   const byUrl = new Map(urls.map((u) => [u, new URL(u).host]));
   /** Mines one block: every transaction whose turn it is (consecutive nonces). */
@@ -174,9 +182,7 @@ export function fakeBase({ wallet, usdc6 = 100_000_000n, ethWei = 10n ** 17n, al
         st.usdc6 -= b.amount6;
         st.allowance6 -= b.amount6;
         burns.push({ recipient: b.recipient, hash: tx.hash, nonce: tx.nonce, amount6: b.amount6 });
-        // the hook is in the data, as in the calldata; the other fields are not read
-        const topics = [BURN_TOPIC, ...[BASE_SEPOLIA_USDC, wallet, '0x3e8'].map((x) => `0x${x.slice(2).toLowerCase().padStart(64, '0')}`)];
-        burnLogs.push({ block: st.block, log: { address: TOKEN_MESSENGER_V2.toLowerCase(), transactionHash: tx.hash, topics, data: `0x${tx.data.slice(10)}` } });
+        logBurn(tx.hash, wallet, tx.data);
       } else if (ok && tx.data.startsWith(selectorOf('approve(address,uint256)'))) st.allowance6 = BigInt(`0x${tx.data.slice(74)}`);
     }
     return n;
@@ -199,6 +205,11 @@ export function fakeBase({ wallet, usdc6 = 100_000_000n, ethWei = 10n ** 17n, al
     /** Someone else with the same key: a transaction of another kind takes the next nonce and is mined. */
     otherTx() {
       st.nonce++;
+    },
+    /** Somebody else's transaction `hash`, mined: a burn by `sender` for each of `calldata`. */
+    theirs(hash, sender, ...calldata) {
+      receipts.set(hash, '0x1');
+      for (const data of calldata) logBurn(hash, sender, data);
     },
     reply,
     error,
@@ -227,8 +238,11 @@ export function burnMessage({ recipient, sender, forwarderHex, amount6 = 1_000_0
   return m;
 }
 
-/** Circle's sandbox attestation API: GET /v2/messages/6?transactionHash=0x... as it answers. */
-export function fakeIris({ url = 'https://iris-api-sandbox.circle.com' } = {}) {
+/**
+ * Circle's sandbox attestation API: GET /v2/messages/6?transactionHash=0x... as it answers (`domains`: other source
+ * domains it knows; a burn's hash is looked up whatever its domain). POST /v2/reattest/<nonce> only with `onReattest(nonce)`.
+ */
+export function fakeIris({ url = 'https://iris-api-sandbox.circle.com', domains = [6], onReattest = null } = {}) {
   const messages = new Map(); // hash -> the answer's message
   const calls = [];
   let hook = null;
@@ -242,12 +256,17 @@ export function fakeIris({ url = 'https://iris-api-sandbox.circle.com' } = {}) {
     reply,
     async fetchImpl(u, init) {
       const x = new URL(u);
+      const again = /^\/v2\/reattest\/(.+)$/.exec(x.pathname);
+      if (again && onReattest && init?.method === 'POST') {
+        onReattest(again[1]);
+        return reply(200, { message: 'Re-attestation successfully requested', nonce: again[1] });
+      }
       const hash = x.searchParams.get('transactionHash');
       calls.push(hash);
       if (init?.method && init.method !== 'GET') throw new Error('fakeIris: a read only');
       const special = await hook?.(hash);
       if (special) return special;
-      if (x.pathname !== '/v2/messages/6') return reply(404, { error: 'not found' });
+      if (!domains.some((d) => x.pathname === `/v2/messages/${d}`)) return Number(x.pathname.split('/').at(-1)) <= 33 ? reply(404, { error: 'not found' }) : reply(400, { error: 'Invalid source domain id' }); // as the sandbox answered in December 2026: 0 to 33 with 404, from 40 on with 400
       const m = messages.get(hash);
       return m ? reply(200, { messages: [m] }) : reply(404, { error: 'Message not found for provided parameters' });
     },

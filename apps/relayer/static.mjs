@@ -45,7 +45,7 @@ export function staticTable(root = ROOT, { pinFile = null } = {}) {
   table.set('/sdk/stellar-sdk.mjs', { file: join(web, 'stellar-sdk-shim.mjs') });
   // The Varial wallet's own client, also UMD: defines globalThis.freighterApi (packages/sdk/src/wallet-signer.mjs).
   table.set('/vendor/varial-sdk.min.js', { file: join(root, 'node_modules/@stellar/varial-sdk/build/index.min.js'), immutable: true });
-  for (const m of ['circle.mjs', 'deposit-wallet.mjs', 'history.mjs', 'land.mjs', 'measure.mjs', 'message.mjs', 'page.mjs', 'quote.mjs', 'receipt.mjs', 'strkey.mjs', 'trial.mjs', 'wallet-signer.mjs', 'wallet.mjs']) {
+  for (const m of ['circle.mjs', 'deposit-wallet.mjs', 'history.mjs', 'land.mjs', 'measure.mjs', 'message.mjs', 'offer.mjs', 'page.mjs', 'quote.mjs', 'receipt.mjs', 'strkey.mjs', 'trial.mjs', 'wallet-signer.mjs', 'wallet.mjs']) {
     table.set(`/sdk/${m}`, { file: join(root, 'packages/sdk/src', m), rewriteImports: true });
   }
   return table;

@@ -17,21 +17,35 @@ export const PASS = Networks.TESTNET;
 export const circleKp = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(21));
 export const rehearsalKp = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(22));
 const REAL = JSON.parse(readFileSync(join(ROOT, 'deployments/testnet.json'), 'utf8'));
-/** The published contracts with test relayer keys, one account per instance (as deployments/testnet.json has). */
+/**
+ * The published contracts with test relayer keys, one account per instance (as deployments/testnet.json has). Without the
+ * sign-first ones, whatever is pinned: these tests measure the present flow alone (withSignFirst has both).
+ */
 export const DEPLOYMENTS = {
   ...REAL,
   relayer: circleKp.publicKey(),
   landing: { ...REAL.landing, relayer: circleKp.publicKey() },
   mock_rehearsal: { ...REAL.mock_rehearsal, relayer: rehearsalKp.publicKey() },
+  sign_first: undefined,
 };
 export const PINNED = Object.freeze({
   ...REAL_PINNED,
+  signFirst: null,
   relayer: circleKp.publicKey(),
   instances: Object.freeze({
     circle: Object.freeze({ ...REAL_PINNED.instances.circle, relayer: circleKp.publicKey() }),
     rehearsal: Object.freeze({ ...REAL_PINNED.instances.rehearsal, relayer: rehearsalKp.publicKey() }),
   }),
 });
+/** Made-up sign-first contracts, for tests that switch the feature on whether or not real ones are pinned. */
+export const SIGN_FIRST = Object.freeze({ circle: StrKey.encodeContract(new Uint8Array(32).fill(0x51)), rehearsal: StrKey.encodeContract(new Uint8Array(32).fill(0x52)) });
+/** `deployments` / `pinned` with those contracts (`only`: with one of them), and without any. */
+export const withSignFirst = (deployments = DEPLOYMENTS, only = null) => ({
+  ...deployments,
+  sign_first: { circle: { contract: only === 'rehearsal' ? null : SIGN_FIRST.circle }, rehearsal: { contract: only === 'circle' ? null : SIGN_FIRST.rehearsal } },
+});
+export const signFirstPinned = (pinned = PINNED) => Object.freeze({ ...pinned, signFirst: SIGN_FIRST });
+export const withoutSignFirst = (deployments = DEPLOYMENTS) => ({ ...deployments, sign_first: undefined });
 const FWD_HEX = hex(StrKey.decodeContract(DEPLOYMENTS.landing.forwarder));
 export const CIRCLE_ATT = 'aa'.repeat(65);
 export const XLM = 10_000_000n;
@@ -278,7 +292,7 @@ export function simRelayer({ clock = virtualClock(), xlm = {}, limits, ledgerMs,
 export function corruptSignature(entry) {
   const raw = Buffer.from(entry.toXDR('base64'), 'base64');
   const e = xdr.SorobanAuthorizationEntry.fromXDR(raw);
-  const sig = Buffer.from(scValToNative(e.credentials.address.signature)[0].signature);
+  const sig = Buffer.from(scValToNative((e.credentials.type === 'sorobanCredentialsAddressV2' ? e.credentials.addressV2 : e.credentials.address).signature)[0].signature);
   const at = raw.indexOf(sig);
   if (at < 0) throw new Error('signature not found in the entry');
   raw[at + 63] ^= 1;

@@ -68,8 +68,8 @@ const rehearsalKp = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(8));
 const RELAYER = relayerKp.publicKey();
 const RELAYER_R = rehearsalKp.publicKey();
 const REAL = JSON.parse(readFileSync(join(ROOT, 'deployments/testnet.json'), 'utf8'));
-/** Same contracts, test relayer keys (one account per instance, as deployments/testnet.json has). */
-const DEPLOYMENTS = { ...REAL, relayer: RELAYER, landing: { ...REAL.landing, relayer: RELAYER }, mock_rehearsal: { ...REAL.mock_rehearsal, relayer: RELAYER_R } };
+/** Same contracts, test relayer keys (one account per instance, as deployments/testnet.json has); the present flow alone (offers.test.mjs has the other). */
+const DEPLOYMENTS = { ...REAL, relayer: RELAYER, landing: { ...REAL.landing, relayer: RELAYER }, mock_rehearsal: { ...REAL.mock_rehearsal, relayer: RELAYER_R }, sign_first: undefined };
 /** The page's pinned deployment with the test relayer keys (what a page published with DEPLOYMENTS would pin). */
 const PINNED = Object.freeze({
   ...REAL_PINNED,

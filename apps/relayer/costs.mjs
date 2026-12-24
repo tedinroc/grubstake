@@ -50,11 +50,13 @@ export const MIN_DOMAIN_LANDINGS = 3;
  *   ceiling:    what a wallet page checking the same public landings accepts (pageNetworkFeeCap over the
  *               newest RECENT_LANDINGS landings on the contract, any domain and age, as the page reads
  *               them), so a quote never goes above that while it still covers recentCost.
+ * `functionName`: 'land_presigned' for the deliveries of the sign-first contract (offers.mjs), which have a history of their own.
  */
 export function makeCostHistory({
   horizonUrl,
   relayer,
   contracts,
+  functionName = 'land',
   networkPassphrase,
   floor,
   fetchImpl = globalThis.fetch,
@@ -75,7 +77,7 @@ export function makeCostHistory({
 
   async function read() {
     try {
-      const r = await readRecentLandings({ horizonUrl, relayer, contracts, networkPassphrase, n: 4 * n, fetchImpl });
+      const r = await readRecentLandings({ horizonUrl, relayer, contracts, networkPassphrase, functionName, n: 4 * n, fetchImpl });
       for (const c of contracts) fromHorizon.set(c, r.byContract[c]);
       readAt = new Date(now()).toISOString();
       readError = null;

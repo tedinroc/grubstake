@@ -57,6 +57,11 @@ export const ENFORCE_FEE_TESTNET = 135_229;
  * into a relayer (accountMerge), as scripts/topup.mjs does. A landing whose recipient signature expired
  * before the ledger it applies in fails (FAILED, `st.expiredOnApply`), as on the network, unless its ledger
  * bounds end before that ledger: then it is dropped, never found and never charged (`st.droppedByBounds`).
+ *
+ * The sign-first contract (deployments.sign_first, contracts/sign-first/src/lib.rs `land_presigned`) is simulated too, in the
+ * contract's own order: #106, #113, #114 (the recipient has the trustline: `st.trustlines`), #108, the recipient's
+ * signature over (relayer, fee, xlm, min_arrival) with address credentials V2, a spent nonce, a transfer already received,
+ * #109, #112. Once in simulation and again when the transaction applies, which fails then (`st.failedOnApply`, its fee charged).
  */
 export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = () => {}, recordFee = RECORD_FEE_TESTNET, enforceFee = ENFORCE_FEE_TESTNET, paced = false, relayerXlm = 10_000_0000000n }) {
   const CIRCLE = deployments.landing;
@@ -79,9 +84,42 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
     expiredOnApply: 0,
     droppedByBounds: 0,
     exclude: false,
+    accounts: new Set(), // existing recipients (land_presigned; none by default: a new G account)
+    trustlines: new Set(), // recipients holding the token: set by every landing and delivery, or by the test
+    nonces: new Set(), // recipients' nonces spent by deliveries
+    received: new Set(), // CCTP nonces minted by deliveries
+    failedOnApply: 0,
+    failNext: 0, // the next deliveries that fail on the ledger although they passed the simulation
   };
   const calls = { simulate: [], send: [], getAccount: 0, latest: 0, tryAgainLater: 0 };
-  const token = (contractId) => (contractId === CIRCLE.contract ? CIRCLE.usdc_sac : REHEARSAL.test_token_sac);
+  const token = (contractId) => ([CIRCLE.contract, deployments.sign_first?.circle?.contract].includes(contractId) ? CIRCLE.usdc_sac : REHEARSAL.test_token_sac);
+  /** What land_presigned answers to this call: an error text, or null (it would succeed). `args`: its six arguments. */
+  function presignedError(contractId, args, op, ledger) {
+    const [fee, xlm, min] = [1, 2, 3].map((i) => scValToNative(args[i]));
+    const parsed = parseMessage(scValToNative(args[4]));
+    const { recipient } = parsed;
+    const contractError = (code) => `HostError: Error(Contract, #${code})\n\nland_presigned`;
+    if (fee < 0n || xlm < 0n) return contractError(106);
+    if (min <= fee) return contractError(113);
+    if (st.trustlines.has(recipient)) return contractError(114);
+    if (xlm === 0n && !st.accounts.has(recipient)) return contractError(108);
+    const me = addr(recipient);
+    const below = [invocation(token(contractId), 'trust', [me])];
+    if (fee > 0n) below.push(invocation(token(contractId), 'transfer', [me, args[0], args[1]]));
+    const tree = invocation(contractId, 'land_presigned', args.slice(0, 4), below);
+    const c = op.auth.find((e) => e.credentials.type === 'sorobanCredentialsAddressV2');
+    if (!c || c.rootInvocation.toXDR('base64') !== tree.toXDR('base64')) return 'HostError: Error(Auth, InvalidAction)\n\nthe recipient authorized another invocation than the call require_auth_for_args checks';
+    const { nonce, signatureExpirationLedger, signature } = c.credentials.addressV2;
+    if (st.nonces.has(`${recipient}:${nonce}`)) return 'HostError: Error(Auth, ExistingValue)\n\nnonce already exists for address';
+    if (signatureExpirationLedger < ledger) return 'HostError: Error(Auth, InvalidInput)\n\nsignature has expired';
+    const sig = scValToNative(signature)?.[0];
+    const payload = createHash('sha256').update(buildAuthorizationEntryPreimage(c, signatureExpirationLedger, PASS).toXDR()).digest();
+    if (!sig || StrKey.encodeEd25519PublicKey(sig.public_key) !== recipient || !Keypair.fromPublicKey(recipient).verify(payload, sig.signature)) return 'HostError: Error(Auth, InvalidInput)';
+    if (st.received.has(parsed.nonce)) return 'HostError: Error(Contract, #6908)\n\nthe transfer was received before';
+    if (parsed.arrival7 <= 0n) return contractError(109);
+    if (parsed.arrival7 < min) return contractError(112);
+    return null;
+  }
   function apply(tx, hash) {
     const source = tx.source;
     // ledger bounds (valid only before maxLedger): past them the network never includes it: no fee, no
@@ -114,7 +152,22 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
       st.expiredOnApply++;
       return;
     }
-    const landing = { contractId, recipient: parsed.recipient, fee: scValToNative(call.args[2]), xlm: scValToNative(call.args[3]), minted: parsed.arrival7 };
+    const presigned = call.functionName.toString() === 'land_presigned';
+    if (presigned) {
+      const failed = st.failNext > 0 ? (st.failNext--, 'something the simulation did not see') : presignedError(contractId, call.args, op, st.latestLedger);
+      if (failed) {
+        st.xlm.set(source, (st.xlm.get(source) ?? 0n) - BigInt(tx.fee));
+        st.txs.set(hash, { ledger: st.latestLedger, failed });
+        st.failedOnApply++;
+        return;
+      }
+      st.nonces.add(`${parsed.recipient}:${fields.nonce}`);
+      st.received.add(parsed.nonce);
+    }
+    const at = presigned ? 1 : 2; // the fee's place in the arguments, the XLM advance after it
+    const landing = { contractId, recipient: parsed.recipient, fee: scValToNative(call.args[at]), xlm: scValToNative(call.args[at + 1]), minted: parsed.arrival7 };
+    st.trustlines.add(parsed.recipient);
+    st.accounts.add(parsed.recipient);
     st.xlm.set(source, (st.xlm.get(source) ?? 0n) - BigInt(tx.fee) - BigInt(landing.xlm));
     st.txs.set(hash, { ledger: st.latestLedger, returnValue: landedScVal(landing) });
     st.landed++;
@@ -165,10 +218,14 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
       const RELAYER = scValToNative(args[0]); // land(relayer, ...): the relayer account the transaction is from
       const base = { _parsed: true, id: '1', latestLedger: st.latestLedger, events: [] };
       if (!st.seqs.has(RELAYER) || tx.source !== RELAYER) return { ...base, error: 'HostError: Error(Auth, InvalidAction)\n\nthe relayer is not the transaction source or has no account' };
+      const presigned = call.functionName.toString() === 'land_presigned';
+      const [feeArg, xlmArg] = presigned ? [args[1], args[2]] : [args[2], args[3]];
+      const advance = presigned && scValToNative(xlmArg) === 0n ? [] : [invocation(CIRCLE.xlm_sac, 'transfer', [addr(RELAYER), addr(recipient), xlmArg])];
       const relayerEntry = new xdr.SorobanAuthorizationEntry({
         credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
-        rootInvocation: invocation(contractId, 'land', args, [invocation(CIRCLE.xlm_sac, 'transfer', [addr(RELAYER), addr(recipient), args[3]])]),
+        rootInvocation: invocation(contractId, presigned ? 'land_presigned' : 'land', args, advance),
       });
+      if (presigned && mode === 'record') return { ...base, error: 'HostError: the relayer never records a land_presigned: the recipient signed before' };
       // The fixture models a new G account. As in the contract, the
       // recipient authorizes no repayment transfer when the fee is zero.
       const recipientCalls = [invocation(token(contractId), 'trust', [addr(recipient)])];
@@ -195,6 +252,18 @@ export function fakeRpc({ deployments, enforceError, sendDrops = 0, onLanded = (
       const own = op.auth.filter((e) => e.credentials.type === 'sorobanCredentialsSourceAccount');
       if (own.length !== 1 || own[0].toXDR('base64') !== relayerEntry.toXDR('base64')) {
         return { ...base, error: 'HostError: Error(Auth, InvalidAction)\n\nthe source-account authorization does not match the invocation' };
+      }
+      if (presigned) {
+        const refused = presignedError(contractId, args, op, st.latestLedger + 1);
+        if (refused) return { ...base, error: refused };
+        const ef = typeof st.enforceFee === 'function' ? st.enforceFee(st.enforced, parsed) : st.enforceFee;
+        if (!peek) st.enforced++;
+        return {
+          ...base,
+          transactionData: new SorobanDataBuilder().setResources(3_100_000, 412, 912).setResourceFee(ef),
+          minResourceFee: String(ef),
+          result: { auth: [], retval: landedScVal({ recipient, fee: scValToNative(feeArg), xlm: scValToNative(xlmArg), minted: parsed.arrival7 }) },
+        };
       }
       // check the recipient's signature the way the host would
       const entry = op.auth.find((e) => e.credentials.type === (st.addressV2 ? 'sorobanCredentialsAddressV2' : 'sorobanCredentialsAddress'));
@@ -340,7 +409,8 @@ export function horizonTxRecord(tx, { ledger, feeCharged, successful = true, pag
 /**
  * A successful landing by `relayer` on `contract` that declared `maxFee`, as Horizon lists it, of a
  * message from CCTP `sourceDomain` (default 6, Base Sepolia), created at `createdAt` (default now).
- * `fn` and `extraOps` make records that are not landings (another function, more operations).
+ * `fn` 'land_presigned': a delivery of the sign-first contract (without the recipient's entry); any other `fn`, and
+ * `extraOps`, make records that are not landings (another function, more operations).
  */
 export function landingRecord({ relayer, contract, maxFee, ledger, recipient, fn = 'land', extraOps = 0, successful = true, passphrase = PASS, source = relayer, sourceDomain = 6, createdAt }) {
   const to = recipient ?? Keypair.random().publicKey();
@@ -349,7 +419,11 @@ export function landingRecord({ relayer, contract, maxFee, ledger, recipient, fn
   if (fn !== 'land') {
     op = Operation.invokeHostFunction({
       func: xdr.HostFunction.hostFunctionTypeInvokeContract(
-        new xdr.InvokeContractArgs({ contractAddress: new Address(contract).toScAddress(), functionName: fn, args: [] }),
+        new xdr.InvokeContractArgs({
+          contractAddress: new Address(contract).toScAddress(),
+          functionName: fn,
+          args: fn === 'land_presigned' ? [addr(relayer), i128(1n), i128(16_000_000n), i128(2n), nativeToScVal(Buffer.from(msg), { type: 'bytes' }), nativeToScVal(Buffer.from('aa', 'hex'), { type: 'bytes' })] : [],
+        }),
       ),
       auth: [],
     });
@@ -413,12 +487,14 @@ export function fakeHorizon({ latestLedger = 5000, account = null, friendbot = n
     }
     return reply(404, {});
   };
-  /** Adds a transaction record to its source account's list (newest first, by ledger). */
-  const addTx = (record) => {
-    const list = transactions.get(record.source_account) ?? [];
-    list.push(record);
-    list.sort((a, b) => b.ledger - a.ledger || (BigInt(b.paging_token) > BigInt(a.paging_token) ? 1 : -1));
-    transactions.set(record.source_account, list);
+  /** Adds a transaction record to the list of its source account, and of `others` it touched (newest first, by ledger). */
+  const addTx = (record, others = []) => {
+    for (const g of new Set([record.source_account, ...others])) {
+      const list = transactions.get(g) ?? [];
+      list.push(record);
+      list.sort((a, b) => b.ledger - a.ledger || (BigInt(b.paging_token) > BigInt(a.paging_token) ? 1 : -1));
+      transactions.set(g, list);
+    }
   };
   return {
     accounts,

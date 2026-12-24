@@ -21,6 +21,17 @@
     "mock_forwarder": "CB6HFE77QQ36IMNQHW4QVXTX4FPRG3KQJJA7Z32NTRQY5VFAI2SZMYKV",
     "note": "Rehearsal only: a test token and the repo's mock forwarder (attestation = sha256(message)), not Circle."
   },
+  "sign_first": {
+    "deployed": "2026-12-24",
+    "wasm_sha256": "25f97547fc774d990a7ff89cf1a5b5534b0d122f28d9cf27929ff1d8cc53ed82",
+    "circle": {
+      "contract": "CCKO4J5FW6KVVY7UFOLM4W2FIM3YHBJ3UURJNECTSPEGIUNKSIJ5KXZQ"
+    },
+    "rehearsal": {
+      "contract": "CC27VDXY6QIMBIIRKKTHIEMKAUNJEDYSFTY6OPXD7ASZFOSNTTAJENFX"
+    },
+    "note": "contracts/sign-first: the recipient signs before the deposit is sent. The two instances are bound to the same tokens and forwarders as landing and mock_rehearsal, and the same relayer accounts deliver. Code and both instances live to ledger 9,011,821 (about 2027-05-23)."
+  },
   "relayer": "GBQEH76F5Q5PQU5HB4UC5TV5PHJVRRU472PJC4AOW7QQSIZK44OQDLWV",
   "ttl": "Wasm 1a6f41c7... live to about ledger 8,407,139 (~2027-04-18); both landing instances and the rehearsal mock forwarder and TESTUSD entries to about ledger 9,449,839-9,449,870 (~2027-06-17), extended 2026-12-19 by a second key of ours; Circle's per-domain entries (RemoteTokenMessenger and RemoteTokenToLocal, 33 domains) extended 2026-12-20 to ~2027-06-18; node scripts/testnet-health.mjs reads them all",
   "superseded": [
